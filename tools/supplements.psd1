@@ -173,6 +173,14 @@
             Theme  = 'orchestration'
             Reason = 'padrões de coordenação de agentes irmãos (rótulo estável, watcher-não-poll, verificação independente) + receitas opcionais com herdr instalado. Só entre sessões/panes: subagente na mesma sessão é a tool Agent nativa'
         }
+        @{
+            Type   = 'skill'
+            Name   = 'agent-browser'
+            Source = 'agent-browser'
+            Id     = ''
+            Theme  = 'browser'
+            Reason = 'rota de navegador pela CLI agent-browser (vercel-labs, Apache-2.0): snapshot com refs, clica e preenche; 4 turnos contra 14 no formulário medido. Não instala a CLI (a skill só orienta); sessão logada do usuário segue no claude-in-chrome'
+        }
     )
 
     # ── Recusados (curadoria é dizer NÃO) ───────────────────────────────────────────────────────

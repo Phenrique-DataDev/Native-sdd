@@ -35,8 +35,14 @@ Don't use this skill for:
    - Failed / came back empty or clearly incomplete (client-side paywall, "enable JavaScript",
      captcha, `403`/`429`) → go to stage 2.
 
-2. **Fallback: `claude-in-chrome`** (the user's real browser — nothing to install, no external
-   binary):
+2. **Fallback, in this order:**
+   - **2a. `agent-browser`, only if already installed** (`agent-browser --version` works; never install it
+     yourself — the opt-in `agent-browser` skill from `/supplements browser` documents it). For a public page
+     that just needs JS rendering: `agent-browser read <url>` returns readable text, or `open <url>` then
+     `snapshot`. It opens a clean, logged-out Chrome, so it does **not** help with login walls or sites that
+     block anonymous browsers — skip straight to 2b for those. Not installed → go to 2b without comment.
+   - **2b. `claude-in-chrome`** (the user's real browser — nothing to install, no external
+     binary):
    - `ToolSearch` once for the tools you'll need: `tabs_context_mcp`, `navigate`,
      `tabs_create_mcp`, `get_page_text` (or `read_page`).
    - `tabs_create_mcp` (new tab) → `navigate` to the URL → `get_page_text` (rendered text, already

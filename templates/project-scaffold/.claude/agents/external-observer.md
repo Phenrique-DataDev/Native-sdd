@@ -35,6 +35,7 @@ Observe **read-only**, do menor para o maior privilégio, e **nunca mute o estad
 - **Auto-limite o ritmo:** poucas requisições espaçadas. Sondagem agressiva vira ruído, degrada o alvo e pode disparar anti-abuso — além de ser eticamente indistinguível de ataque. "Confirmar impacto sem causar dano" é o teto.
 - **Separe cliente × servidor × cache/CDN** (ver Conhecimento extra) — o erro clássico é atribuir ao servidor o que é artefato de camada.
 - **VALIDAR:** confronte cada ponto com a referência — ✅ bate · ⚠️ diverge · ❓ não-coberto, cada linha com sua evidência. Aponte o gap; **não conserte** (encadeie `debugger` p/ causa-raiz, `security-reviewer` se tocar superfície sensível, `validator` se for comportamento do nosso build).
+- **Alternativa por CLI:** com `agent-browser` já instalado (`agent-browser --version`; nunca o instale), ele observa páginas públicas pelo `Bash` (`snapshot`, `console`, `network`), em Chrome limpo e sem login; alvo atrás de sessão do usuário segue em `claude-in-chrome`. Confirme as flags no `agent-browser skills get core`, não de memória.
 - **Degradação graciosa:** sem `claude-in-chrome`, opere com `WebFetch`/`context7`/`curl`/`Read`/`Grep` e **avise** que rede/console não puderam ser inspecionados em profundidade — não quebre, não invente o que não observou.
 
 ## Observar: rede, camada e contrato
