@@ -1350,6 +1350,157 @@ main [tabindex="-1"]:focus { outline: none; }
 .hud-peers .arrow { color: var(--accent); }
 
 /* -------------------------------------------------------------------------
+   01b. FLUXO — o caminho de uma tarefa pelas fases (assets/js/fluxo.js)
+   O desenho vem do canvas de design aprovado em 2026-12-11. Duas versões no HTML, como o esquema
+   mestre: a larga só aparece com 1080px de quadro (o viewBox), para nunca desenhar abaixo de 1:1;
+   abaixo disso a versão em pé, de 280 unidades, chega a 340px com o rótulo de 11 acima de 10px.
+   ------------------------------------------------------------------------- */
+.fluxo { margin-top: 56px; }
+.fluxo-abas {
+  display: flex; flex-wrap: wrap; justify-content: center; gap: 8px;
+  width: fit-content; max-width: 100%; margin: 0 auto 24px; padding: 4px;
+  border: 1px solid var(--line-strong); border-radius: 999px;
+}
+.fluxo-aba {
+  min-height: 44px; padding: 0 20px; border: 0; border-radius: 999px;
+  background: transparent; color: var(--ink-soft);
+  font: 600 15px/1 var(--font-corpo); cursor: pointer;
+  transition: background-color var(--dur-rapido) var(--ease-precisa), color var(--dur-rapido) var(--ease-precisa);
+}
+.fluxo-aba:hover { color: var(--ink); }
+.fluxo-aba[aria-pressed="true"] { background: rgba(240,243,246,0.14); color: var(--ink); }
+.fluxo-aba:focus-visible, .fluxo-hud button:focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px; }
+
+.fluxo-quadro {
+  position: relative; overflow: hidden;
+  padding: 56px 24px 24px;
+  border: 1px solid rgba(0,229,255,0.35);
+  background-color: #0B0F14;
+  background-image:
+    linear-gradient(rgba(0,229,255,0.06) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(0,229,255,0.06) 1px, transparent 1px);
+  background-size: 24px 24px;
+  container: fluxo / inline-size;
+}
+.fluxo-quadro::before {
+  content: ""; position: absolute; inset: 8px; pointer-events: none;
+  border: 1px solid rgba(0,229,255,0.18);
+}
+/* A varredura: uma faixa de luz atravessa a grade. Ornamento, por isso some sob reduced-motion. */
+.fluxo-quadro::after {
+  content: ""; position: absolute; top: 0; bottom: 0; left: 0; width: 260px; pointer-events: none;
+  background: linear-gradient(90deg, transparent, rgba(0,229,255,0.07) 45%, rgba(207,248,255,0.11) 50%, rgba(0,229,255,0.07) 55%, transparent);
+  transform: translateX(-260px);
+  animation: fluxo-varredura 7s linear infinite paused;
+}
+.fluxo-carimbo {
+  position: absolute; top: 24px; left: 32px;
+  font-size: var(--fs-rotulo); font-weight: 600; letter-spacing: 0.3em; color: #CFF8FF;
+}
+.fluxo-svg { display: block; width: 100%; height: auto; overflow: visible; }
+.fluxo-svg--horizontal { min-width: 1080px; max-width: 1160px; margin-inline: auto; }
+.fluxo-svg--vertical { display: none; max-width: 360px; margin-inline: auto; }
+@container fluxo (max-width: 1079px) {
+  .fluxo-svg--horizontal { display: none; }
+  .fluxo-svg--vertical { display: block; }
+}
+
+.fx-linha { fill: none; stroke: #4FA3B0; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.fx-tracejada { stroke-dasharray: 6 6; }
+.fx-quente { stroke: #FF8A4C; stroke-dasharray: 6 6; }
+.fx-ponta { fill: #4FA3B0; }
+.fx-ponta-q { fill: #FF8A4C; }
+.fx-rot { font: 11px var(--font-mono); fill: var(--muted); }
+.fx-rot-quente { fill: #FF8A4C; }
+.fx-card { fill: var(--surface); stroke: rgba(0,229,255,0.35); stroke-width: 1; transition: stroke var(--dur-rapido) var(--ease-precisa); }
+.fx-t { font: 600 12px var(--font-mono); fill: var(--ink-soft); transition: fill var(--dur-rapido) var(--ease-precisa); }
+.fx-t-11 { font-size: 11px; }
+.fx-t-corpo { font: 600 13px var(--font-corpo); }
+.fx-s { font: 11px var(--font-mono); fill: var(--muted); }
+.fx-ico { color: rgba(0,229,255,0.6); fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; transition: color var(--dur-rapido) var(--ease-precisa); }
+.fx-final .fx-ico { color: var(--accent); }
+.fx-no.is-on .fx-card { stroke: var(--accent); stroke-width: 2; animation: fluxo-pulso 1.6s ease-in-out infinite paused; }
+.fx-no.is-on .fx-t { fill: var(--ink); }
+.fx-no.is-on .fx-ico { color: var(--cyan); }
+.fx-final.is-on .fx-ico { color: var(--accent); }
+
+/* A luz que corre nas linhas, no sentido do fluxo. `pathLength="100"` em cada traço faz o pulso
+   levar o mesmo tempo em qualquer comprimento; o atraso de cada um vem do HTML, em cascata. */
+.fx-luz {
+  fill: none; stroke: #CFF8FF; stroke-width: 2.5; stroke-linecap: round;
+  stroke-dasharray: 18 130; stroke-dashoffset: 148;
+  filter: drop-shadow(0 0 3px var(--cyan));
+  animation: fluxo-luz 2.2s linear infinite paused;
+}
+.fx-luz-quente { stroke: #FFD9C4; filter: drop-shadow(0 0 3px var(--accent)); animation-duration: 3.4s; }
+
+/* Animação só corre com o quadro na tela: o fluxo.js liga `.is-visivel`. Fora dela, nada pinta. */
+.fluxo.is-visivel .fluxo-quadro::after,
+.fluxo.is-visivel .fx-luz,
+.fluxo.is-visivel .fx-no.is-on .fx-card { animation-play-state: running; }
+
+@keyframes fluxo-luz { to { stroke-dashoffset: 0; } }
+@keyframes fluxo-pulso {
+  0%, 100% { filter: drop-shadow(0 0 2px rgba(255,85,0,0.35)); }
+  50% { filter: drop-shadow(0 0 10px rgba(255,85,0,0.75)); }
+}
+@keyframes fluxo-varredura { to { transform: translateX(calc(100cqw + 260px)); } }
+@keyframes fluxo-barra-a { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+@keyframes fluxo-barra-b { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+
+.fluxo-hud {
+  display: grid; grid-template-columns: 300px minmax(0, 1fr); gap: 32px; align-items: start;
+  margin-top: 24px;
+}
+.fluxo-controle { position: relative; border: 1px solid #CFF8FF; background: #0B0F14; }
+.fluxo-placa { display: flex; height: 40px; border-bottom: 1px solid #CFF8FF; }
+.fluxo-num {
+  display: flex; align-items: center; justify-content: center; width: 84px;
+  border-right: 1px solid #CFF8FF; font-size: var(--fs-rotulo); font-weight: 600; color: #CFF8FF;
+}
+.fluxo-titulo { flex: 1; display: flex; align-items: center; justify-content: center; font-size: 15px; font-weight: 600; letter-spacing: 0.04em; }
+.fluxo-botoes { display: flex; align-items: center; justify-content: space-between; padding: 2px 4px; }
+.fluxo-seta {
+  width: 44px; height: 44px; display: flex; align-items: center; justify-content: center;
+  border: 0; background: transparent; color: #CFF8FF; cursor: pointer;
+}
+.fluxo-seta svg { fill: none; stroke: currentColor; stroke-width: 2.5; }
+.fluxo-play {
+  min-width: 150px; height: 44px; border: 0; background: #CFF8FF; color: #0B0F14; cursor: pointer;
+  font: 700 15px/1 var(--font-corpo); letter-spacing: 0.06em;
+}
+.fluxo-progresso { height: 2px; background: rgba(207,248,255,0.15); }
+.fluxo-progresso span {
+  display: block; height: 100%; background: var(--accent); box-shadow: 0 0 8px var(--accent);
+  transform-origin: left; transform: scaleX(0.1);
+  transition: transform var(--dur-rapido) var(--ease-precisa);
+}
+.fluxo-texto p { margin: 0; }
+.fluxo-cmd { font-size: var(--fs-rotulo); letter-spacing: 0.08em; color: var(--cyan); }
+.fluxo-desc { margin-top: 8px !important; font-size: var(--fs-corpo); line-height: 1.6; color: var(--ink-soft); max-width: 62ch; }
+
+/* Sem JS não há passo a passo: o desenho fica inteiro e o controle sai de cena. */
+html:not(.has-js) .fluxo-abas, html:not(.has-js) .fluxo-controle { display: none; }
+
+@media (max-width: 760px) {
+  .fluxo { margin-top: 24px; }
+  /* As três abas numa linha só, rolando de lado: quebradas em duas, custavam ~60px de altura. */
+  .fluxo-abas {
+    flex-wrap: nowrap; justify-content: flex-start; width: 100%; margin-bottom: 16px;
+    overflow-x: auto; scrollbar-width: none;
+  }
+  .fluxo-abas::-webkit-scrollbar { display: none; }
+  .fluxo-aba { flex: none; white-space: nowrap; padding: 0 14px; font-size: 14px; }
+  .fluxo-hud { grid-template-columns: minmax(0, 1fr); gap: 16px; margin-top: 16px; }
+  .fluxo-quadro { padding: 40px 8px 12px; }
+  .fluxo-carimbo { left: 20px; top: 16px; letter-spacing: 0.2em; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .fluxo-quadro::after, .fx-luzes { display: none; }
+  .fluxo-quadro::after, .fx-luz, .fx-no.is-on .fx-card { animation: none; }
+}
+
+/* -------------------------------------------------------------------------
    07. EXECUÇÃO — Blueprint.dc.html (matriz + CTA quickstart + autor)
    ------------------------------------------------------------------------- */
 .blueprint-frame {

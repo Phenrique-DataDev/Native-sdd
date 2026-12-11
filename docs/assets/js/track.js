@@ -171,7 +171,7 @@
   // Eventos declarados 1x-por-carga no CONTRATO (§4) — dedup por "evento:label".
   var ONCE_EVENTS = {
     pageview: true, dwell: true, engaged: true, motion_mode: true,
-    section_view: true, phase_step: true, web_vital: true
+    section_view: true, phase_step: true, flow_step: true, web_vital: true
   };
 
   function collect(name, extra) {
@@ -275,6 +275,32 @@
     if (el.matches && el.matches('a[href*="github.com"]')) { track("click_github"); return; }
     var label = (el.getAttribute && el.getAttribute("href") || el.textContent || "").trim().slice(0, 80);
     track("click", { label: label });
+  });
+
+  /* ---------- §FLUXO — passo a passo do desenho (assets/js/fluxo.js) ----------
+   * Três perguntas: até onde a pessoa acompanhou (`flow_step`, 1x por passo, label = passo e
+   * value = índice, o mesmo par do `phase_step`), se ela usa o Play ou vai na mão
+   * (`flow_control`: play | pause | anterior | proximo) e por qual parte ela entra (`flow_tab`).
+   * O passo vem do `CustomEvent` que o fluxo.js dispara só quando a PESSOA muda o passo — a
+   * carga da página não conta como visto.
+   */
+  document.addEventListener("fluxo:passo", function (e) {
+    var d = (e && e.detail) || {};
+    if (d.k) track("flow_step", { label: String(d.k), value: d.i });
+  });
+  document.addEventListener("click", function (e) {
+    var el = e.target.closest && e.target.closest("[data-fluxo-acao], [data-fluxo-aba]");
+    if (!el) return;
+    var acao = el.getAttribute("data-fluxo-acao");
+    if (acao === "play") {
+      // O fluxo.js já trocou o rótulo quando este handler roda (o dele está no próprio quadro,
+      // abaixo do document): "Pausar" na tela quer dizer que o clique foi um play.
+      track("flow_control", { label: el.getAttribute("aria-pressed") === "true" ? "play" : "pause" });
+    } else if (acao) {
+      track("flow_control", { label: acao });
+    } else {
+      track("flow_tab", { label: el.getAttribute("data-fluxo-aba") || "" });
+    }
   });
 
   /* ---------- DIALOG QR DO PIX ---------- */
