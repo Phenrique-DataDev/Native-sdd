@@ -21,8 +21,8 @@
 </p>
 
 <p align="center">
-  <strong>Versão atual: v1.0.27</strong> ·
-  <a href="https://github.com/Phenrique-DataDev/Native-sdd/releases/tag/v1.0.27">o que mudou nela</a> ·
+  <strong>Versão atual: v1.0.28</strong> ·
+  <a href="https://github.com/Phenrique-DataDev/Native-sdd/releases/tag/v1.0.28">o que mudou nela</a> ·
   <a href="https://github.com/Phenrique-DataDev/Native-sdd/releases">todas as releases</a>
 </p>
 
@@ -150,7 +150,7 @@ your `~/.claude` configuration alone. The bootstrap still caches the downloaded 
 
 ```powershell
 # Windows — sem clonar, num PowerShell
-irm https://raw.githubusercontent.com/Phenrique-DataDev/Native-sdd/v1.0.27/onboarding/bootstrap.ps1 | iex
+irm https://raw.githubusercontent.com/Phenrique-DataDev/Native-sdd/v1.0.28/onboarding/bootstrap.ps1 | iex
 ```
 
 > Em automação ou CI, embrulhe num processo próprio
@@ -158,7 +158,7 @@ irm https://raw.githubusercontent.com/Phenrique-DataDev/Native-sdd/v1.0.27/onboa
 
 ```bash
 # Linux e macOS — sem clonar (precisa de bash + curl + tar; o script avisa se algo faltar)
-curl -fsSL https://raw.githubusercontent.com/Phenrique-DataDev/Native-sdd/v1.0.27/onboarding/bootstrap.sh | bash
+curl -fsSL https://raw.githubusercontent.com/Phenrique-DataDev/Native-sdd/v1.0.28/onboarding/bootstrap.sh | bash
 ```
 
 > **No macOS** as dependências vêm pelo **Homebrew** (instalado se faltar) e o PowerShell pelo tarball

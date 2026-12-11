@@ -54,16 +54,15 @@ function Build-AgentMap {
     [void]$sb.Append("# Mapa de agentes`n`n")
     [void]$sb.Append("> ⚠️ **Gerado por `/sync-context` — não editar à mão.** Rode `/sync-context` para atualizar.`n`n")
     [void]$sb.Append("## Grafo`n`n")
+    # Os slash commands NÃO entram no grafo: são ~30 nós sem nenhuma aresta, e o GitHub os
+    # enfileirava lado a lado (7052 px numa coluna de 1006 px, escala 0,14, medido em 2026-12-10;
+    # features/medicoes/mermaid-legivel/). Eles saem em texto, na seção "Slash commands" abaixo.
+    # accTitle/accDescr são sintaxe padrão do Mermaid: viram <title>/<desc> do SVG.
     [void]$sb.Append('```mermaid' + "`n")
     [void]$sb.Append("graph TD`n")
+    [void]$sb.Append("    accTitle: Mapa de agentes`n")
+    [void]$sb.Append("    accDescr: Sessão principal e os subagentes do projeto, com as relações connects_to entre eles. Os slash commands estão listados abaixo do grafo.`n")
     [void]$sb.Append("    user([Usuário]) --> lead[Sessão principal / agente líder]`n")
-
-    [void]$sb.Append("`n    subgraph CMD[`"Slash commands`"]`n")
-    foreach ($c in $cmds) {
-        $id = ConvertTo-NodeId -Prefix 'c_' -Name $c
-        [void]$sb.Append("        $id[`"/$c`"]`n")
-    }
-    [void]$sb.Append("    end`n")
 
     [void]$sb.Append("`n    subgraph CORE[`"Subagents genéricos`"]`n")
     foreach ($a in $core) {
@@ -83,8 +82,7 @@ function Build-AgentMap {
         [void]$sb.Append("`n    %% Agentes de domínio: nenhum (surgem via /audit-agents)`n")
     }
 
-    [void]$sb.Append("`n    lead --> CMD`n")
-    [void]$sb.Append("    lead --> CORE`n")
+    [void]$sb.Append("`n    lead --> CORE`n")
     if ($dom.Count -gt 0) { [void]$sb.Append("    lead --> DOM`n") }
 
     # Arestas connects_to (peer) entre agentes — o "mapa de ligação" (H3). Só quando há relações
@@ -106,6 +104,13 @@ function Build-AgentMap {
     }
 
     [void]$sb.Append('```' + "`n")
+
+    [void]$sb.Append("`n## Slash commands`n`n")
+    if ($cmds.Count -gt 0) {
+        [void]$sb.Append((($cmds | ForEach-Object { "``/$_``" }) -join ' · ') + "`n")
+    } else {
+        [void]$sb.Append("Nenhum.`n")
+    }
 
     return $sb.ToString()
 }

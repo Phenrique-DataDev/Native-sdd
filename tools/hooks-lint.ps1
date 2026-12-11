@@ -115,18 +115,24 @@ function ConvertTo-CaseGlob {
 # dois guards possa dizer `ask`. Superconjunto por construcao (substring, sem fronteira de palavra).
 # O stdin e o JSON INTEIRO do PreToolUse, nao so o comando: por isso nada de padrao curto que case
 # chave do proprio payload (`id_` casaria `tool_use_id` em toda chamada).
-#   destructive-guard: `rm` recursivo (seguido de espaco, ou de `\` = tab/quebra escapados no JSON),
-#     `chmod`, download-to-shell (`curl|wget|fetch` ... `|`), git clean/restore/checkout/stash.
+#   destructive-guard: `rm` recursivo (seguido de espaco, ou de `\` = tab/quebra escapados no JSON, e
+#     de um `-…r`), `chmod`, download-to-shell (`curl|wget|fetch` ... `|` ... interpretador),
+#     git clean/restore/checkout/stash.
 #   secret-guard: git commit/push (varre o diff) e leitura de arquivo de segredo
 #     (Test-IsSecretFilePath: `.env*`, `id_rsa|dsa|ecdsa|ed25519`, `.pem|pfx|p12|key|keystore|jks`,
 #     `secret/`/`secrets/`).
 #   tool PowerShell (mesmo dispatcher, matcher proprio): `Remove-Item -Recurse` e aliases, `iex`.
 function Get-BashGuardGatePattern {
     $parts = @(
-        , @('rm ')
-        , @('rm\')
+        # `rm` so pergunta recursivo (Test-IsDestructiveRm: cluster com r/R mais f; Remove-Item: -Recurse):
+        # sem um `-` e um `r` depois do `rm`, nenhum guard tem o que dizer (2026-12-10: 1 em 5 dos `rm`
+        # do historico era `rm arquivo`, e subia o pwsh a toa).
+        , @('rm ', '-', 'r')
+        , @('rm\', '-', 'r')
         , @('chmod')
-        foreach ($t in 'curl', 'wget', 'fetch') { , @($t, '|') }
+        # Download so pergunta se o pipe entrega a um interpretador (Test-IsDownloadToShell). `sh` cobre
+        # bash/zsh/ksh/dash/pwsh/powershell por substring; `curl … | jq`/`| head` deixam de subir o pwsh.
+        foreach ($t in 'curl', 'wget', 'fetch') { foreach ($i in 'sh', 'python', 'perl', 'ruby', 'node') { , @($t, '|', $i) } }
         foreach ($s in 'clean', 'restore', 'checkout', 'stash', 'commit', 'push') { , @('git', $s) }
         foreach ($p in '.env', 'id_rsa', 'id_dsa', 'id_ecdsa', 'id_ed25519', '.pem', '.pfx', '.p12', '.key', '.jks', 'secret') { , @($p) }
         # PowerShell (GUARDS_CEGOS_A_TOOL_POWERSHELL): `Remove-Item -Recurse` e aliases (o `rm` ja

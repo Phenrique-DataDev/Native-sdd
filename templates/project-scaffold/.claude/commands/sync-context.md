@@ -53,7 +53,7 @@ aqui; o driver é a **fonte única**.
 
 | Artefato | O que é |
 |----------|---------|
-| `.claude/agents/AGENT_MAP.md` | grafo **Mermaid** humano (comandos + agentes de núcleo/domínio, ordenados) |
+| `.claude/agents/AGENT_MAP.md` | grafo **Mermaid** humano dos agentes de núcleo/domínio e das relações entre eles, com `accTitle`/`accDescr`; os slash commands vêm listados em texto abaixo do grafo (ordenados) |
 | `.claude/agents/graph.json` | o **grafo unificado** (**H9**): agentes (`role`/`connects_to`) **+ KB** (`:KbEntry`, `:IN_DOMAIN`) **+ skills** (`:Skill`/`:PRESUPPOSES`) **+ domínios** (`:Domain`) **+ `:USES_SKILL`** **+ o `:Hub`** orquestrador-mestre (`:ORCHESTRATES` a todos — o **ápice**). JSON p/ consulta |
 | `.claude/kb/_index.yaml` | domínios da KB (ordenados): `layer`/`entries`/`unverified`. KB vazia → `domains: {}` |
 | `docs/_index.md` | índice das docs de `docs/` (link + título por `.md`, ordenado por path; itens `_`-prefixados fora). Sem docs → placeholder. É o alvo do ponteiro do [`AGENTS.md`](../../AGENTS.md) §*Documentação do projeto* |

@@ -135,8 +135,37 @@ function Invoke-AnalyzerCheck {
             Get-ChildItem -Path (Join-Path $Root $_) -Recurse -File -Include '*.ps1', '*.psm1', '*.psd1' -ErrorAction SilentlyContinue |
                 Where-Object { $_.FullName -notmatch '[\\/]node_modules[\\/]' }
         }
-        $issues = @($alvos | ForEach-Object { Invoke-ScriptAnalyzer -Path $_.FullName -Settings $settings })
-        $blocking = @($issues | Where-Object { $_.Severity -in 'Error', 'Warning' })
+        # Cache por conteúdo (.cache/ é gitignorado): o analyzer custa ~45 s a frio e quase todo
+        # arquivo volta igual de uma rodada para a outra. A chave junta versão do módulo, hash do
+        # settings, caminho e hash do arquivo; mudou qualquer um, o arquivo é reanalisado. Só se
+        # guarda o bloqueante (Error/Warning), que é o que o check lê. Cache ilegível = rodada fria.
+        $sha = [System.Security.Cryptography.SHA256]::Create()
+        $hashOf = { param([byte[]]$b) [System.BitConverter]::ToString($sha.ComputeHash($b)) -replace '-', '' }
+        $pssaVer = (Import-Module PSScriptAnalyzer -PassThru -ErrorAction Stop).Version
+        $salt = "$pssaVer|" + (& $hashOf ([System.IO.File]::ReadAllBytes($settings)))
+        $cachePath = Join-Path $Root '.cache/pssa-cache.json'
+        $cache = @{}
+        if (Test-Path -LiteralPath $cachePath -PathType Leaf) {
+            try { (Get-Content -LiteralPath $cachePath -Raw | ConvertFrom-Json).PSObject.Properties | ForEach-Object { $cache[$_.Name] = @($_.Value | Where-Object { $_ }) } }
+            catch { $cache = @{} }
+        }
+        $novo = @{}
+        $blocking = @(foreach ($f in $alvos) {
+            $k = & $hashOf ([System.Text.Encoding]::UTF8.GetBytes("$salt|$($f.FullName)|" + (& $hashOf ([System.IO.File]::ReadAllBytes($f.FullName)))))
+            $r = if ($cache.ContainsKey($k)) { $cache[$k] } else {
+                @(Invoke-ScriptAnalyzer -Path $f.FullName -Settings $settings | Where-Object { "$($_.Severity)" -in 'Error', 'Warning' } |
+                    ForEach-Object { [pscustomobject]@{ Severity = "$($_.Severity)"; RuleName = $_.RuleName; ScriptName = $_.ScriptName; Line = $_.Line; Message = $_.Message } })
+            }
+            $novo[$k] = @($r)
+            $r
+        })
+        try {
+            $null = New-Item -ItemType Directory -Force -Path (Split-Path -Parent $cachePath)
+            $tmp = "$cachePath.$PID.tmp"
+            $novo | ConvertTo-Json -Depth 4 -Compress | Set-Content -LiteralPath $tmp -Encoding utf8
+            Move-Item -LiteralPath $tmp -Destination $cachePath -Force
+        }
+        catch { Write-Verbose "cache do analyzer não gravado: $($_.Exception.Message)" }
         if ($blocking.Count -gt 0 -and -not $script:Quiet) {
             $blocking | Format-Table -AutoSize | Out-String | Write-Host
         }

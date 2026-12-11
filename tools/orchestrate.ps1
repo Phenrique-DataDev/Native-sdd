@@ -740,6 +740,9 @@ function ConvertTo-OrchestrationMermaid {
     $lines = [System.Collections.Generic.List[string]]::new()
     if ($Fenced) { $lines.Add('```mermaid') }
     $lines.Add('flowchart TD')
+    # accTitle/accDescr: sintaxe padrão do Mermaid, viram <title>/<desc> do SVG (MERMAID_LEGIVEL_NO_GITHUB).
+    $lines.Add('  accTitle: Estado do orchestrate')
+    $lines.Add("  accDescr: $($tasks.Count) tasks do STATE, uma aresta por dependência; o rótulo e a cor de cada nó dão o estado.")
     $lines.Add('  classDef passed fill:#d7f0dd,stroke:#2e7d32,color:#1b3d20')
     $lines.Add('  classDef failed fill:#f8d7da,stroke:#c62828,color:#5c1a1a')
     $lines.Add('  classDef ready fill:#dbe9f8,stroke:#1565c0,color:#0d2c4d')

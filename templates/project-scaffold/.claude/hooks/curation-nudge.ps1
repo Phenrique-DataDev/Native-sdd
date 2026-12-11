@@ -478,17 +478,56 @@ function Get-CurationSnapshot {
     #    (Mesma classe do nudge eterno do /learn: um predicado que não tem como ser satisfeito.)
     #
     #    De quebra, o código à mão só olhava 2 dos 4 artefatos derivados (ignorava graph.json/.cypher).
+    #
+    #    Cache: o `Invoke-Resync -Check` é o sinal mais caro do SessionStart (~0,45 s de ~1,4 s,
+    #    medido em 2026-12-10) e quase sempre recalcula a mesma resposta. A chave é a impressão
+    #    digital (caminho, tamanho, mtime) de tudo que ele lê e gera (agents, kb, commands, skills,
+    #    sdd/archive, docs) e dos `tools/*.ps1` que o implementam. Mudou qualquer um, recalcula.
+    #    Cache ilegível ou falha ao gravar = caminho de sempre.
     try {
-        . (Join-Path $toolsDir 'resync.ps1')   # já dot-source agent-lint/kb-lint/sync-context/graph-export
+        $claudeDir = Join-Path $Root '.claude'
+        $fpSb = [System.Text.StringBuilder]::new()
+        $fpDirs = @(@('agents', 'kb', 'commands', 'skills', 'sdd/archive') | ForEach-Object { Join-Path $claudeDir $_ }) +
+                  @((Join-Path $Root 'docs'), $toolsDir)
+        foreach ($d in $fpDirs) {
+            if (-not [System.IO.Directory]::Exists($d)) { continue }
+            $opt = if ($d -eq $toolsDir) { [System.IO.SearchOption]::TopDirectoryOnly } else { [System.IO.SearchOption]::AllDirectories }
+            foreach ($f in [System.IO.Directory]::EnumerateFiles($d, '*', $opt)) {
+                $fi = [System.IO.FileInfo]::new($f)
+                [void]$fpSb.Append($f).Append('|').Append($fi.Length).Append('|').Append($fi.LastWriteTimeUtc.Ticks).Append("`n")
+            }
+        }
+        $sha = [System.Security.Cryptography.SHA256]::Create()
+        $fp = [System.BitConverter]::ToString($sha.ComputeHash([System.Text.Encoding]::UTF8.GetBytes($fpSb.ToString()))) -replace '-', ''
+        $cachePath = Join-Path $claudeDir '.cache/resync-check.json'
 
-        # 'missing-on-disk' NÃO é drift aqui de propósito: artefato ainda não criado é *curadoria
-        # incompleta* (sinal 1, que já aponta /curate), não índice desatualizado. Só 'content-drift'
-        # significa "existe e está velho" — que é o que o /sync-context conserta.
-        $stale = @(Invoke-Resync -ClaudeDir (Join-Path $Root '.claude') -Check |
-                    Where-Object { $_.Reason -eq 'content-drift' })
+        $names = $null
+        if (Test-Path -LiteralPath $cachePath -PathType Leaf) {
+            try {
+                $c = Get-Content -LiteralPath $cachePath -Raw | ConvertFrom-Json
+                if ($c.Fingerprint -eq $fp) { $names = @($c.Stale | Where-Object { $_ }) }
+            }
+            catch { $names = $null }
+        }
 
-        if ($stale.Count -gt 0) {
+        if ($null -eq $names) {
+            . (Join-Path $toolsDir 'resync.ps1')   # já dot-source agent-lint/kb-lint/sync-context/graph-export
+
+            # 'missing-on-disk' NÃO é drift aqui de propósito: artefato ainda não criado é *curadoria
+            # incompleta* (sinal 1, que já aponta /curate), não índice desatualizado. Só 'content-drift'
+            # significa "existe e está velho" — que é o que o /sync-context conserta.
+            $stale = @(Invoke-Resync -ClaudeDir $claudeDir -Check |
+                        Where-Object { $_.Reason -eq 'content-drift' })
             $names = @($stale | ForEach-Object { @($_.Paths) | ForEach-Object { Split-Path $_ -Leaf } })
+            try {
+                $null = New-Item -ItemType Directory -Force -Path (Split-Path -Parent $cachePath)
+                [pscustomobject]@{ Fingerprint = $fp; Stale = @($names) } | ConvertTo-Json -Compress |
+                    Set-Content -LiteralPath $cachePath -Encoding utf8
+            }
+            catch { Write-Verbose "cache do resync não gravado: $($_.Exception.Message)" }
+        }
+
+        if (@($names).Count -gt 0) {
             $snap.IndexDrift = $true
             $snap.IndexDetail = "indices divergem do estado real: $($names -join ', ')"
         }
