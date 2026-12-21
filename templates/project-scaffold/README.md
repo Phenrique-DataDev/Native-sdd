@@ -36,11 +36,11 @@ docs/                        documentação do projeto (fora da KB) — _ABOUT.m
 ├── postures/                8, NÃO carregadas automaticamente — 0 token até um command ou rule lê-las
 │   ├── max-mode · orchestration · agent-routing-advanced   lidas pelo /max e /orchestrate (fora do mvp)
 │   └── complementary-repos · kb-writing · path-rules · semantic-search · tooling   detalhe das rules homônimas
-├── commands/                30 slash commands auto-contidos (tabela completa no CLAUDE.md)
+├── commands/                29 slash commands auto-contidos (tabela completa no CLAUDE.md)
 │   ├── setup · adapt · curate · audit-agents · train-kb · sync-context · update-skills · skill-gap · supplements   onboarding + curadoria
 │   ├── brainstorm · define · spec · build · ship               (5 fases SDD)
 │   ├── dev · review-diff · doubt · iterate · orchestrate · max · peers   execução + revisão + orquestração
-│   ├── reflect · learn · document · simulate · telemetry · status · check · guards-check   KB + docs + observabilidade
+│   ├── reflect · learn · document · simulate · status · check · guards-check   KB + docs + observabilidade
 │   └── complementary-repos                                     repos complementares de referência (add/list/remove)
 ├── skills/                  decision-preview · grill-me · handoff · page-to-markdown · visual-check
 ├── hooks/                   read-only ou ask-only / fail-safe (pares .ps1 + .sh)

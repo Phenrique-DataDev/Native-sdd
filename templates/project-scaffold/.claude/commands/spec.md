@@ -21,9 +21,9 @@ Quando a KB já foi treinada (`/train-kb`), o design **não improvisa** nomes/co
    declarados → registre "domínios não declarados no DEFINE" e siga (não adivinhe a KB inteira).
 2. **Inventário** — resolva `$toolsRoot` pela cascata da [`tooling.md`](../rules/tooling.md) e leia a KB:
    ```powershell
-   # cascata tooling.md: relativo → $env:SDD_WORKFLOW_HOME → degradação consciente
+   # cascata tooling.md: relativo com sentinela → $env:SDD_WORKFLOW_HOME → degradação consciente
    $toolsRoot =
-     if     (Test-Path 'tools' -PathType Container) { 'tools' }
+     if     (Test-Path 'tools/native-sdd-tools.txt' -PathType Leaf) { 'tools' }
      elseif ($env:SDD_WORKFLOW_HOME -and (Test-Path (Join-Path $env:SDD_WORKFLOW_HOME 'tools') -PathType Container)) { Join-Path $env:SDD_WORKFLOW_HOME 'tools' }
      else   { $null }
    if ($toolsRoot) {
@@ -63,9 +63,5 @@ Gere `.claude/sdd/features/DESIGN_<FEATURE>.md` com:
   (ferramenta `Read`): a escada de padrões, as armadilhas e por que subir de degrau pede número do Eval Set.
 - Cada Success Criterion deve ter um caminho claro de verificação no design.
 - Aplique YAGNI: o design mais simples que satisfaz os requisitos.
-
-## Telemetria (opcional, não bloqueia)
-Ao fechar a fase, registre as iterações de re-trabalho (piloto B6 — consolidado em `/telemetry`):
-`. "$toolsRoot/telemetry.ps1"; Add-PhaseIteration -Path .claude/sdd/telemetry.jsonl -Phase design -Feature <FEATURE> -Iterations <n>` — resolva `$toolsRoot` pela cascata de [`rules/tooling.md`](../rules/tooling.md)
 
 **Próximo passo:** `/build .claude/sdd/features/DESIGN_<FEATURE>.md`

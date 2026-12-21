@@ -329,6 +329,16 @@ main [tabindex="-1"]:focus { outline: none; }
 
 .header-meta { display: flex; align-items: center; gap: 16px; }
 
+/* Seletor PT | EN (assets/js/i18n.js). Mesma voz dos links da nav; o idioma atual fica em --ink
+   e sublinhado, o outro em --muted. Alvo de toque de 44px na altura (padding). */
+.lang-switch { display: flex; align-items: center; gap: 2px; font-size: var(--fs-rotulo); letter-spacing: 0.1em; }
+.lang-switch a { color: var(--muted); padding: 13px 6px; }
+.lang-switch a + a::before { content: "/"; color: var(--muted); margin-right: 8px; opacity: 0.6; }
+.lang-switch a[aria-current] { color: var(--ink); text-decoration: underline; text-underline-offset: 4px; }
+.lang-switch a:hover, .lang-switch a:focus-visible { color: var(--ink); }
+/* Enquanto o dicionário EN não foi aplicado, nada aparece (sem piscar o pt). */
+html.i18n-pending body { visibility: hidden; }
+
 /* A nav rolava na horizontal porque nenhuma frente tinha JS de menu atribuído. O menu existe
    agora (assets/js/nav.js), e a medição a 390px mostrou o custo de não tê-lo: a marca quebrava
    em duas linhas e a faixa de links ficava cortada atrás do botão INICIALIZAR. A rolagem
@@ -2009,6 +2019,9 @@ html:not(.has-js) .fluxo-abas, html:not(.has-js) .fluxo-controle { display: none
   html.has-js .site-header.is-open .site-nav a { padding: 14px 0; font-size: var(--fs-meta); border-bottom: 1px solid var(--line); }
   html.has-js .site-header.is-open .header-meta { margin-top: 20px; }
   html.has-js .site-header.is-open .header-meta .btn { width: 100%; }
+  /* O seletor PT | EN ganha linha própria: ao lado, ele espremia o CTA de largura total. */
+  html.has-js .site-header.is-open .header-meta { flex-wrap: wrap; }
+  html.has-js .site-header.is-open .lang-switch { width: 100%; margin-left: -6px; }
 
   .section-body { padding: 30px 20px 42px; }
 

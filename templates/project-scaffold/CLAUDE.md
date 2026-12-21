@@ -62,7 +62,6 @@ Cada fase do SDD tem um command dedicado e **auto-contido** (carrega a própria 
 | `/status` | Painel do projeto e próxima ação |
 | `/check` | Veredito de conformidade dos artefatos curados |
 | `/guards-check` | Health-check do runtime dos guards de segurança |
-| `/telemetry` | Relatório por fase SDD |
 | `/review-diff` | Revisa um PR ou o diff atual |
 
 **Modos sob demanda** — a postura chega junto com o command, não fica no always-on.

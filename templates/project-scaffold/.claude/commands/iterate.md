@@ -117,8 +117,10 @@ Emita um **`Workflow`** com **`isolation:'worktree'`** (sandbox) e o **`budget`*
 stop-logic vive no **controller** (não editável pelo agente). Por volta:
 
 1. `Agent` (contexto **fresco**) corrige **uma** coisa **dentro do worktree** (uma tarefa por volta).
-2. `Get-VerifierResult -Verifier $ver.Verifier -Required $ver.Required` — **roda o verifier e mapeia
-   exit-code → bool real** (fail-closed; crash/timeout/`exit 0` advisory → vermelho).
+2. `Get-VerifierResult -Verifier $ver.Verifier -Required $ver.Required -Steps $ver.Steps` — **roda o
+   verifier e mapeia exit-code → bool real** (fail-closed; crash/timeout/`exit 0` advisory → vermelho).
+   Com `Steps` (vêm da `## Verificação`), cada célula decide só o seu critério, e `Details` traz o fim
+   da saída de cada uma: use-o para escolher a próxima correção.
 3. `Test-TaskGate -Result $r -Required $ver.Required` (+ `ReviewApproved` via `code-reviewer` se a meta
    toca **superfície sensível**). Grave a volta no STATE (`gate_passed`/`failed`).
 4. `Test-StuckCondition` sobre o histórico de `Failed[]`.

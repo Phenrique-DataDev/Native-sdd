@@ -133,9 +133,4 @@ Gere `.claude/sdd/reports/BUILD_REPORT_<FEATURE>.md` com:
 - Deixar a seção **Verificação por mutação** em branco ou apagá-la — se não se aplica, escreva o
   `N/A` e o porquê. Seção ausente lê como "não foi feito", e é indistinguível disso.
 
-## Telemetria (opcional, não bloqueia)
-Ao fechar a fase, registre as iterações de re-trabalho (piloto B6 — consolidado em `/telemetry`).
-Aqui `n` é o **sinal mais forte**: nº de re-rodadas até o lint/testes/critérios passarem.
-`. "$toolsRoot/telemetry.ps1"; Add-PhaseIteration -Path .claude/sdd/telemetry.jsonl -Phase build -Feature <FEATURE> -Iterations <n>` — resolva `$toolsRoot` pela cascata de [`rules/tooling.md`](../rules/tooling.md)
-
 **Próximo passo (quando ✅):** `/sdd-ship <FEATURE>`

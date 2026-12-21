@@ -743,13 +743,17 @@ if ($Update -and -not $Check -and -not $DryRun -and
 # inativo em SILÊNCIO no Unix: o commit com token passava (runner macos-15 e as 3 distros do e2e
 # Linux, 2026-09-10). A cópia não garante o bit (o template era 100644 no git; no Windows o bit nem
 # existe). Roda também no -Update: conserta o disco de projeto criado antes disto.
-$preCommit = Join-Path (Join-Path $DestRoot '.githooks') 'pre-commit'
-if ((Get-OnboardingOS) -ne 'Windows' -and -not $Check -and -not $DryRun -and
-    (Test-Path -LiteralPath $preCommit -PathType Leaf)) {
-    & chmod +x $preCommit 2>$null
-    if ($LASTEXITCODE -ne 0) {
-        Write-Step WARN 'nao consegui marcar .githooks/pre-commit como executavel — rode: chmod +x .githooks/pre-commit'
-        $summary.Warn++
+# O pre-merge-commit (2026-12-20) segue o mesmo caminho: sem +x, o merge automatico passaria sem a rede.
+$gitHookNames = @('pre-commit', 'pre-merge-commit')
+if ((Get-OnboardingOS) -ne 'Windows' -and -not $Check -and -not $DryRun) {
+    foreach ($hookName in $gitHookNames) {
+        $hookPath = Join-Path (Join-Path $DestRoot '.githooks') $hookName
+        if (-not (Test-Path -LiteralPath $hookPath -PathType Leaf)) { continue }
+        & chmod +x $hookPath 2>$null
+        if ($LASTEXITCODE -ne 0) {
+            Write-Step WARN "nao consegui marcar .githooks/$hookName como executavel — rode: chmod +x .githooks/$hookName"
+            $summary.Warn++
+        }
     }
 }
 
@@ -785,8 +789,10 @@ if ($Git) {
             git -C $DestRoot add -A 2>&1 | Out-Null
             # O hook entra no commit inicial como 100755 em QUALQUER SO: no Windows o git grava arquivo
             # novo como 100644, e o clone num Mac/Linux teria o pre-commit inativo em silêncio.
-            if (Test-Path -LiteralPath $preCommit -PathType Leaf) {
-                git -C $DestRoot update-index --chmod=+x -- .githooks/pre-commit 2>&1 | Out-Null
+            foreach ($hookName in $gitHookNames) {
+                if (Test-Path -LiteralPath (Join-Path (Join-Path $DestRoot '.githooks') $hookName) -PathType Leaf) {
+                    git -C $DestRoot update-index --chmod=+x -- ".githooks/$hookName" 2>&1 | Out-Null
+                }
             }
             git -C $DestRoot commit --quiet -m 'chore: scaffold SDD inicial' 2>&1 | Out-Null
             if ($LASTEXITCODE -eq 0) {
@@ -811,14 +817,17 @@ if (Test-Path -LiteralPath (Join-Path $DestRoot '.git')) {
         Write-Step WARN 'git ausente — core.hooksPath nao configurado (pre-commit anti-segredo inativo)'
         $summary.Warn++
     }
-    elseif ($Check)  { Write-Step INFO 'git config core.hooksPath .githooks (faltando/atualizar)' }
-    elseif ($DryRun) { Write-Step DRY  'git config core.hooksPath .githooks' }
     else {
+        # Consulta ANTES de ramificar: o -DryRun e o -Check planejavam o git config mesmo com o
+        # hooksPath ja certo e somavam em "Planejado" (NITS_UPDATE_E_SHIP_GATE, 2026-12-19).
         $current = (git -C $DestRoot config --local --get core.hooksPath 2>$null)
-        if ($LASTEXITCODE -eq 0 -and $current -and $current.Trim() -eq '.githooks') {
+        $jaAponta = ($LASTEXITCODE -eq 0 -and $current -and $current.Trim() -eq '.githooks')
+        if ($jaAponta) {
             Write-Step SKIP 'core.hooksPath ja aponta para .githooks'
             $summary.Skipped++
         }
+        elseif ($Check)  { Write-Step INFO 'git config core.hooksPath .githooks (faltando/atualizar)' }
+        elseif ($DryRun) { Write-Step DRY  'git config core.hooksPath .githooks' }
         else {
             git -C $DestRoot config --local core.hooksPath .githooks 2>&1 | Out-Null
             if ($LASTEXITCODE -eq 0) {

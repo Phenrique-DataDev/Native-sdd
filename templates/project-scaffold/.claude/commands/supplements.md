@@ -56,7 +56,7 @@ Resolva `$toolsRoot` pela cascata (`rules/tooling.md`): `tools/` relativo → `$
 
 ```powershell
 $toolsRoot =
-  if     (Test-Path 'tools' -PathType Container)                                                                  { 'tools' }
+  if     (Test-Path 'tools/native-sdd-tools.txt' -PathType Leaf)                                      { 'tools' }
   elseif ($env:SDD_WORKFLOW_HOME -and (Test-Path (Join-Path $env:SDD_WORKFLOW_HOME 'tools') -PathType Container)) { Join-Path $env:SDD_WORKFLOW_HOME 'tools' }
   else   { $null }
 if (-not $toolsRoot) { Write-Warning 'camada tools/ indisponível — reinstale o onboarding (rules/tooling.md)'; return }

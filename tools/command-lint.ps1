@@ -22,7 +22,7 @@
 
     O que é VIOLAÇÃO (error, bloqueia o CI):
       - dot-source de path literal `tools/…​.ps1`  (ex.: `. tools/kb-lint.ps1`, `. ./tools/reflect.ps1`,
-        inline `` `. tools/telemetry.ps1; …` ``). Casado por âncora de dot-source (início de linha,
+        inline `` `. tools/kb-lint.ps1; …` ``). Casado por âncora de dot-source (início de linha,
         backtick de code-span ou `;`) + `.` + espaço + `tools/…​.ps1`.
       - `missing-description`: command sem `description:` não-vazio no frontmatter YAML. O picker `/`
         do Claude Code mostra essa linha; sem ela, o comando degrada no menu. Cobre frontmatter
@@ -190,7 +190,7 @@ function Get-ReadOnlyContractFindings {
         POR QUE `metadata.contract` E NAO A PROSA (medido nos 30 commands, 2026-08-16): o predicado
         "a description diz read-only" erra nos dois sentidos. `/peers` diz "read-only por padrao" e
         ESCREVE (poda stale, marca recado como lido, envia mensagem) -- seria falso-positivo;
-        `/guards-check` e `/telemetry` sao read-only integrais e NAO tem a palavra na description -- seriam
+        `/guards-check` e read-only integral e NAO tem a palavra na description -- seria
         falso-negativos. Declaracao explicita nao tem essa ambiguidade, e `metadata` e o campo que a
         plataforma reserva para "your own tooling" (o harness nao age sobre o conteudo dele).
 

@@ -27,8 +27,4 @@ Explorar `$ARGUMENTS` por diálogo **antes** de capturar requisitos formais.
 Gere `.claude/sdd/features/BRAINSTORM_<FEATURE>.md` seguindo o template (inclua as
 abordagens, decisões, itens cortados e um rascunho dos requisitos para o DEFINE).
 
-## Telemetria (opcional, não bloqueia)
-Ao fechar a fase, registre as iterações de re-trabalho (piloto B6 — consolidado em `/telemetry`):
-`. "$toolsRoot/telemetry.ps1"; Add-PhaseIteration -Path .claude/sdd/telemetry.jsonl -Phase brainstorm -Feature <FEATURE> -Iterations <n>` — resolva `$toolsRoot` pela cascata de [`rules/tooling.md`](../rules/tooling.md)
-
 **Próximo passo:** `/define .claude/sdd/features/BRAINSTORM_<FEATURE>.md`

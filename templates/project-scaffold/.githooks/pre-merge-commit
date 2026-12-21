@@ -1,0 +1,14 @@
+#!/bin/sh
+# pre-merge-commit — a mesma rede anti-segredo do pre-commit, no commit de merge AUTOMATICO.
+#
+# Por que existe (PRE_MERGE_COMMIT_SEM_ANTI_SEGREDO, 2026-12-20): `git merge` sem conflito grava o
+# commit de merge sozinho e NAO chama o pre-commit. Medido com git 2.54: um ramo com token (entrado
+# com --no-verify, ou vindo de clone/upstream) caiu na main com rc=0. Merge COM conflito ja passava
+# pela rede, porque termina num `git commit` comum.
+#
+# Delega ao pre-commit (via sh, para nao depender do bit +x dele): o indice do merge e' o que vai
+# para o commit, e o secret-scan le `git diff --cached` contra o HEAD — exatamente o que entra.
+# Bloqueado, o merge fica pendente; remova o segredo e rode `git commit`, que passa pelo pre-commit.
+#
+# Para pular conscientemente (NAO recomendado): git merge --no-verify
+exec sh "$(git rev-parse --show-toplevel)/.githooks/pre-commit"

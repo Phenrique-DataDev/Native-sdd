@@ -2036,14 +2036,17 @@ function Get-ScaffoldGeneratedFile {
     # E o template nunca precisa entregá-los de volta: o resync os reconstrói a partir dos agentes/KB
     # REAIS do projeto — inclusive dos agentes novos que o próprio upgrade acabou de trazer.
     #
-    # FONTE: tools/resync.ps1 (Get-ResyncArtifact). Não dá para dot-source dali — o onboarding é
+    # FONTE: tools/resync.ps1 (Get-ResyncPlan). Não dá para dot-source dali — o onboarding é
     # standalone, não depende da camada tools/. A concordância entre as duas listas é VERIFICADA em
-    # onboarding/tests/scaffold-upgrade.Tests.ps1: se o resync ganhar um derivado novo e esta lista
-    # não, o CI reprova.
+    # onboarding/tests/scaffold-upgrade.Tests.ps1, que deriva os caminhos do próprio Get-ResyncPlan:
+    # se o resync ganhar um derivado novo e esta lista não, o CI reprova. (Até 2026-12-19 o teste
+    # fixava 3 nomes, e docs-index e archive-index ficaram de fora: DERIVADOS_DO_RESYNC_FORA_DO_UPGRADE.)
     return @(
         '.claude\agents\AGENT_MAP.md'
         '.claude\agents\graph.json'
         '.claude\kb\_index.yaml'
+        'docs\_index.md'
+        '.claude\sdd\archive\_index.md'
     )
 }
 

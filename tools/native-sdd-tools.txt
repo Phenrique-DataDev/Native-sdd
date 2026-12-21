@@ -1,0 +1,7 @@
+Sentinela da camada tools/ do Native-SDD. Nao apague nem renomeie.
+
+A cascata que resolve $toolsRoot (templates/project-scaffold/.claude/rules/tooling.md e os hooks
+supplement-hint, curation-nudge e peer-heartbeat) so aceita uma tools/ relativa ao projeto quando
+este arquivo esta nela. Sem ele, uma tools/ propria do projeto seria tomada pela do framework e os
+hooks fariam dot-source de scripts do projeto (TOOLSROOT_PEGA_TOOLS_DO_PROJETO, 2026-12-19).
+Quem vendoriza a camada tools/ copia este arquivo junto.

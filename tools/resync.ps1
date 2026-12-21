@@ -161,11 +161,15 @@ function Invoke-Resync {
         $enc = [System.Text.UTF8Encoding]::new($false)   # UTF-8 sem BOM (= Invoke-GraphExport)
         foreach ($d in @($drift | Where-Object { -not $_.InSync })) {
             foreach ($p in $d.Paths) {
-                $dir = Split-Path -Parent $p
+                # A comparação acima resolve $p pela location do PowerShell; o WriteAllText (.NET), pelo
+                # diretório do processo. Com -ClaudeDir relativo e os dois diferentes, a escrita ia para
+                # fora do projeto (RESYNC_WRITE_GRAVA_FORA_DO_PROJETO). Resolver aqui alinha os dois.
+                $abs = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($p)
+                $dir = Split-Path -Parent $abs
                 if ($dir -and -not (Test-Path -LiteralPath $dir -PathType Container)) {
                     New-Item -ItemType Directory -Path $dir -Force | Out-Null
                 }
-                [System.IO.File]::WriteAllText($p, [string]$content[$p], $enc)
+                [System.IO.File]::WriteAllText($abs, [string]$content[$p], $enc)
             }
         }
     }

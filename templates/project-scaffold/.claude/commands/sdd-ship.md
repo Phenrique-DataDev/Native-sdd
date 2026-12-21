@@ -20,8 +20,9 @@ Ele confere que todo `BUILD_REPORT` da feature em `reports/` está **✅ COMPLET
 ⏳, com o `## Não exercitado` preenchido, e **roda agora** os comandos da seção `## Verificação` do
 `project-context.md`.
 
-- **`Ready` falso → pare.** Mostre cada item de `Failures`. Se a verificação reprovou, rode o
-  `Verifier` de novo à vista para mostrar a saída real, e volte ao `/build`. Não escreva o SHIPPED.
+- **`Ready` falso → pare.** Mostre cada item de `Failures`. Falha de verificação já traz o critério,
+  o comando em texto puro, o exit e o fim da saída: não rode de novo para ver. Volte ao `/build`. Não
+  escreva o SHIPPED.
 - **`Warnings`** (ex.: nada declarado em `## Verificação`) → diga ao usuário que a verificação não
   rodou e siga só com o "sim" dele.
 - **Sem `$toolsRoot`**: degradação consciente: confira o ✅ e rode os testes à mão, e diga que o gate
@@ -103,7 +104,3 @@ Ele confere que todo `BUILD_REPORT` da feature em `reports/` está **✅ COMPLET
   tem de saber o que rodou no repositório dele).
 - Estender este gancho a `/learn`, `/reflect` ou `/simulate` — **eles seguem pull-only**: decidem o
   que entra/sai da KB, e essa decisão é humana.
-
-## Telemetria (opcional, não bloqueia)
-Ao fechar a fase, registre as iterações de re-trabalho (piloto B6 — consolidado em `/telemetry`):
-`. "$toolsRoot/telemetry.ps1"; Add-PhaseIteration -Path .claude/sdd/telemetry.jsonl -Phase ship -Feature <FEATURE> -Iterations <n>` — resolva `$toolsRoot` pela cascata de [`rules/tooling.md`](../rules/tooling.md)

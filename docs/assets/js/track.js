@@ -18,6 +18,8 @@
  */
 (function () {
   "use strict";
+  // Texto visível passa por T(): no modo EN (assets/js/i18n.js) vem do dicionário; em pt, é ele mesmo.
+  var T = function (s, v) { return window.__I18N__ ? window.__I18N__.t(s, v) : s; };
 
   // Mesma URL do v2 (docs/index.html) — um único Apps Script coletor para o site inteiro.
   var COLLECTOR_URL = "https://script.google.com/macros/s/AKfycbwBfZHcSowNVeMUGfDFXafy7jSRzuHChcgrDmtkczD4WO0dv7l2qpMQDGcZoRd74p4ekw/exec";
@@ -245,7 +247,7 @@
           if (eventName) track(eventName);
           setTimeout(function () { btn.innerHTML = orig; }, 1600);
         }).catch(function () {
-          btn.textContent = "copie manualmente";
+          btn.textContent = T("copie manualmente");
           setTimeout(function () { btn.innerHTML = orig; }, 1600);
         });
       } catch (e) {}
@@ -254,11 +256,11 @@
   // Copia o comando do sistema MARCADO no alternador: cada radio carrega o seu `data-copy`. O do
   // botão é o valor de partida (Windows, o radio que já nasce marcado).
   var copyQsBtn = document.getElementById("copyQs");
-  bindCopy(copyQsBtn, function () { var r = document.querySelector(".qs-os-radio:checked"); return (r && r.getAttribute("data-copy")) || copyQsBtn.getAttribute("data-copy") || ""; }, "✓ copiado", "copy_quickstart");
+  bindCopy(copyQsBtn, function () { var r = document.querySelector(".qs-os-radio:checked"); return (r && r.getAttribute("data-copy")) || copyQsBtn.getAttribute("data-copy") || ""; }, T("✓ copiado"), "copy_quickstart");
 
   var copyPixBtn = document.getElementById("copyPix");
   var pixKeyEl = document.getElementById("pixKey");
-  bindCopy(copyPixBtn, function () { return pixKeyEl ? pixKeyEl.textContent : ""; }, "✓ copiado", "copy_pix");
+  bindCopy(copyPixBtn, function () { return pixKeyEl ? pixKeyEl.textContent : ""; }, T("✓ copiado"), "copy_pix");
 
   /* ---------- QUICKSTART OS TOGGLE — data-os-toggle="windows"|"linux" ---------- */
   document.addEventListener("click", function (e) {

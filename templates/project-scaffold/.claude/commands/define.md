@@ -110,8 +110,4 @@ cobriu — e o teste que ele escrever vai passar de qualquer jeito.
 - Pôr no `## Julgamento humano` um critério que tem número, unidade ou condição binária — é AT
   com Falsificador. A seção não é saída para AT vago.
 
-## Telemetria (opcional, não bloqueia)
-Ao fechar a fase, registre as iterações de re-trabalho (piloto B6 — consolidado em `/telemetry`):
-`. "$toolsRoot/telemetry.ps1"; Add-PhaseIteration -Path .claude/sdd/telemetry.jsonl -Phase define -Feature <FEATURE> -Iterations <n>` — resolva `$toolsRoot` pela cascata de [`rules/tooling.md`](../rules/tooling.md)
-
 **Próximo passo:** `/spec .claude/sdd/features/DEFINE_<FEATURE>.md`

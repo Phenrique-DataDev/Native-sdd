@@ -49,6 +49,9 @@ script. O que faz mal é a **surpresa**: depois de um `/check`, ler uma variáve
    onboarding ou use `nsp`") e faça o passo à mão; **não** reimplemente em silêncio nem quebre.
 4. **Não hardcode** `$env:SDD_WORKFLOW_HOME/tools` direto — a var pode faltar (onboarding antigo que só a gravava no `$PROFILE`/rc, ou sessão sem nenhum dos dois);
    é por isso que a cascata tenta o relativo primeiro e degrada por último.
+5. **O relativo só vale com o sentinela** `tools/native-sdd-tools.txt`. Projeto com `tools/` própria
+   (scripts do projeto, não do framework) não o tem: a cascata segue para `$env:SDD_WORKFLOW_HOME`.
+   Sem essa checagem, um hook fazia dot-source do `tools/init.ps1` do projeto.
 
 ## O que NÃO fazer
 

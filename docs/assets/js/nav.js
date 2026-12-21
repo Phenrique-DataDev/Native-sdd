@@ -14,6 +14,8 @@
  */
 (function () {
   "use strict";
+  // Texto visível passa por T(): no modo EN (assets/js/i18n.js) vem do dicionário; em pt, é ele mesmo.
+  var T = function (s, v) { return window.__I18N__ ? window.__I18N__.t(s, v) : s; };
 
   try {
     var header = document.querySelector(".site-header");
@@ -30,7 +32,7 @@
     function definir(estado) {
       header.classList.toggle("is-open", estado);
       toggle.setAttribute("aria-expanded", estado ? "true" : "false");
-      toggle.setAttribute("aria-label", estado ? "Fechar o menu" : "Abrir o menu");
+      toggle.setAttribute("aria-label", estado ? T("Fechar o menu") : T("Abrir o menu"));
     }
 
     toggle.addEventListener("click", function () {

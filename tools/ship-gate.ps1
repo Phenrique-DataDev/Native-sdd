@@ -112,7 +112,11 @@ function Test-ShipReady {
         $name  = Split-Path -Leaf $r
         $lines = @(Get-Content -LiteralPath $r -Encoding utf8 -ErrorAction SilentlyContinue)
         $status = Get-BuildReportStatus -Lines $lines
-        if ($status -ne 'complete') { $failures.Add("${name}: status $status, não ✅ COMPLETE") }
+        if (-not @($lines | Where-Object { $_ -match '^\s*\*\*(Geral|Overall):\*\*' })) {
+            # Sem a linha, "status unfilled" não dizia o que o gate procura (NITS_UPDATE_E_SHIP_GATE).
+            $failures.Add("${name}: falta a linha ``**Geral:** ✅ COMPLETE`` (o gate lê ``**Geral:**`` ou ``**Overall:**`` no início da linha)")
+        }
+        elseif ($status -ne 'complete') { $failures.Add("${name}: status $status, não ✅ COMPLETE") }
         # ⏳ = AT não rodado ou juiz que não respondeu: o ✅ da linha Geral não vale por cima disso
         $pending = @(Get-PendingCriteria -Lines $lines)
         if ($pending.Count -gt 0) { $failures.Add("${name}: critério pendente (⏳): $($pending -join ', ')") }
@@ -128,12 +132,18 @@ function Test-ShipReady {
             $warnings.Add('sem teste declarado em "## Verificação" do project-context.md: a verificação não rodou')
         }
         else {
-            $verifier = [string]$cmd.Verifier
+            # Comando em texto puro, uma célula por critério (antes: base64 do -EncodedCommand, e o
+            # mesmo exit para LintClean e TestsGreen; SHIP_GATE_DESCARTA_SAIDA_DA_VERIFICACAO).
+            $steps = @($cmd.Steps)
+            $verifier = (@($steps | ForEach-Object { [string]$_.Command }) -join ' && ')
             $push = Push-Location -LiteralPath $Root -PassThru
-            try { $result = Get-VerifierResult -Verifier $verifier -Required $cmd.Required -TimeoutSec $TimeoutSec }
+            try { $result = Get-VerifierResult -Verifier ([string]$cmd.Verifier) -Required $cmd.Required -Steps $steps -TimeoutSec $TimeoutSec }
             finally { if ($push) { Pop-Location } }
-            foreach ($c in @($cmd.Required)) {
-                if (-not $result.$c) { $failures.Add("verificação reprovou ($c): $verifier") }
+            foreach ($d in @($result.Details | Where-Object { -not $_.Green })) {
+                $exit = if ($null -eq $d.ExitCode) { 'não terminou (timeout ou falha ao iniciar)' } else { "exit $($d.ExitCode)" }
+                $msg = "verificação reprovou ($($d.Criterion)): $($d.Command) — $exit"
+                if (-not [string]::IsNullOrWhiteSpace($d.Output)) { $msg += "`n  fim da saída:`n" + (($d.Output -split "`n" | ForEach-Object { "    $_" }) -join "`n") }
+                $failures.Add($msg)
             }
         }
     }

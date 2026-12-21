@@ -66,7 +66,8 @@ function ConvertFrom-LearnInlineList {
 function Get-LessonInventory {
     <#
     .SYNOPSIS
-        Varre <ArchiveDir>/**/SHIPPED_*.md; na seção '## Lições aprendidas' extrai os bullets
+        Varre <ArchiveDir>/**/SHIPPED_*.md; na seção '## Lições aprendidas' (ou '## Lessons learned')
+        extrai os bullets
         marcados [candidata]. Feature = pasta archive/<feature>/; Source = path do SHIPPED.
         Ignora [pontual] e bullets sem tag (retrocompat).
     .OUTPUTS
@@ -77,7 +78,10 @@ function Get-LessonInventory {
 
     if (-not (Test-Path -LiteralPath $ArchiveDir -PathType Container)) { return @() }
 
-    $rxLessonHeading = '^\s*##\s+Lições aprendidas\s*$'
+    # pt-BR e inglês por UNIÃO, tolerante ao acento (SESSAO_EM_INGLES, 2026-12-20): um SHIPPED escrito
+    # em inglês traz '## Lessons learned', e as 3 lições [candidata] da bancada davam inventário 0, em
+    # silêncio. O /learn e o aviso do curation-nudge ficavam mudos em todo projeto em inglês.
+    $rxLessonHeading = '(?i)^\s*##\s+(Li[çc][õo]es aprendidas|Lessons learned)\s*$'
     $rxOtherHeading  = '^\s*##\s+'
 
     # A marca [candidata] pode vir em DUAS formas — ambas naturais, e o template pede a marca sem

@@ -13,6 +13,8 @@
  */
 (function () {
   "use strict";
+  // Texto visível passa por T(): no modo EN (assets/js/i18n.js) vem do dicionário; em pt, é ele mesmo.
+  var T = function (s, v) { return window.__I18N__ ? window.__I18N__.t(s, v) : s; };
 
   var raiz = document.querySelector("[data-fluxo]");
   if (!raiz) return;
@@ -20,26 +22,26 @@
   var INTERVALO_MS = 2200;
 
   var PASSOS = [
-    { k: "entrada", aba: 0, cmd: "/setup · /adapt", titulo: "Entrada", acende: ["entry"],
-      desc: "Projeto novo começa no /setup. Projeto que já existe é adotado pelo /adapt, que detecta a stack e propõe o contexto." },
-    { k: "status", aba: 0, cmd: "/status", titulo: "Bifurcação", acende: ["status", "dev", "brain"],
-      desc: "Toda sessão abre no /status: estado atual e próxima ação. Daqui o trabalho segue por uma de duas rotas." },
-    { k: "dev", aba: 0, cmd: "/dev · Dev Loop", titulo: "Atalho", acende: ["dev", "product"],
-      desc: "Tarefa pequena vai direto ao código, sem o ciclo de cinco fases. Redesign de tela só sai com antes e depois aprovados e checagem visual." },
-    { k: "brainstorm", aba: 1, cmd: "/brainstorm", titulo: "Explorar", acende: ["brain"],
-      desc: "A feature começa explorando a ideia: o agente descobre sozinho o que pode e só pergunta o que é decisão." },
-    { k: "define", aba: 1, cmd: "/define", titulo: "Requisitos", acende: ["define"],
-      desc: "Requisitos e critérios de aceite. O Clarity Score precisa chegar a 12/15 antes de seguir para a spec." },
-    { k: "spec", aba: 1, cmd: "/spec", titulo: "Arquitetura", acende: ["spec"],
-      desc: "Arquitetura e spec técnica. Um artefato por fase, e nenhuma fase escreve sem o documento da anterior." },
-    { k: "build", aba: 2, cmd: "/build · /orchestrate", titulo: "Multiagente", acende: ["build", "reg"],
-      desc: "Antes de dividir, o /orchestrate mede o regime: solo por padrão, executor com revisor de contexto limpo, ou tarefas em worktrees com merge no fim." },
-    { k: "review", aba: 2, cmd: "/iterate · /review-diff", titulo: "Até o verde", acende: ["review"],
-      desc: "O /iterate repete até o verde, com circuit-breakers; o /review-diff procura bugs no diff antes de fechar." },
-    { k: "ship", aba: 2, cmd: "/sdd-ship", titulo: "Entrega", acende: ["ship", "product"],
-      desc: "O /sdd-ship só roda com o BUILD_REPORT verificado: arquiva a feature e registra as lições." },
-    { k: "learn", aba: 2, cmd: "/learn", titulo: "Aprende", acende: ["learn", "brain"],
-      desc: "Lição recorrente do SHIPPED vira entrada na KB pelo /learn, e a próxima feature já começa sabendo." }
+    { k: "entrada", aba: 0, cmd: "/setup · /adapt", titulo: T("Entrada"), acende: ["entry"],
+      desc: T("Projeto novo começa no /setup. Projeto que já existe é adotado pelo /adapt, que detecta a stack e propõe o contexto.") },
+    { k: "status", aba: 0, cmd: "/status", titulo: T("Bifurcação"), acende: ["status", "dev", "brain"],
+      desc: T("Toda sessão abre no /status: estado atual e próxima ação. Daqui o trabalho segue por uma de duas rotas.") },
+    { k: "dev", aba: 0, cmd: "/dev · Dev Loop", titulo: T("Atalho"), acende: ["dev", "product"],
+      desc: T("Tarefa pequena vai direto ao código, sem o ciclo de cinco fases. Redesign de tela só sai com antes e depois aprovados e checagem visual.") },
+    { k: "brainstorm", aba: 1, cmd: "/brainstorm", titulo: T("Explorar"), acende: ["brain"],
+      desc: T("A feature começa explorando a ideia: o agente descobre sozinho o que pode e só pergunta o que é decisão.") },
+    { k: "define", aba: 1, cmd: "/define", titulo: T("Requisitos"), acende: ["define"],
+      desc: T("Requisitos e critérios de aceite. O Clarity Score precisa chegar a 12/15 antes de seguir para a spec.") },
+    { k: "spec", aba: 1, cmd: "/spec", titulo: T("Arquitetura"), acende: ["spec"],
+      desc: T("Arquitetura e spec técnica. Um artefato por fase, e nenhuma fase escreve sem o documento da anterior.") },
+    { k: "build", aba: 2, cmd: "/build · /orchestrate", titulo: T("Multiagente"), acende: ["build", "reg"],
+      desc: T("Antes de dividir, o /orchestrate mede o regime: solo por padrão, executor com revisor de contexto limpo, ou tarefas em worktrees com merge no fim.") },
+    { k: "review", aba: 2, cmd: "/iterate · /review-diff", titulo: T("Até o verde"), acende: ["review"],
+      desc: T("O /iterate repete até o verde, com circuit-breakers; o /review-diff procura bugs no diff antes de fechar.") },
+    { k: "ship", aba: 2, cmd: "/sdd-ship", titulo: T("Entrega"), acende: ["ship", "product"],
+      desc: T("O /sdd-ship só roda com o BUILD_REPORT verificado: arquiva a feature e registra as lições.") },
+    { k: "learn", aba: 2, cmd: "/learn", titulo: T("Aprende"), acende: ["learn", "brain"],
+      desc: T("Lição recorrente do SHIPPED vira entrada na KB pelo /learn, e a próxima feature já começa sabendo.") }
   ];
 
   var nos = raiz.querySelectorAll("[data-k]");
@@ -96,12 +98,12 @@
   function parar() {
     if (timer) clearInterval(timer);
     timer = null;
-    if (play) { play.textContent = "▶ Play"; play.setAttribute("aria-pressed", "false"); }
+    if (play) { play.textContent = T("▶ Play"); play.setAttribute("aria-pressed", "false"); }
     barraDoPasso();
   }
 
   function tocar() {
-    if (play) { play.textContent = "❚❚ Pausar"; play.setAttribute("aria-pressed", "true"); }
+    if (play) { play.textContent = T("❚❚ Pausar"); play.setAttribute("aria-pressed", "true"); }
     timer = setInterval(function () { mostrar(passo + 1, true); }, INTERVALO_MS);
     mostrar(passo + 1, true);   // responde ao clique na hora, sem esperar o primeiro intervalo
   }

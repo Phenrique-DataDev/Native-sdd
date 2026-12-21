@@ -21,8 +21,8 @@
 </p>
 
 <p align="center">
-  <strong>Versão atual: v1.0.29</strong> ·
-  <a href="https://github.com/Phenrique-DataDev/Native-sdd/releases/tag/v1.0.29">o que mudou nela</a> ·
+  <strong>Versão atual: v1.0.30</strong> ·
+  <a href="https://github.com/Phenrique-DataDev/Native-sdd/releases/tag/v1.0.30">o que mudou nela</a> ·
   <a href="https://github.com/Phenrique-DataDev/Native-sdd/releases">todas as releases</a>
 </p>
 
@@ -150,7 +150,7 @@ your `~/.claude` configuration alone. The bootstrap still caches the downloaded 
 
 ```powershell
 # Windows — sem clonar, num PowerShell
-irm https://raw.githubusercontent.com/Phenrique-DataDev/Native-sdd/v1.0.29/onboarding/bootstrap.ps1 | iex
+irm https://raw.githubusercontent.com/Phenrique-DataDev/Native-sdd/v1.0.30/onboarding/bootstrap.ps1 | iex
 ```
 
 > Em automação ou CI, embrulhe num processo próprio
@@ -158,7 +158,7 @@ irm https://raw.githubusercontent.com/Phenrique-DataDev/Native-sdd/v1.0.29/onboa
 
 ```bash
 # Linux e macOS — sem clonar (precisa de bash + curl + tar; o script avisa se algo faltar)
-curl -fsSL https://raw.githubusercontent.com/Phenrique-DataDev/Native-sdd/v1.0.29/onboarding/bootstrap.sh | bash
+curl -fsSL https://raw.githubusercontent.com/Phenrique-DataDev/Native-sdd/v1.0.30/onboarding/bootstrap.sh | bash
 ```
 
 > **No macOS** as dependências vêm pelo **Homebrew** (instalado se faltar) e o PowerShell pelo tarball
@@ -196,10 +196,11 @@ New-SddProject <nome-do-seu-projeto> -Open
 ### O que o projeto novo recebe — perfil `mvp` por padrão
 
 Sem flag, `New-SddProject` cria o projeto no perfil **`mvp`**: as rules do núcleo (`workflow-sdd`,
-`project-context`, `cli-first`, `tooling`), as 5 fases do SDD, o `/dev`, a curadoria e o pre-commit
-anti-segredo. Ficam de fora o `/orchestrate`, o `/max` e o `/peers`, que servem para sessões longas
-com vários agentes. Medido em 2026-10-18 com `tools/rules-budget.ps1`, o `mvp` carrega ~15k tokens
-de contexto fixo por sessão, contra ~21k do `full`.
+`project-context`, `cli-first`, `tooling` e `complementary-repos`, mais as condicionais `docs-first`
+e `kb-taxonomy`, que só carregam ao ler a KB), as 5 fases do SDD, o `/dev`, a curadoria e os hooks
+git anti-segredo. Ficam de fora o `/orchestrate`, o `/max` e o `/peers`, que servem para sessões
+longas com vários agentes. Medido em 2026-12-20 com `tools/rules-budget.ps1`, o `mvp` carrega ~15k
+tokens de contexto fixo por sessão, contra ~21k do `full`.
 
 ```powershell
 New-SddProject <nome> -Profile full     # projeto novo com tudo
@@ -384,9 +385,13 @@ O quadro vive em `.claude/.cache/peers/` (efêmero, **fora do git**); peers inat
 │   ├── check                                 runner único: lints + Pester (o CI chama este)
 │   ├── agent-lint · kb-lint · config-lint · command-lint · pii-lint  contratos de agente/KB/settings/PII
 │   ├── init · audit-agents(*) · sync-context · adapt   curadoria e brownfield
-│   ├── orchestrate · reflect · telemetry · learn     protocolo do líder · consolidação · lições→KB
+│   ├── orchestrate · reflect · learn                 protocolo do líder · consolidação · lições→KB
 │   ├── status · max · publish · simulate     painel de sessão · modo máximo · distribuição · simulador
-│   ├── bump-herdr · e2e-linux                sobe o pin do herdr (mede SHA-256) · gate e2e Linux local
+│   ├── iterate · ship-gate · verification    laço até o verde · gate do /sdd-ship · comandos de verificação
+│   ├── resync · supplements · peers · doctor  índices gerados · repertório opt-in · /peers · /guards-check
+│   ├── harness-export · external-agent       export p/ Codex/Hermes · executores externos (Copilot/agy/OpenCode)
+│   ├── rules-budget · bump-herdr · e2e-linux  orçamento de contexto · pin do herdr (SHA-256) · e2e Linux local
+│   ├── …                                     os demais lints e helpers: a lista completa é a própria pasta
 │   └── tests/                                Pester de cada ferramenta
 ├── methodology/    A metodologia escrita: 01-onboarding · 02-execution · 03-standards
 ├── features/       Backlog priorizado (BACKLOG.md) + gate de validação (VALIDACAO.md)
@@ -416,7 +421,7 @@ O coração do framework é o `.claude/` que cada projeto recebe:
 | **KB** | **4 camadas**, começa vazia: `business` (regra de negócio) · `tools` (tecnologia geral, via context7) · `implementation` (o que construímos) · `operations` (runbooks) | `.claude/kb/` |
 | **Docs** | Documentação humano×LLM **fora da KB** (doc de código/ADR, runbook, registros); produzida pelo `documenter` / `/document` | `docs/` |
 | **Skills** | Capacidades sob demanda — **internas** (ex. `decision-preview`, `page-to-markdown`) ou **de terceiro** via `/supplements` (opt-in) | `.claude/skills/` |
-| **Hooks** | `curation-nudge` (staleness) + `peer-heartbeat` (`/peers`) + guards de segurança (`secret-guard`, `destructive-guard`) | `.claude/hooks/` |
+| **Hooks** | `curation-nudge` (staleness) · `supplement-hint` (lembra o `/supplements`) · `complementary-repo-guard` (repo de referência read-only) · `peer-heartbeat` (`/peers`, só no `full`). Os guards de segurança (`secret-guard`, `destructive-guard`) moram no `~/.claude` e o projeto os herda; os hooks git anti-segredo (`pre-commit`, `pre-merge-commit`) ficam em `.githooks/` | `.claude/hooks/` |
 | **AGENTS.md** | Contrato **canônico** para qualquer agente (Claude/Codex/…); `CLAUDE.md` aponta para ele | raiz do projeto |
 
 ## Agentes / Agents
@@ -471,7 +476,6 @@ Todos auto-contidos, em `.claude/commands/`. Detalhe de roteamento em `.claude/r
 | `/learn` | Promove uma **lição recorrente** do acervo de `SHIPPED` a uma entrada de KB `operations` |
 | `/document` | Documenta/registra em `docs/` (humano×LLM, fora da KB), nunca-destrutivo |
 | `/simulate` | Simula uma mudança/fix **antes de aplicar** (isolado, nunca-destrutivo) |
-| `/telemetry` | Painel de iterações por fase do SDD |
 | `/status` | **Início de sessão** — painel read-only (git, fase SDD, inbox, memória, staleness) + ▶ próximo passo |
 | `/check` | Valida a **conformidade** dos artefatos curados (`.claude/`) — veredito read-only |
 | `/guards-check` | **Health-check do runtime** dos guards de segurança — prova que os hooks ainda disparam |
@@ -509,8 +513,8 @@ Todos auto-contidos, em `.claude/commands/`. Detalhe de roteamento em `.claude/r
    comando de verificação do projeto em vez de confiar no relatório do agente. É prova exigida,
    não bloqueio mecânico: nada impede o agente de editar um teste, e o `validator` e a revisão
    existem para pegar isso. Não inventar dados; não versionar segredos.
-6. **Segurança em camadas, sem barrar.** A rede é **hook-based**, não prompt-based: git **pre-commit**
-   (bloqueia o commit), **secret-guard** (confirma em commit/push e leitura de `.env`),
+6. **Segurança em camadas, sem barrar.** A rede é **hook-based**, não prompt-based: git **pre-commit** e
+   **pre-merge-commit** (bloqueiam o commit, inclusive o de merge sem conflito), **secret-guard** (confirma em commit/push e leitura de `.env`),
    **destructive-guard** (confirma `rm -rf`/git destrutivo) e **managed policy** (deny inviolável).
    O `defaultMode: auto` reduz prompts **sem** desligar a proteção — os hooks sobrepõem a
    auto-aprovação. *Educar, não barrar*: prioriza o risco irreversível, deixa o resto fluido.
@@ -566,8 +570,8 @@ chega a cada uma.
 | **Codex CLI** | GPT | medido ao vivo | `AGENTS.md`, skills e papéis de agente exportados, e o guard de comando destrutivo como hook | e2e 3/3 com `gpt-5.6-terra`, com o guard bloqueando de verdade ([`MEDICOES.md`](docs/MEDICOES.md#o-scaffold-fora-do-claude-code-codex)) |
 | **Hermes Agent** | vários | medido ao vivo | `AGENTS.md` e as rules num `.hermes.md`; as skills exigem configurar `skills.external_dirs` | A/B com `gpt-5.6-terra`: 0/2 sem o `.hermes.md`, 2/2 com ele |
 | **Cursor**, **OpenCode** | vários | só fixtures | o guard de comando destrutivo como hook (opt-in) | testes com payloads tirados da documentação de cada um, sem rodada ao vivo |
-| **GitHub Copilot CLI** | GPT e outros | medido ao vivo | `AGENTS.md`, `CLAUDE.md`, as rules e as 32 skills e commands, direto de `.claude/`, sem export. Os hooks do projeto rodam pelo campo `powershell` no Windows. O instalador grava o guard em `~/.copilot/hooks/` quando acha o `copilot` | contrato e skills passaram com `gpt-5.6-luna`; o guard pediu confirmação com a razão, mesmo com `--allow-all-tools`, e a pasta ficou intacta (Windows, 2026-10-18) |
-| **Antigravity CLI** (sucessor do Gemini CLI) | Gemini e outros | medido ao vivo | `AGENTS.md` e as 32 skills depois do `Export-CodexHarness`. O instalador grava o guard no `~/.gemini/config/hooks.json` quando acha o `agy` | contrato e skills passaram com `gemini-3.8-flash-high`; o guard responde `force_ask` com a razão, mas com `dangerouslySkipPermissions` ou no `agy -p` o agy aprova sozinho e o comando roda (medido). Com permissões normais, não medido |
+| **GitHub Copilot CLI** | GPT e outros | medido ao vivo | `AGENTS.md`, `CLAUDE.md`, as rules e todas as skills e commands, direto de `.claude/`, sem export. Os hooks do projeto rodam pelo campo `powershell` no Windows. O instalador grava o guard em `~/.copilot/hooks/` quando acha o `copilot` | contrato e skills passaram com `gpt-5.6-luna`; o guard pediu confirmação com a razão, mesmo com `--allow-all-tools`, e a pasta ficou intacta (Windows, 2026-10-18) |
+| **Antigravity CLI** (sucessor do Gemini CLI) | Gemini e outros | medido ao vivo | `AGENTS.md` e todas as skills depois do `Export-CodexHarness`. O instalador grava o guard no `~/.gemini/config/hooks.json` quando acha o `agy` | contrato e skills passaram com `gemini-3.8-flash-high`; o guard responde `force_ask` com a razão, mas com `dangerouslySkipPermissions` ou no `agy -p` o agy aprova sozinho e o comando roda (medido). Com permissões normais, não medido |
 
 Para o Codex e o Hermes, rode no projeto `Export-CodexHarness -ProjectRoot .` (de
 `tools/harness-export.ps1`). Ele gera o `.agents/skills/`, o `.codex/hooks.json` e o `.hermes.md`.

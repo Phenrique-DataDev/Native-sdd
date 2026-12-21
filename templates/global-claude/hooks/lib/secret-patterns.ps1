@@ -32,7 +32,7 @@ function Get-SecretPattern {
         [pscustomobject]@{ Name = 'GitHub token';        Confidence = 'High';   Regex = '\bgh[pousr]_[A-Za-z0-9]{36,}\b' }
         [pscustomobject]@{ Name = 'GitHub fine-grained'; Confidence = 'High';   Regex = '\bgithub_pat_[A-Za-z0-9_]{40,}\b' }
         [pscustomobject]@{ Name = 'Google API key';      Confidence = 'High';   Regex = '\bAIza[0-9A-Za-z_\-]{35}\b' }
-        [pscustomobject]@{ Name = 'Slack token';         Confidence = 'High';   Regex = '\bxox[baprs]-[0-9A-Za-z-]{10,}\b' }
+        [pscustomobject]@{ Name = 'Slack token';         Confidence = 'High';   Regex = '\bxox[abeprs]-[0-9]+-[0-9A-Za-z-]{10,}\b' }
         [pscustomobject]@{ Name = 'Private key block';   Confidence = 'High';   Regex = '-----BEGIN (?:RSA |EC |DSA |OPENSSH |PGP )?PRIVATE KEY-----' }
         [pscustomobject]@{ Name = 'JWT';                 Confidence = 'High';   Regex = '\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\b' }
         [pscustomobject]@{ Name = 'Stripe secret key';   Confidence = 'High';   Regex = '\b[sr]k_live_[A-Za-z0-9]{16,}\b' }

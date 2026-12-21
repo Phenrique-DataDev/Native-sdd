@@ -22,6 +22,8 @@
  */
 (function () {
   'use strict';
+  // Texto visível passa por T(): no modo EN (assets/js/i18n.js) vem do dicionário; em pt, é ele mesmo.
+  var T = function (s, v) { return window.__I18N__ ? window.__I18N__.t(s, v) : s; };
 
   var data = window.__AGENT_GRAPH__;
   var host = document.querySelector('[data-graph-host]');
@@ -143,12 +145,12 @@
     width: '100%',
     role: 'group',
     'data-motion': 'graph',
-    'aria-label': 'Grafo do orquestrador max, dos ' + agents.length + ' agentes e das ' +
-                  skills.length + ' skills que eles usam. Cada nó abre a própria ficha.'
+    'aria-label': T('Grafo do orquestrador max, dos {a} agentes e das {s} skills que eles usam. Cada nó abre a própria ficha.',
+                    { a: agents.length, s: skills.length })
   }, 'topo-graph-svg');
 
   var title = document.createElementNS(SVG_NS, 'title');
-  title.textContent = 'Grafo de agentes do scaffold — max no centro, agentes no anel interno, skills no externo';
+  title.textContent = T('Grafo de agentes do scaffold — max no centro, agentes no anel interno, skills no externo');
   svg.appendChild(title);
 
   // Anéis-guia: decorativos e <circle>, então o motion.js não os confunde com aresta.
@@ -182,7 +184,7 @@
     var g = el('g', {
       tabindex: '0',
       role: 'button',
-      'aria-label': n.id + ' — ' + (isHub ? 'orquestrador' : (n.role || n.type.toLowerCase()))
+      'aria-label': n.id + ' — ' + (isHub ? T('orquestrador') : (n.role || n.type.toLowerCase()))
     }, 'g-node g-node--' + n.type.toLowerCase() + (n.status === 'referenced' ? ' is-referenced' : ''));
     g.dataset.id = n.id;
 
@@ -195,7 +197,7 @@
       var hn = el('text', { y: 1, 'text-anchor': 'middle' }, 'g-hub-name');
       hn.textContent = n.id;
       var hr = el('text', { y: 13, 'text-anchor': 'middle' }, 'g-hub-role');
-      hr.textContent = 'ORQUESTRADOR';
+      hr.textContent = T('ORQUESTRADOR');
       g.appendChild(hn);
       g.appendChild(hr);
     } else {
@@ -494,9 +496,9 @@
     var n = byId[id];
     if (!n) return;
 
-    var kind = n.type === 'Hub' ? 'hub orquestrador'
-             : n.type === 'Agent' ? 'subagente'
-             : (n.status === 'referenced' ? 'skill referenciada' : 'skill vendorizada');
+    var kind = n.type === 'Hub' ? T('hub orquestrador')
+             : n.type === 'Agent' ? T('subagente')
+             : (n.status === 'referenced' ? T('skill referenciada') : T('skill vendorizada'));
 
     var body = inspector.querySelector('[data-graph-inspector-body]');
     body.innerHTML = '';
@@ -511,7 +513,7 @@
     if (n.description) {
       var p = document.createElement('p');
       p.className = 'insp-desc';
-      p.textContent = n.description;
+      p.textContent = T(n.description);
       body.appendChild(p);
     }
 
@@ -563,14 +565,14 @@
     // Quem aponta para cá — a leitura inversa é o que responde "quem me chama?".
     var incoming = edges.filter(function (e) { return e.to === id; });
     if (incoming.length) {
-      body.appendChild(block('INVOCADO POR (' + incoming.length + ')', function (b) {
+      body.appendChild(block(T('INVOCADO POR') + ' (' + incoming.length + ')', function (b) {
         b.className += ' insp-chips';
         incoming.forEach(function (e) { b.appendChild(chip(e.from)); });
       }));
     }
 
     if (n.source || n.reason) {
-      body.appendChild(block('ORIGEM', function (b) {
+      body.appendChild(block(T('ORIGEM'), function (b) {
         if (n.source) {
           var s = document.createElement('p');
           s.className = 'insp-line mono';
@@ -580,13 +582,13 @@
         if (n.reason) {
           var r = document.createElement('p');
           r.className = 'insp-note';
-          r.textContent = n.reason;
+          r.textContent = T(n.reason);
           b.appendChild(r);
         }
         if (n.status === 'referenced') {
           var w = document.createElement('p');
           w.className = 'insp-note';
-          w.textContent = 'Não vem no scaffold: instala-se via /supplements' + (n.theme ? ' ' + n.theme : '') + '.';
+          w.textContent = T('Não vem no scaffold: instala-se via /supplements{tema}.', { tema: n.theme ? ' ' + n.theme : '' });
           b.appendChild(w);
         }
       }));

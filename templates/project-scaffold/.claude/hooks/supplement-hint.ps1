@@ -52,8 +52,10 @@ function Resolve-ToolsRoot {
     )
     $none = [pscustomobject]@{ Path = $null; Source = 'none'; Degraded = $true }
     if ([string]::IsNullOrWhiteSpace($StartDir)) { return $none }
+    # So aceita a tools/ relativa com o sentinela do framework: sem ele, e a tools/ do PROJETO, e
+    # dot-source dela executaria codigo do projeto (TOOLSROOT_PEGA_TOOLS_DO_PROJETO, 2026-12-19).
     $rel = Join-Path $StartDir 'tools'
-    if (Test-Path -LiteralPath $rel -PathType Container) {
+    if (Test-Path -LiteralPath (Join-Path $rel 'native-sdd-tools.txt') -PathType Leaf) {
         return [pscustomobject]@{ Path = $rel; Source = 'relative'; Degraded = $false }
     }
     if (-not [string]::IsNullOrWhiteSpace($WorkflowHome)) {

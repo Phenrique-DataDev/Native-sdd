@@ -11,7 +11,8 @@
       - Get-ProjectVerification : tabela `| etapa | `comando` |` → { Install; Lint; Test; Declared }.
                                   Célula com `—`, `-`, vazia ou placeholder `<...>` vale $null.
       - Get-VerificationCommand : Lint e Test numa linha só (cada célula num pwsh filho, `&&`) + os critérios do
-                                  gate (LintClean/TestsGreen). $null sem teste declarado.
+                                  gate (LintClean/TestsGreen) + Steps (um comando por critério, em texto
+                                  puro, para o Get-VerifierResult rodar e julgar cada um). $null sem teste.
 
     Compatível com PowerShell 7+.
 #>
@@ -45,6 +46,14 @@ function Get-ProjectVerification {
             $step = $Matches[1].ToLowerInvariant()
             if ($step -notin $script:VerificationSteps) { continue }
             $cell = $Matches[2].Trim()
+            # Uma célula, um comando. Com 2+ spans entre crases o regex abaixo (guloso) deixava crases
+            # soltas que o pwsh lê como escape: `echo T1` · `exit 3` deu rc=0, verde falso no gate
+            # (VERIFICACAO_ACEITA_VARIOS_COMANDOS, 2026-12-19). Avisa e grava nulo.
+            if ([regex]::Matches($cell, '`[^`]+`').Count -gt 1) {
+                Write-Warning "## Verificação: a etapa '$step' tem mais de um comando entre crases; junte-os num só (ex.: ``a && b``). A etapa ficou sem comando."
+                $found[$step] = $null
+                continue
+            }
             if ($cell -match '^`(.*)`$') { $cell = $Matches[1].Trim() }
             if ($cell -eq '' -or $cell -in '—', '-', 'n/a', 'N/A' -or $cell -match '^<.*>$') { $cell = $null }
             $found[$step] = $cell
@@ -65,7 +74,7 @@ function Get-VerificationCommand {
         A linha que verifica o projeto (lint antes do teste, cada um num pwsh filho) e os critérios que ela
         decide no gate. $null quando não há teste declarado.
     .OUTPUTS
-        [pscustomobject] { Verifier; Required[] } ou $null
+        [pscustomobject] { Verifier; Required[]; Steps[] { Criterion; Command } } ou $null
     #>
     [CmdletBinding()]
     param([Parameter(Mandatory)][string]$Root)
@@ -76,7 +85,18 @@ function Get-VerificationCommand {
         # Cada célula num pwsh filho: `exit 0 && teste` encerra o host antes do teste (verde falso,
         # medido 2026-10-26), e `exit $x && $g = …` é ParserError. Base64 evita citar aspas da célula.
         $cell = { param($c) 'pwsh -NoProfile -EncodedCommand ' + [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($c)) }
-        return [pscustomobject]@{ Verifier = "$(& $cell $v.Lint) && $(& $cell $v.Test)"; Required = @('LintClean', 'TestsGreen') }
+        return [pscustomobject]@{
+            Verifier = "$(& $cell $v.Lint) && $(& $cell $v.Test)"
+            Required = @('LintClean', 'TestsGreen')
+            Steps    = @(
+                [pscustomobject]@{ Criterion = 'LintClean'; Command = [string]$v.Lint }
+                [pscustomobject]@{ Criterion = 'TestsGreen'; Command = [string]$v.Test }
+            )
+        }
     }
-    return [pscustomobject]@{ Verifier = [string]$v.Test; Required = @('TestsGreen') }
+    return [pscustomobject]@{
+        Verifier = [string]$v.Test
+        Required = @('TestsGreen')
+        Steps    = @([pscustomobject]@{ Criterion = 'TestsGreen'; Command = [string]$v.Test })
+    }
 }

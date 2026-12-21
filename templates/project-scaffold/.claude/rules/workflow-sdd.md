@@ -14,7 +14,9 @@ inicia trabalho de feature, escolha a fase certa e rode o command correspondente
 | 4. Ship | "ship", "encerrar feature", "arquivar" · *"wrap up", "close the feature", "archive"* | `/sdd-ship` | `.claude/sdd/archive/<FEATURE>/SHIPPED_<DATE>.md` |
 
 > **O idioma do projeto é seu.** Artefatos, `BACKLOG.md` e as seções que os lints exigem
-> (`## Não exercitado`/`## Not exercised`, `## Aberto`/`## Open`, `## Regras críticas`/`## Critical rules`)
+> (`## Não exercitado`/`## Not exercised`, `## Aberto`/`## Open`, `## Regras críticas`/`## Critical rules`,
+> `## Lições aprendidas`/`## Lessons learned`, `**Geral:**`/`**Overall:**`, e o `## Verificação`/`## Verification`
+> do `project-context.md`)
 > valem em português ou inglês: **mantenha um só por documento**, porque o idioma do cabeçalho decide como a seção é lida.
 
 ## Regras de engajamento

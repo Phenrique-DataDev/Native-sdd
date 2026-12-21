@@ -18,7 +18,7 @@ _SECRET_PATTERNS_HIGH=(
   "GitHub token|||\bgh[pousr]_[A-Za-z0-9]{36,}\b"
   "GitHub fine-grained|||\bgithub_pat_[A-Za-z0-9_]{40,}\b"
   "Google API key|||\bAIza[0-9A-Za-z_-]{35}\b"
-  "Slack token|||\bxox[baprs]-[0-9A-Za-z-]{10,}\b"
+  "Slack token|||\bxox[abeprs]-[0-9]+-[0-9A-Za-z-]{10,}\b"
   "Private key block|||-----BEGIN (RSA |EC |DSA |OPENSSH |PGP )?PRIVATE KEY-----"
   "JWT|||\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\b"
   "Stripe secret key|||\b[sr]k_live_[A-Za-z0-9]{16,}\b"

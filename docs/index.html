@@ -12,7 +12,7 @@
 <!-- A versão do site, para o track.js carimbar no hit (coluna `rel` do coletor). Fica aqui e não
      no JS porque o HTML já é a fonte da versão exibida, e a segunda cópia é a que envelhece.
      Amarrada ao VERSION por tools/site-tests/specs/integridade.spec.mjs. -->
-<meta name="site-version" content="1.0.29">
+<meta name="site-version" content="1.0.30">
 
 <meta property="og:type" content="website">
 <meta property="og:title" content="Native-SDD — Spec-to-Artifact Compiler">
@@ -65,6 +65,10 @@
 <!-- Antes do paint: o header mobile (hambúrguer) só vale onde o JS de fato roda. Sem esta
      classe o CSS mantém a faixa de nav rolável, que funciona sem script. -->
 <script>document.documentElement.classList.add('has-js');</script>
+<!-- Idioma (assets/js/i18n.js): só `?lang=en` liga o inglês, nada é gravado no navegador. O
+     dicionário vem síncrono para a troca acontecer antes do primeiro paint; o <body> fica oculto
+     até lá, com teto de 3 s caso o i18n.js não chegue. -->
+<script>(function(){if(!/[?&]lang=en(&|$)/.test(location.search))return;var h=document.documentElement;window.__NSDD_LANG__='en';h.lang='en';h.classList.add('i18n-pending');setTimeout(function(){h.classList.remove('i18n-pending')},3000);document.write('<script src="assets/js/i18n-en.js"><\/script>');})();</script>
 </head>
 <body>
 
@@ -97,6 +101,10 @@
         <a href="#author">AUTOR</a>
       </nav>
       <div class="header-meta">
+        <div class="lang-switch mono" role="group" aria-label="Idioma" translate="no">
+          <a href="?lang=pt" data-lang-link="pt" hreflang="pt-BR" lang="pt-BR">PT</a>
+          <a href="?lang=en" data-lang-link="en" hreflang="en" lang="en">EN</a>
+        </div>
         <a href="#execucao" class="btn btn-primary">INICIALIZAR</a>
       </div>
     </div>
@@ -793,7 +801,7 @@
             <span class="term-titlebar-name mono">pwsh — native-sdd</span>
             <div class="term-titlebar-meta">
               <span>branch: main</span>
-              <span>v1.0.29</span>
+              <span>v1.0.30</span>
             </div>
           </div>
 
@@ -1037,7 +1045,7 @@
           <dd>toda fase lê e grava</dd>
         </dl>
         <div class="blueprint-rev mono">
-          <span>REV // 1.0.29</span>
+          <span>REV // 1.0.30</span>
           <span class="ok">STATUS: COMPILADO</span>
         </div>
       </div>
@@ -1053,8 +1061,8 @@
                do card existe, igual, no README` amarra os dois). Cada radio carrega o comando do
                seu sistema em `data-copy`, e o botão copia o do radio marcado. Só a instalação vai
                para a área de transferência: o `nsp` do passo 2 existe apenas num terminal NOVO. -->
-          <input type="radio" name="qsOs" id="osWin" class="qs-os-radio" checked data-copy="irm https://raw.githubusercontent.com/Phenrique-DataDev/Native-sdd/v1.0.29/onboarding/bootstrap.ps1 | iex">
-          <input type="radio" name="qsOs" id="osLin" class="qs-os-radio" data-copy="curl -fsSL https://raw.githubusercontent.com/Phenrique-DataDev/Native-sdd/v1.0.29/onboarding/bootstrap.sh | bash">
+          <input type="radio" name="qsOs" id="osWin" class="qs-os-radio" checked data-copy="irm https://raw.githubusercontent.com/Phenrique-DataDev/Native-sdd/v1.0.30/onboarding/bootstrap.ps1 | iex">
+          <input type="radio" name="qsOs" id="osLin" class="qs-os-radio" data-copy="curl -fsSL https://raw.githubusercontent.com/Phenrique-DataDev/Native-sdd/v1.0.30/onboarding/bootstrap.sh | bash">
           <div class="qs-os-toggle" role="group" aria-label="Sistema operacional do quickstart">
             <label for="osWin" data-os-toggle="windows">Windows</label>
             <label for="osLin" data-os-toggle="linux">Linux / macOS</label>
@@ -1067,11 +1075,11 @@
                 <p class="qs-titulo">Instale</p>
                 <p class="qs-desc">Prepara a máquina: as ferramentas de linha de comando, o Claude Code e a sua configuração pessoal. Leva alguns minutos.</p>
                 <div class="quickstart-route" id="routeWin">
-                  <div class="quickstart-block" translate="no" tabindex="0" role="region" aria-label="Comando de instalação no Windows, role na horizontal"><span class="pr">$</span> irm https://raw.githubusercontent.com/Phenrique-DataDev/Native-sdd/v1.0.29/onboarding/bootstrap.ps1 | iex</div>
+                  <div class="quickstart-block" translate="no" tabindex="0" role="region" aria-label="Comando de instalação no Windows, role na horizontal"><span class="pr">$</span> irm https://raw.githubusercontent.com/Phenrique-DataDev/Native-sdd/v1.0.30/onboarding/bootstrap.ps1 | iex</div>
                   <p class="qs-req">Cole num PowerShell (5.1 ou 7).</p>
                 </div>
                 <div class="quickstart-route" id="routeLin">
-                  <div class="quickstart-block" translate="no" tabindex="0" role="region" aria-label="Comando de instalação no Linux e no macOS, role na horizontal"><span class="pr">$</span> curl -fsSL https://raw.githubusercontent.com/Phenrique-DataDev/Native-sdd/v1.0.29/onboarding/bootstrap.sh | bash</div>
+                  <div class="quickstart-block" translate="no" tabindex="0" role="region" aria-label="Comando de instalação no Linux e no macOS, role na horizontal"><span class="pr">$</span> curl -fsSL https://raw.githubusercontent.com/Phenrique-DataDev/Native-sdd/v1.0.30/onboarding/bootstrap.sh | bash</div>
                   <p class="qs-req">Precisa de bash, curl e tar. No macOS, pede a senha de administrador uma vez.</p>
                 </div>
                 <p class="qs-aviso">No fim, feche e abra um terminal novo.</p>
@@ -1096,11 +1104,11 @@
           </ol>
 
           <div class="quickstart-cta-row">
-            <button type="button" class="btn btn-primary" id="copyQs" data-copy="irm https://raw.githubusercontent.com/Phenrique-DataDev/Native-sdd/v1.0.29/onboarding/bootstrap.ps1 | iex">
+            <button type="button" class="btn btn-primary" id="copyQs" data-copy="irm https://raw.githubusercontent.com/Phenrique-DataDev/Native-sdd/v1.0.30/onboarding/bootstrap.ps1 | iex">
               <span>COPIAR INSTALAÇÃO</span>
               <svg width="14" height="14" viewBox="0 0 14 14" fill="none" aria-hidden="true"><path d="M1 7H13M13 7L7 1M13 7L7 13" stroke="currentColor" stroke-width="1.75" stroke-linecap="square"/></svg>
             </button>
-            <a class="quickstart-guia" href="https://github.com/Phenrique-DataDev/Native-sdd#readme" target="_blank" rel="noopener">Guia completo no README</a>
+            <a class="quickstart-guia" href="https://github.com/Phenrique-DataDev/Native-sdd#readme" data-href-en="https://github.com/Phenrique-DataDev/Native-sdd/blob/main/README.en.md" target="_blank" rel="noopener">Guia completo no README</a>
           </div>
 
           <div class="quickstart-foot">Sem cadastro. O Native-SDD não coleta telemetria de uso.</div>
@@ -1134,7 +1142,7 @@
             </div>
           </div>
 
-          <div class="author-links-row">
+          <div class="author-links-row" translate="no">
                 <a href="https://www.linkedin.com/in/pedro-henrique-lopes-datadev" target="_blank" rel="noopener">
                   <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M4.98 3.5C4.98 4.88 3.87 6 2.5 6S0 4.88 0 3.5 1.12 1 2.5 1 4.98 2.12 4.98 3.5zM.5 8h4V23h-4V8zm7.5 0h3.8v2.05h.05c.53-1 1.82-2.05 3.75-2.05 4 0 4.75 2.64 4.75 6.07V23h-4v-6.6c0-1.57-.03-3.6-2.2-3.6-2.2 0-2.54 1.72-2.54 3.49V23h-4V8z"/></svg>
                   LinkedIn
@@ -1186,7 +1194,7 @@
 
           <!-- As contagens moram aqui desde a D-22: as provas saíram, e `commands` é afirmado também
                pelo card social, então precisa continuar dito na página (integridade.spec.mjs). -->
-          <p class="author-closing">O Native-SDD é o estudo de caso do jeito que eu trabalho: <span class="mono" data-conta="commands">30</span> comandos, <span class="mono" data-conta="agents">12</span> agentes e <span class="mono" data-conta="rules">12</span> regras, escritos e testados por mim.</p>
+          <p class="author-closing">O Native-SDD é o estudo de caso do jeito que eu trabalho: <span class="mono" data-conta="commands">29</span> comandos, <span class="mono" data-conta="agents">12</span> agentes e <span class="mono" data-conta="rules">12</span> regras, escritos e testados por mim.</p>
         </div>
       </div>
 
@@ -1239,12 +1247,13 @@
            sem PII" ao lado é a afirmação — isto é onde ela se verifica. -->
       <a href="privacidade.html">Privacidade</a>
     </nav>
-    <span class="foot-meta mono">v1.0.29 · sem cookie, sem PII</span>
+    <span class="foot-meta mono">v1.0.30 · sem cookie, sem PII</span>
   </div>
 </footer>
 
 <!-- Ordem de carga fixada pelo contrato — motion.js e track.js são
      independentes entre si e toleram GSAP ausente. -->
+<script defer src="assets/js/i18n.js"></script>
 <script defer src="assets/js/gsap.min.js"></script>
 <script defer src="assets/js/ScrollTrigger.min.js"></script>
 <!-- graph-data -> graph -> motion: `defer` executa na ordem do documento, e a seção 4 do

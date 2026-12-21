@@ -251,6 +251,10 @@ function Get-ArchiveSummary {
     $seenH1 = $false
     # O parágrafo inteiro, não a 1ª linha física: o Resumo pede 2–3 frases e o agente quebra a linha.
     $para = [System.Collections.Generic.List[string]]::new()
+    # Parágrafo que termina em ":" costuma abrir uma lista (ARCHIVE_SUMMARY_CORTA_ANTES_DA_LISTA,
+    # 2026-12-19): a linha em branco antes dela não encerra o resumo, e os itens entram nele.
+    $items = [System.Collections.Generic.List[string]]::new()
+    $listMode = $false
     # Mesmo motivo do Get-DocTitle: `return` no meio de `foreach` sobre ReadLines vaza o handle.
     $reader = [System.IO.StreamReader]::new($Path)
     try {
@@ -258,12 +262,32 @@ function Get-ArchiveSummary {
             if (-not $seenH1) { if ($line -match '^#\s+') { $seenH1 = $true }; continue }
             $s = ($line.Trim() -replace '^>\s*', '').Trim()
             $structural = (-not $s) -or $s -match '^(\||#|---|```|\[)'
-            if ($para.Count -gt 0) { if ($structural) { break }; $para.Add($s); continue }
+            $item = [regex]::Match($s, '^(?:[-*+]|\d+[.)])\s+(.*)$')
+            if ($listMode) {
+                if (-not $s) { if ($items.Count -gt 0) { break }; continue }
+                if ($item.Success) { $items.Add($item.Groups[1].Value); continue }
+                if ($items.Count -gt 0 -and -not $structural) { $items[$items.Count - 1] += ' ' + $s; continue }
+                break
+            }
+            if ($para.Count -gt 0) {
+                if ($para[$para.Count - 1].EndsWith(':') -and ((-not $s) -or $item.Success)) {
+                    $listMode = $true
+                    if ($item.Success) { $items.Add($item.Groups[1].Value) }
+                    continue
+                }
+                if ($structural) { break }; $para.Add($s); continue
+            }
             if ($structural -or $s -match '^(?i)feature encerrada') { continue }
             $para.Add($s)
         }
     } finally { $reader.Dispose() }
     $s = $para -join ' '
+    # Com itens, eles completam a frase; sem itens (tabela ou nada depois), o ":" não fica solto.
+    if ($items.Count -gt 0) {
+        $lastIdx = $items.Count - 1
+        $joined = for ($i = 0; $i -le $lastIdx; $i++) { if ($i -lt $lastIdx) { $items[$i] -replace '[;,.]+$', '' } else { $items[$i] } }
+        $s += ' ' + ($joined -join '; ')
+    } else { $s = $s -replace ':\s*$', '' }
     $s = [regex]::Replace($s, '\[([^\]]*)\]\([^)]*\)', '$1')
     $s = (($s -replace '[*`]', '') -replace '\s+', ' ').Trim()
     if ($s.Length -gt $MaxLength) { $s = $s.Substring(0, $MaxLength).TrimEnd() + '…' }

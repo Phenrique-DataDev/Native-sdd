@@ -88,7 +88,7 @@ function Test-IterateVerifiable {
     # Declarado no project-context.md vence a dedução: é o comando que o /setup rodou e confirmou.
     $declared = Get-VerificationCommand -Root $ProjectRoot
     if ($declared) {
-        return [pscustomobject]@{ Verifiable = $true; Verifier = [string]$declared.Verifier; Required = @($declared.Required) }
+        return [pscustomobject]@{ Verifiable = $true; Verifier = [string]$declared.Verifier; Required = @($declared.Required); Steps = @($declared.Steps) }
     }
 
     # Fallback: sinais de arquivo (projeto antigo, ou /setup que não registrou a seção).
@@ -107,37 +107,51 @@ function Test-IterateVerifiable {
     return [pscustomobject]@{ Verifiable = $false; Verifier = ''; Required = @() }
 }
 
-# --- SEAM (mockável nos testes): roda o verifier e devolve o exit-code; crash/timeout/spawn → $null
+# --- SEAM (mockável nos testes): roda o verifier e devolve o exit-code; crash/timeout/spawn → $null.
+# Com -PassThruOutput devolve { ExitCode; Output }: Output é o fim de stdout+stderr, que antes era
+# apagado sem leitura (SHIP_GATE_DESCARTA_SAIDA_DA_VERIFICACAO, 2026-12-19).
 function Invoke-VerifierCommand {
     [CmdletBinding()]
     param(
         [Parameter(Mandatory)][string]$Verifier,
-        [int]$TimeoutSec = 0   # 0 = sem teto aqui (o teto duro é o timeout do Workflow nativo).
+        [int]$TimeoutSec = 0,   # 0 = sem teto aqui (o teto duro é o timeout do Workflow nativo).
+        [switch]$PassThruOutput,
+        [int]$TailLines = 30
     )
 
     $out = [System.IO.Path]::GetTempFileName()
     $err = "$out.err"
+    $code = $null
     try {
-        $psArgs = @('-NoProfile', '-Command', $Verifier)
+        # -EncodedCommand só como transporte: Start-Process junta -ArgumentList sem citar, e uma célula
+        # com aspas (`pytest -k "not slow"`) chegava ao pwsh sem elas (medido 2026-12-19).
+        $psArgs = @('-NoProfile', '-EncodedCommand', [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($Verifier)))
         $proc = Start-Process -FilePath 'pwsh' -ArgumentList $psArgs -PassThru -NoNewWindow `
             -RedirectStandardOutput $out -RedirectStandardError $err
         if ($TimeoutSec -gt 0) {
-            if (-not $proc.WaitForExit($TimeoutSec * 1000)) {
-                try { $proc.Kill() } catch { $null = $_ }
-                return $null   # timeout → vermelho (fail-closed)
-            }
+            if ($proc.WaitForExit($TimeoutSec * 1000)) { $code = [int]$proc.ExitCode }
+            else { try { $proc.Kill() } catch { $null = $_ } }   # timeout → $null, vermelho (fail-closed)
         }
         else {
             $proc.WaitForExit()
+            $code = [int]$proc.ExitCode
         }
-        return [int]$proc.ExitCode
     }
     catch {
-        return $null   # não rodou (spawn falhou) → vermelho (fail-closed)
+        $code = $null   # não rodou (spawn falhou) → vermelho (fail-closed)
     }
     finally {
+        $tail = ''
+        if ($PassThruOutput) {
+            $lines = foreach ($f in $out, $err) {
+                if (Test-Path -LiteralPath $f -PathType Leaf) { Get-Content -LiteralPath $f -ErrorAction SilentlyContinue }
+            }
+            $tail = (@($lines) | Select-Object -Last $TailLines) -join "`n"
+        }
         Remove-Item -LiteralPath $out, $err -Force -ErrorAction SilentlyContinue
     }
+    if ($PassThruOutput) { return [pscustomobject]@{ ExitCode = $code; Output = $tail } }
+    return $code
 }
 
 # --- O ELO DETERMINÍSTICO (§4.2): verifier → BOOL REAL por critério (fail-closed) ---------------
@@ -146,15 +160,45 @@ function Get-VerifierResult {
     param(
         [Parameter(Mandatory)][string]$Verifier,
         [string[]]$Required = @('TestsGreen'),
-        [int]$TimeoutSec = 0
+        [int]$TimeoutSec = 0,
+        # { Criterion; Command } por célula da `## Verificação` (Get-VerificationCommand). Com Steps, cada
+        # comando roda sozinho e decide só o seu critério: lint verde e teste vermelho dão LintClean=True
+        # e TestsGreen=False, e Details guarda comando, exit e o fim da saída de cada um. Os dois rodam
+        # sempre, mesmo com o lint vermelho: o gate quer saber dos dois.
+        [AllowEmptyCollection()][object[]]$Steps = @()
     )
 
-    $code = Invoke-VerifierCommand -Verifier $Verifier -TimeoutSec $TimeoutSec
-    # exit 0 = verde; ≠0 OU $null (crash/timeout) = vermelho. NUNCA falso-verde por omissão.
-    $green = ($null -ne $code -and $code -eq 0)
-
     $result = [ordered]@{}
-    foreach ($c in @($Required)) { $result[$c] = [bool]$green }   # [bool] real — nunca string.
+    $steps = @($Steps | Where-Object { $_ -and -not [string]::IsNullOrWhiteSpace([string]$_.Command) })
+    if ($steps.Count -eq 0) {
+        $code = Invoke-VerifierCommand -Verifier $Verifier -TimeoutSec $TimeoutSec
+        # exit 0 = verde; ≠0 OU $null (crash/timeout) = vermelho. NUNCA falso-verde por omissão.
+        $green = ($null -ne $code -and $code -eq 0)
+        foreach ($c in @($Required)) { $result[$c] = [bool]$green }   # [bool] real — nunca string.
+        return [pscustomobject]$result
+    }
+
+    $details = foreach ($s in $steps) {
+        $r = Invoke-VerifierCommand -Verifier ([string]$s.Command) -TimeoutSec $TimeoutSec -PassThruOutput
+        # Mock antigo devolve só o exit; o real devolve { ExitCode; Output }.
+        $code = if ($null -ne $r -and $r.PSObject.Properties['ExitCode']) { $r.ExitCode } else { $r }
+        $tail = if ($null -ne $r -and $r.PSObject.Properties['Output']) { [string]$r.Output } else { '' }
+        [pscustomobject]@{
+            Criterion = [string]$s.Criterion
+            Command   = [string]$s.Command
+            ExitCode  = $code
+            Green     = [bool]($null -ne $code -and $code -eq 0)
+            Output    = $tail
+        }
+    }
+    $details = @($details)
+    $allGreen = [bool](@($details | Where-Object { -not $_.Green }).Count -eq 0)
+    foreach ($c in @($Required)) {
+        $own = @($details | Where-Object Criterion -eq $c)
+        # Critério sem célula própria (ex.: exigido por quem chama) só passa se todas passaram.
+        $result[$c] = if ($own.Count -gt 0) { [bool](@($own | Where-Object { -not $_.Green }).Count -eq 0) } else { $allGreen }
+    }
+    $result['Details'] = $details
     return [pscustomobject]$result
 }
 
