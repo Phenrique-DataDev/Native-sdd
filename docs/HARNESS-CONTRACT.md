@@ -167,7 +167,7 @@ direto no script. Para outro harness, o adapter mapeia `harness ↔ canônico` n
 
 | Script | Evento(s) | Lê do payload | Escreve | Feature |
 |--------|-----------|---------------|---------|---------|
-| `templates/global-claude/hooks/secret-guard.{ps1,sh}` | `PreToolUse` (matcher `Bash`) | `tool_name`, `tool_input.command` | `permissionDecision` (`ask`) ou **silêncio** | par `.sh` por J4 |
+| `templates/global-claude/hooks/secret-guard.{ps1,sh}` | `PreToolUse` (matcher `Bash`) | `tool_name`, `tool_input.command`, `cwd` (opcional; sem ele, a pasta do processo) | `permissionDecision` (`ask`) ou **silêncio** | par `.sh` por J4 |
 | `templates/global-claude/hooks/destructive-guard.{ps1,sh}` | `PreToolUse` (matcher `Bash`) | `tool_name`, `tool_input.command` | `permissionDecision` (`ask`) ou **silêncio** | J5 · destrutivo não-git sob `auto`; par `.sh` por J4 |
 | `templates/project-scaffold/.claude/hooks/curation-nudge.ps1` (`.sh` degradado) | `SessionStart` (`startup\|clear\|compact\|fork`), `UserPromptSubmit` | `hook_event_name`, `cwd`, `tool_input.file_path` | `additionalContext` ou **silêncio** | J3 · `.sh` = degradação consciente (J4) |
 

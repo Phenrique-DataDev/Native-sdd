@@ -9,6 +9,7 @@
 *.bash  text eol=lf
 
 # git hooks sem extensao (shim sh) — SEMPRE LF (rodam via sh, ate no Windows).
+.githooks/* text eol=lf
 templates/project-scaffold/.githooks/pre-commit text eol=lf
 templates/project-scaffold/.githooks/pre-merge-commit text eol=lf
 

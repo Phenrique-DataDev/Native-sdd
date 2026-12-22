@@ -188,7 +188,7 @@ function Invoke-AnalyzerCheck {
 $script:PesterHeavyFirst = @(
     'scaffold-upgrade.Tests.ps1', 'destructive-guard.Tests.ps1', 'scaffold-profile.Tests.ps1',
     'complementary-repo-guard.Tests.ps1', 'hook-triggers.Tests.ps1', 'new-project-git.Tests.ps1',
-    'secret-guard-sh.Tests.ps1', 'project-check.Tests.ps1', 'secret-scan-sh.Tests.ps1', 'tools-wiring.Tests.ps1'
+    'secret-guard-repos.Tests.ps1', 'secret-guard-sh.Tests.ps1', 'project-check.Tests.ps1', 'secret-scan-sh.Tests.ps1', 'tools-wiring.Tests.ps1'
 )
 
 # Workers do Pester paralelo quando ninguém diz: um por núcleo lógico, até 8 (mais não ganha, e cada
@@ -327,6 +327,65 @@ function Invoke-PesterParallel {
     }
 }
 
+# Arquivos que o pii-lint do check varre: a superfície distribuída, menos a camada dev/meta.
+function Get-PiiLintTarget {
+    param([string]$Root = $script:RepoRoot)
+    $dirs = @('onboarding', 'templates', 'methodology', 'tools') | ForEach-Object { Join-Path $Root $_ }
+    $exts = '.md', '.ps1', '.sh', '.psd1', '.psm1', '.json', '.yml', '.yaml', '.txt'
+    $files = [System.Collections.Generic.List[string]]::new()
+    Get-ChildItem -Path $dirs -Recurse -File -ErrorAction SilentlyContinue |
+        Where-Object { $exts -contains $_.Extension } | ForEach-Object { $files.Add($_.FullName) }
+    # PII_LINT_CEGO_A_LANDING (2026-09-16): a lista era só-`.md` e deixava de fora a
+    # landing, que É distribuída desde a D-19. O `publish` reprovou no SCAN (passo 3) por
+    # um primeiro nome solto num comentário HTML do card de autor — o re-scan do subset
+    # pegou o que o gate local não via. Aqui o gate local passa a cobrir os MESMOS
+    # arquivos de `docs/` que o manifesto distribui.
+    #
+    # A lista fica escrita à mão de propósito: derivá-la de `Get-DistributionFileList`
+    # exigiria dot-sourcar `tools/publish.ps1`, que o espelho NÃO recebe — e o `check.ps1`
+    # roda lá também. Ao acrescentar arquivo distribuído em `docs/`, acrescente aqui.
+    foreach ($rf in @('README.md', 'docs/VISAO.md', 'docs/USO.md', 'docs/HARNESS-CONTRACT.md',
+            'docs/TUTORIAL.md', 'docs/index.html', 'docs/privacidade.html', 'docs/MEDICOES.md',
+            # Arquivos de comunidade da raiz e de .github/ (2026-10-18): distribuídos, e
+            # o CODE_OF_CONDUCT carrega o contato do mantenedor.
+            'CONTRIBUTING.md', 'SECURITY.md', 'CODE_OF_CONDUCT.md',
+            '.github/FUNDING.yml', '.github/pull_request_template.md',
+            '.github/ISSUE_TEMPLATE/bug_report.yml', '.github/ISSUE_TEMPLATE/feature_request.yml',
+            '.github/ISSUE_TEMPLATE/config.yml')) {
+        $full = Join-Path $Root $rf
+        if (Test-Path -LiteralPath $full) { $files.Add($full) }
+    }
+    # PUBLISH_VERIFICACAO_REPETIDA (2026-12-21): os `.js`/`.css`/`.svg` de `docs/assets/` são
+    # distribuídos e o gate local não os via; o nome pessoal num comentário do `i18n.js` passou no
+    # PR #278 e só o SCAN do publish o pegou (PR #280). Aqui entra a pasta inteira, por extensão,
+    # para um arquivo novo do site não depender de alguém lembrar desta lista.
+    $assets = Join-Path $Root 'docs/assets'
+    if (Test-Path -LiteralPath $assets) {
+        Get-ChildItem -LiteralPath $assets -Recurse -File -ErrorAction SilentlyContinue |
+            Where-Object { '.js', '.css', '.svg' -contains $_.Extension } | ForEach-Object { $files.Add($_.FullName) }
+    }
+    # Honra o .gitignore ANTES de escanear: um `.venv`/`node_modules` na working tree traz
+    # arquivos de TERCEIROS (SBOMs, LICENSE) com nomes que casam a denylist — falsos
+    # positivos por algo que NÃO é distribuído (o STAGE do publish já os remove). Paridade
+    # com a superfície real. Select-NotGitIgnored (pii-lint.ps1) fatia em lotes (ver lá).
+    @(Select-NotGitIgnored -Root $Root -Files $files.ToArray())
+}
+
+# Nomes dos testes que falharam, nos dois formatos de resultado: o do Invoke-PesterParallel
+# (`FailedTests`, com `Name`) e o do Invoke-Pester sequencial (`Failed`, com `ExpandedPath`).
+function Get-PesterFailedTestName {
+    param([Parameter(Mandatory)]$Result)
+    $p = $Result.PSObject.Properties
+    if ($p['FailedTests']) { return @($Result.FailedTests | Where-Object { $_ } | ForEach-Object { [string]$_.Name }) }
+    if ($p['Failed']) {
+        return @($Result.Failed | Where-Object { $_ } | ForEach-Object {
+                $t = $_.PSObject.Properties
+                if ($t['ExpandedPath'] -and $_.ExpandedPath) { [string]$_.ExpandedPath } else { [string]$_.Name }
+            })
+    }
+    @()
+}
+
 function Invoke-PesterCheck {
     param(
         [string]$Root = $script:RepoRoot,
@@ -406,6 +465,18 @@ function Invoke-PesterCheck {
         }
         $detail = "$($r.PassedCount) passed / $($r.FailedCount) failed / $($r.SkippedCount) skipped"
         if (@($Exclude | Where-Object { $_ }).Count -gt 0) { $detail += " / fora do escopo: $($fora.Count) arquivo(s)" }
+        # PUBLISH_VERIFICACAO_REPETIDA (2026-12-21): o publish roda o check com -Quiet, e os `[-] nome`
+        # acima só saem sem ele. O log da v1.0.30 dizia `1 failed` sem nome, e descobrir o teste custou
+        # um check inteiro a mais. O nome vai no detalhe, que o resumo imprime sempre.
+        if ($r.FailedCount -gt 0) {
+            $nomes = @(Get-PesterFailedTestName -Result $r)
+            if ($nomes.Count -gt 0) {
+                $max = 5
+                $lista = ($nomes | Select-Object -First $max) -join '; '
+                if ($nomes.Count -gt $max) { $lista += "; +$($nomes.Count - $max)" }
+                $detail += " / falhou: $lista"
+            }
+        }
         if ($r.FailedContainersCount -gt 0) {
             $detail += " / $($r.FailedContainersCount) arquivo(s) com erro fora dos It: $($falhos -join '; ')"
         }
@@ -590,36 +661,7 @@ function Get-LintPlan {
                 # Identificadores públicos por construção (handle do espelho nas URLs de bootstrap/docs):
                 # mascarados antes do scan — paridade com o SCAN do publish.ps1 (.claude/pii-allowlist.txt).
                 $allow = Read-PiiDenylist -Path (Join-Path $script:RepoRoot '.claude/pii-allowlist.txt')
-                $dirs = @('onboarding', 'templates', 'methodology', 'tools') | ForEach-Object { Join-Path $script:RepoRoot $_ }
-                $exts = '.md', '.ps1', '.sh', '.psd1', '.psm1', '.json', '.yml', '.yaml', '.txt'
-                $files = [System.Collections.Generic.List[string]]::new()
-                Get-ChildItem -Path $dirs -Recurse -File -ErrorAction SilentlyContinue |
-                    Where-Object { $exts -contains $_.Extension } | ForEach-Object { $files.Add($_.FullName) }
-                # PII_LINT_CEGO_A_LANDING (2026-09-16): a lista era só-`.md` e deixava de fora a
-                # landing, que É distribuída desde a D-19. O `publish` reprovou no SCAN (passo 3) por
-                # um primeiro nome solto num comentário HTML do card de autor — o re-scan do subset
-                # pegou o que o gate local não via. Aqui o gate local passa a cobrir os MESMOS
-                # arquivos de `docs/` que o manifesto distribui.
-                #
-                # A lista fica escrita à mão de propósito: derivá-la de `Get-DistributionFileList`
-                # exigiria dot-sourcar `tools/publish.ps1`, que o espelho NÃO recebe — e o `check.ps1`
-                # roda lá também. Ao acrescentar arquivo distribuído em `docs/`, acrescente aqui.
-                foreach ($rf in @('README.md', 'docs/VISAO.md', 'docs/USO.md', 'docs/HARNESS-CONTRACT.md',
-                        'docs/TUTORIAL.md', 'docs/index.html', 'docs/privacidade.html', 'docs/MEDICOES.md',
-                        # Arquivos de comunidade da raiz e de .github/ (2026-10-18): distribuídos, e
-                        # o CODE_OF_CONDUCT carrega o contato do mantenedor.
-                        'CONTRIBUTING.md', 'SECURITY.md', 'CODE_OF_CONDUCT.md',
-                        '.github/FUNDING.yml', '.github/pull_request_template.md',
-                        '.github/ISSUE_TEMPLATE/bug_report.yml', '.github/ISSUE_TEMPLATE/feature_request.yml',
-                        '.github/ISSUE_TEMPLATE/config.yml')) {
-                    $full = Join-Path $script:RepoRoot $rf
-                    if (Test-Path -LiteralPath $full) { $files.Add($full) }
-                }
-                # Honra o .gitignore ANTES de escanear: um `.venv`/`node_modules` na working tree traz
-                # arquivos de TERCEIROS (SBOMs, LICENSE) com nomes que casam a denylist — falsos
-                # positivos por algo que NÃO é distribuído (o STAGE do publish já os remove). Paridade
-                # com a superfície real. Select-NotGitIgnored (pii-lint.ps1) fatia em lotes (ver lá).
-                $scan = @(Select-NotGitIgnored -Root $script:RepoRoot -Files $files.ToArray())
+                $scan = @(Get-PiiLintTarget -Root $script:RepoRoot)
                 Invoke-PiiLint -Path $scan -Denylist $deny -Allowlist $allow
             }
             Gate = { param($f) Test-PiiLintGate -Findings $f }; Report = { param($f) Format-PiiLintReport -Findings $f }

@@ -9,7 +9,7 @@ Conteúdo que vai para `~/.claude/` (aplica-se a **todos** os projetos).
 | `statusline.sh` | `~/.claude/statusline.sh` | Gêmeo POSIX/bash do `statusline.ps1` (roda quando não há `pwsh`; requer `jq`) |
 | `statusline.theme.example` | `~/.claude/statusline.theme.example` | Exemplo de tema — copie p/ `~/.claude/statusline.theme` p/ trocar cores/thresholds |
 | `hooks/bash-guards.ps1` / `.sh` | `~/.claude/hooks/` | O hook `PreToolUse` registrado, em dois grupos (matcher `Bash` e matcher `PowerShell`, a mesma linha): um dispatcher que roda o secret-guard e o destructive-guard num processo só |
-| `hooks/secret-guard.ps1` / `.sh` | `~/.claude/hooks/` | Lógica do guard de segredo: `ask` em commit/push com segredo e ao ler `.env`/chave via Bash |
+| `hooks/secret-guard.ps1` / `.sh` | `~/.claude/hooks/` | Lógica do guard de segredo: `ask` em commit/push com segredo (ou que não deu para verificar) e ao ler `.env`/chave via Bash |
 | `hooks/destructive-guard.ps1` / `.sh` | `~/.claude/hooks/` | Lógica do guard destrutivo: `ask` em destrutivo não-git (`rm -rf`/`chmod -R 777` fora do cwd/TEMP, `curl\|sh`) e em git destrutivo (`clean -fdx`, `restore`, `stash drop`) fora do TEMP |
 | `hooks/lib/secret-patterns.ps1` / `.sh` | `~/.claude/hooks/lib/` | **Fonte única** de detecção de segredos (regex + paths), compartilhada por hooks e pre-commit |
 | `hooks/lib/destructive-patterns.ps1` / `.sh` | `~/.claude/hooks/lib/` | Padrões do destructive-guard |
@@ -85,14 +85,23 @@ quando detecta possível segredo. Filosofia *educar, não barrar*.
 | Situação (comando Bash) | Decisão |
 |-------------------------|---------|
 | Lê/exfiltra arquivo de segredo (`cat .env`, `*.pem`, `secrets/…`) | **`ask`** — cobre o que o deny de `Read(.env)` não pega: leitura indireta, `type`/`Get-Content`, e máquina sem managed policy |
-| `git commit` cujo **diff staged** contém segredo de **alta confiança** | **`ask`** |
+| `git commit` que levaria segredo de **alta confiança**: o que está staged, mais o que `git add`, `commit -a` e `commit <arquivo>` do mesmo comando trazem | **`ask`** |
 | `git push` cujo **diff a enviar** contém segredo de **alta confiança** | **`ask`** |
+| Commit/push que **não deu para verificar**: pasta não resolvida, `git` com erro, prazo interno de 6 s vencido | **`ask`**, com o motivo |
 | Qualquer outro caso | **passthrough** |
 
 > Commit/push usam confiança **`High`** (mesmo nível do pre-commit): só formatos específicos
 > de credencial (`AKIA…`, `gh?_…`, `BEGIN PRIVATE KEY`, JWT). Assignments genéricos (`token = "…"`)
 > **não** viram prompt aqui — evita falso-positivo em config/docs/testes. A leitura de `.env`/chave
 > pede confirmação independente de confiança.
+
+**Em que pasta ele olha.** O hook roda antes do comando, na pasta da sessão. O guard lê o comando e
+segue `cd`, `pushd`, `Set-Location`, `git -C`, subshell e variável atribuída ali mesmo, com aspas e
+caminho `/c/...`. Só lê: o index do repositório não muda.
+
+**O que ele não vê** (fica com o pre-commit): conteúdo que o próprio comando ainda vai criar
+(`echo … > f && git add f && git commit`), troca de ramo ou merge antes do push no mesmo comando, e o
+conteúdo só alcançado por `push --tags`. Pasta que vem de subcomando ou de laço vira `ask`.
 
 Mesmo **fail-safe assimétrico** dos demais guards. A detecção vem da **lib única**
 `hooks/lib/secret-patterns.ps1` — a mesma consumida pelo git **pre-commit** do scaffold
