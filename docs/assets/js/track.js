@@ -6,9 +6,11 @@
  *   - fetch keepalive, NÃO sendBeacon: o Apps Script sempre responde com um 302 antes do 200
  *     final, e o sendBeacon do Chrome não segue esse redirect (falha silenciosa — só aparece
  *     como 503 no painel de rede). fetch+keepalive segue o redirect normalmente.
- *   - navigator.webdriver → não coleta (ignora headless/crawlers, ex.: Googlebot).
+ *   - navigator.webdriver → coleta MARCADO (`traffic_class: suspected_bot`), desde 2026-12-22;
+ *     antes era descartado aqui, e a planilha não tinha como mostrar quanto era automação.
  *   - sid gerado só em memória (crypto.randomUUID com fallback), nunca em cookie/localStorage/
- *     sessionStorage. Não há PII em nenhum campo.
+ *     sessionStorage. Não há PII em nenhum campo. A ÚNICA chave de localStorage é a que o dono
+ *     do site liga no próprio navegador (ver TRAFFIC_CLASS); visitante comum não grava nada.
  *   - tudo fire-and-forget dentro de try/catch: tracking nunca pode quebrar a página.
  *   - hooks de markup são lidos defensivamente (frente A pode não ter criado um id/attr ainda;
  *     um querySelector que não acha nada nunca deve lançar).
@@ -24,7 +26,8 @@
   // Mesma URL do v2 (docs/index.html) — um único Apps Script coletor para o site inteiro.
   var COLLECTOR_URL = "https://script.google.com/macros/s/AKfycbwBfZHcSowNVeMUGfDFXafy7jSRzuHChcgrDmtkczD4WO0dv7l2qpMQDGcZoRd74p4ekw/exec";
   if (!COLLECTOR_URL) return;                      // no-op se não configurado (cópia do template)
-  if (navigator.webdriver) return;                  // ignora crawlers/headless
+  // Automação na máquina de quem desenvolve (suíte, medidores): o coletor recusaria pelo host.
+  if (navigator.webdriver && /^(localhost|127\.0\.0\.1)$/.test(location.hostname)) return;
 
   function idNovo() {
     return (window.crypto && crypto.randomUUID)
@@ -51,6 +54,30 @@
       var m = document.querySelector('meta[name="site-version"]');
       return (m && m.content) || "";
     } catch (e) { return ""; }
+  })();
+
+  /**
+   * De quem é o hit (coluna `traffic_class`, SCHEMA 4): `internal` | `suspected_bot` | `human`.
+   *
+   * Marca, não descarta: quem filtra é a análise (`docs/tracking/BI.md`).
+   *   - `internal`: o dono liga abrindo o site com `?interno=1` e desliga com `?interno=0`. A
+   *     escolha fica no localStorage DESTE navegador e não identifica ninguém. Vence o bot, porque
+   *     a automação do dono também é tráfego do dono.
+   *   - `suspected_bot`: só sinal DECLARADO (webdriver, headless no userAgent). Automação que se
+   *     disfarça sai como `human`: é suspeita, não veredito.
+   */
+  var TRAFFIC_CLASS = (function () {
+    var CHAVE = "native-sdd/interno";
+    var pedido = null, interno = false;
+    try { pedido = new URLSearchParams(location.search).get("interno"); } catch (e) {}
+    try {
+      if (pedido === "1") localStorage.setItem(CHAVE, "1");
+      if (pedido === "0") localStorage.removeItem(CHAVE);
+      interno = localStorage.getItem(CHAVE) === "1";
+    } catch (e) {}                                  // storage bloqueado: vale só o parâmetro
+    if (pedido === "1" || interno) return "internal";
+    if (navigator.webdriver || /headless/i.test(navigator.userAgent || "")) return "suspected_bot";
+    return "human";
   })();
 
   var PAGE_START = performance.now();
@@ -159,6 +186,7 @@
       cts: new Date().toISOString(),
       tzoff: -new Date().getTimezoneOffset(),
       rel: REL,
+      traffic_class: TRAFFIC_CLASS,                  // SCHEMA 4
       sv: "compiler",
       seq: seq,
       t: Math.round(performance.now() - PAGE_START),

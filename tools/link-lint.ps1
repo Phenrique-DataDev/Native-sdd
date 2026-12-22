@@ -41,6 +41,8 @@
     `archive/<slug>/` e deixou ~70 links quebrados lá dentro. Cobrá-los seria pedir arqueologia num
     passado que não causa dano — mesmo critério do baseline do `release-lint`. Se um dia o archive
     for reescrito, o lint já sabe varrer: é um parâmetro, não uma reescrita.
+    Fora também `features/medicoes/scaffold-em-ingles/bancada/en/`: são cópias de agente que a bancada
+    instala em `.claude/agents/`, e é de lá que o link relativo vale. Mudar o texto mudaria o medido.
 
     Uso por função (igual aos outros tools): `. ./tools/link-lint.ps1 ; Invoke-LinkLint -Root .`
 #>
@@ -156,13 +158,15 @@ function Test-LinkTarget {
 
 function Get-LinkLintTarget {
     <#
-    .SYNOPSIS  I/O: os .md a varrer — sem gitignored, sem .claude/sdd/archive/ (ver .DESCRIPTION).
+    .SYNOPSIS  I/O: os .md a varrer — sem gitignored, archive nem insumo de bancada (ver .DESCRIPTION).
     .OUTPUTS   [string[]] caminhos completos.
     #>
     [CmdletBinding()]
     param(
         [Parameter(Mandatory)][string]$Root,
-        [string[]]$ExcludeFragment = @('.claude\sdd\archive\', '.claude/sdd/archive/')
+        [string[]]$ExcludeFragment = @(
+            '.claude\sdd\archive\', '.claude/sdd/archive/',
+            'features\medicoes\scaffold-em-ingles\bancada\en\', 'features/medicoes/scaffold-em-ingles/bancada/en/')
     )
     if (-not (Test-Path -LiteralPath $Root -PathType Container)) { return @() }
     # -Force: sem ele o PowerShell não desce em diretório OCULTO — no Unix, todo nome começado por
