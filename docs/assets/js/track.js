@@ -80,6 +80,26 @@
     return "human";
   })();
 
+  /**
+   * Família de navegador e de sistema (colunas `browser` e `os`, SCHEMA 5). Só a família: versão e
+   * userAgent cru não saem daqui, porque juntos identificariam o aparelho. `in-app` é o navegador
+   * embutido em rede social, que quebra coisa própria (cópia, link externo). iPad se declara Mac.
+   */
+  var UA = navigator.userAgent || "";
+  function familia(regras) {
+    for (var i = 0; i < regras.length; i++) if (regras[i][1].test(UA)) return regras[i][0];
+    return "outro";
+  }
+  var BROWSER = familia([
+    ["in-app", /LinkedInApp|FBAN|FBAV|Instagram|; wv\)/], ["edge", /Edg(e|A|iOS)?\//],
+    ["opera", /OPR\/|Opera/], ["samsung", /SamsungBrowser/], ["firefox", /Firefox\/|FxiOS/],
+    ["chrome", /Chrome\/|CriOS|Chromium/], ["safari", /Safari\//]
+  ]);
+  var OS = (/Macintosh/.test(UA) && navigator.maxTouchPoints > 1) ? "ios" : familia([
+    ["ios", /iPhone|iPad|iPod/], ["android", /Android/], ["windows", /Windows/],
+    ["macos", /Macintosh|Mac OS X/], ["chromeos", /CrOS/], ["linux", /Linux|X11/]
+  ]);
+
   var PAGE_START = performance.now();
   var seq = 0;                                      // nº sequencial do evento nesta carga
   var sentOnce = {};                                 // dedup: chave "evento:label" já disparada
@@ -187,6 +207,8 @@
       tzoff: -new Date().getTimezoneOffset(),
       rel: REL,
       traffic_class: TRAFFIC_CLASS,                  // SCHEMA 4
+      // SCHEMA 5. `ui_lang` é o idioma MOSTRADO; `lang` é o que o navegador prefere.
+      browser: BROWSER, os: OS, ui_lang: (document.documentElement.lang || "").slice(0, 2),
       sv: "compiler",
       seq: seq,
       t: Math.round(performance.now() - PAGE_START),
@@ -262,7 +284,8 @@
   });
 
   /* ---------- COPIAR (defensivo: só liga se o gancho existir) ---------- */
-  function bindCopy(btn, getText, doneLabel, eventName) {
+  // `copy_fail` (label = o que se tentou copiar): a página já avisava a pessoa, e ninguém mais sabia.
+  function bindCopy(btn, getText, doneLabel, eventName, getLabel) {
     if (!btn) return;
     // innerHTML, não textContent: o botão do quickstart tem a seta em SVG, e restaurar só o texto
     // a apagava depois da primeira cópia (visto em 2026-09-12).
@@ -272,19 +295,21 @@
         var text = getText();
         navigator.clipboard.writeText(text).then(function () {
           btn.textContent = doneLabel;
-          if (eventName) track(eventName);
+          if (eventName) track(eventName, { label: getLabel ? getLabel() : "" });
           setTimeout(function () { btn.innerHTML = orig; }, 1600);
         }).catch(function () {
           btn.textContent = T("copie manualmente");
+          track("copy_fail", { label: eventName || "" });
           setTimeout(function () { btn.innerHTML = orig; }, 1600);
         });
-      } catch (e) {}
+      } catch (e) { track("copy_fail", { label: eventName || "" }); }   // sem API de clipboard
     });
   }
   // Copia o comando do sistema MARCADO no alternador: cada radio carrega o seu `data-copy`. O do
   // botão é o valor de partida (Windows, o radio que já nasce marcado).
   var copyQsBtn = document.getElementById("copyQs");
-  bindCopy(copyQsBtn, function () { var r = document.querySelector(".qs-os-radio:checked"); return (r && r.getAttribute("data-copy")) || copyQsBtn.getAttribute("data-copy") || ""; }, T("✓ copiado"), "copy_quickstart");
+  bindCopy(copyQsBtn, function () { var r = document.querySelector(".qs-os-radio:checked"); return (r && r.getAttribute("data-copy")) || copyQsBtn.getAttribute("data-copy") || ""; }, T("✓ copiado"), "copy_quickstart",
+    function () { var r = document.querySelector(".qs-os-radio:checked"); return (r && { osWin: "windows", osLin: "linux" }[r.id]) || ""; });
 
   var copyPixBtn = document.getElementById("copyPix");
   var pixKeyEl = document.getElementById("pixKey");
@@ -302,7 +327,11 @@
     if (!el) return;
     if (el.id === "copyQs" || el.id === "copyPix") return;   // já rastreados via bindCopy acima
     if (el.getAttribute && el.getAttribute("data-track-cta") === "primary") { track("cta_comecar"); return; }
-    if (el.matches && el.matches('a[href*="github.com"]')) { track("click_github"); return; }
+    if (el.matches && el.matches('a[href*="github.com"]')) {
+      // Qual página do GitHub: sem isto, README, release e perfil eram o mesmo clique.
+      track("click_github", { label: (el.getAttribute("href") || "").replace(/^https?:\/\/(www\.)?github\.com\/?/, "").split(/[?#]/)[0].slice(0, 80) });
+      return;
+    }
     var label = (el.getAttribute && el.getAttribute("href") || el.textContent || "").trim().slice(0, 80);
     track("click", { label: label });
   });
@@ -348,8 +377,10 @@
   }
 
   /* ---------- SECTION_VIEW — IntersectionObserver com histerese ----------
-   * Regra: só dispara depois de 1000ms CONTÍNUOS com >=50% da seção visível — um scroll rápido
-   * atravessando as 7 seções não pode disparar 7 eventos. `currentSection` (usado no campo `sec`
+   * Regra: só dispara depois de 1000ms CONTÍNUOS com >=50% da seção visível OU com a seção
+   * ocupando >=50% da tela — um scroll rápido atravessando as 7 seções não pode disparar 7 eventos.
+   * A segunda condição existe porque seção com mais que o dobro da altura da tela nunca chega a 50%
+   * dela mesma: em celular pequeno o topo (1478px em tela de 658px) não era contado (até 2026-12-22). `currentSection` (usado no campo `sec`
    * de todo payload) é atualizado a cada callback, independente da histerese, para refletir a
    * seção mais visível no instante do evento.
    */
@@ -359,12 +390,23 @@
     if (!sections.length) return;
     var timers = {};
     var HYSTERESIS_MS = 1000;
-    var ratios = {};
+    var alturas = {};                                // px visíveis de cada seção
+    // Passo de 5%: com só [0, 0.5, 1] o observer não avisa quando a seção alta cobre meia tela.
+    var DEGRAUS = [];
+    for (var i = 0; i <= 20; i++) DEGRAUS.push(i / 20);
+
+    function vista(entry) {
+      if (entry.intersectionRatio >= 0.5) return true;
+      var tela = entry.rootBounds ? entry.rootBounds.height : window.innerHeight;
+      return tela > 0 && entry.intersectionRect.height >= tela * 0.5;
+    }
 
     function refreshCurrentSection() {
-      var best = "", bestRatio = 0;
-      Object.keys(ratios).forEach(function (id) {
-        if (ratios[id] > bestRatio) { bestRatio = ratios[id]; best = id; }
+      // Pela altura visível, não pela fração da seção: a fração dava `sec` à vizinha pequena
+      // enquanto a seção alta ocupava a maior parte da tela (até a v1.0.32).
+      var best = "", maior = 0;
+      Object.keys(alturas).forEach(function (id) {
+        if (alturas[id] > maior) { maior = alturas[id]; best = id; }
       });
       if (best) currentSection = best;
     }
@@ -373,10 +415,10 @@
       entries.forEach(function (entry) {
         var id = entry.target.getAttribute("data-track-section") || "";
         if (!id) return;
-        ratios[id] = entry.intersectionRatio;
+        alturas[id] = entry.intersectionRect.height;
         refreshCurrentSection();
 
-        if (entry.intersectionRatio >= 0.5) {
+        if (vista(entry)) {
           if (!timers[id]) {
             var enteredAt = performance.now();
             timers[id] = setTimeout(function () {
@@ -389,7 +431,7 @@
           timers[id] = null;
         }
       });
-    }, { threshold: [0, 0.5, 1] });
+    }, { threshold: DEGRAUS });
 
     sections.forEach(function (el) { io.observe(el); });
   })();
