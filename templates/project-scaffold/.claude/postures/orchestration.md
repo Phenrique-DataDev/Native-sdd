@@ -442,8 +442,8 @@ estão **todas** `passed`. Tasks independentes prontas → **várias chamadas `A
   usuário quer **continuar noutro chat/máquina**. É instrução **ao humano** (texto), não chamada de
   ferramenta.
 - **Executor externo (outra CLI de agente)**, só quando o usuário **pede** a CLI ("manda pro
-  copilot", "usa o agy nessa"): `tools/external-agent.ps1` roda a task em modo headless em `agy`,
-  `copilot` ou `opencode` e grava a resposta num arquivo.
+  copilot", "usa o agy nessa", "joga pro OpenBot"): `tools/external-agent.ps1` roda a task em modo headless em `agy`,
+  `copilot`, `opencode` ou `openbot` e grava a resposta num arquivo.
 
   ```powershell
   . "$toolsRoot/external-agent.ps1"
@@ -455,9 +455,19 @@ estão **todas** `passed`. Tasks independentes prontas → **várias chamadas `A
     shell e paths sem perguntar e **só** entra quando o usuário pediu. Nunca suba o nível para
     "destravar" uma task que falhou.
   - **A saída é alegação** (`Claim = $true`). O gate é o mesmo da task `agent`: leia o arquivo, rode
-    você a verificação e confira o diff. `ExitCode` ≠ 0 ou `TimedOut` é `failed`, sem reler a conversa.
+    você a verificação e confira o diff. `ExitCode` ≠ 0 ou `TimedOut` é `failed`, sem reler a conversa
+    (exceção: `openbot`, abaixo).
   - O executor **não tem o contexto desta sessão**: o pacote de contexto vai inteiro no prompt, sem
     segredo. Registre no STATE qual CLI e modelo responderam; sem isso, o resultado não se reproduz.
+  - **OpenBot é a exceção da permissão.** Use `-Kind openbot -Agent '<nome ou id>'`, sem `-Permission`
+    nem `-Model` (o script recusa os dois): o acesso é o que o usuário configurou no app, e nada aqui o
+    limita nem o informa. O pedido do usuário já é o aceite: diga isso em uma linha e siga. Exige o
+    app aberto e "Local scripts" ligado no agente. Ele não roda nesta pasta: cite caminhos absolutos.
+    A saída é JSON (`answer`, `deliveryId`). `ExitCode` 3 (espera uma pessoa no app) e 4 (prazo) **não**
+    são `failed`: a task continua lá. Não reenvie: consulte com
+    `$cmd.Arguments = @('status', '<agente>', '<deliveryId>', '--json')` e um novo `Invoke-ExternalAgent`
+    (a `openbot-cli` não fica no PATH). Decida pelo campo `status` (`completed` é o fim): o `status`
+    sai com 0 também enquanto a task roda ou espera a pessoa.
   - Sessão visível e contínua num pane (Herdr) é outra rota: suplemento `orchestrating-agents`.
 - **Receita pronta (Workflow salvo em `.claude/workflows/`)**, quando o trabalho tem **forma fixa** e
   não precisa de STATE: hoje só a `review-paralela` (revisa o diff por eixo e confirma cada achado com

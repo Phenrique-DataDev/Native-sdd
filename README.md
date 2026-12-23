@@ -21,8 +21,8 @@
 </p>
 
 <p align="center">
-  <strong>Versão atual: v1.0.34</strong> ·
-  <a href="https://github.com/Phenrique-DataDev/Native-sdd/releases/tag/v1.0.34">o que mudou nela</a> ·
+  <strong>Versão atual: v1.0.35</strong> ·
+  <a href="https://github.com/Phenrique-DataDev/Native-sdd/releases/tag/v1.0.35">o que mudou nela</a> ·
   <a href="https://github.com/Phenrique-DataDev/Native-sdd/releases">todas as releases</a>
 </p>
 
@@ -150,7 +150,7 @@ your `~/.claude` configuration alone. The bootstrap still caches the downloaded 
 
 ```powershell
 # Windows — sem clonar, num PowerShell
-irm https://raw.githubusercontent.com/Phenrique-DataDev/Native-sdd/v1.0.34/onboarding/bootstrap.ps1 | iex
+irm https://raw.githubusercontent.com/Phenrique-DataDev/Native-sdd/v1.0.35/onboarding/bootstrap.ps1 | iex
 ```
 
 > Em automação ou CI, embrulhe num processo próprio
@@ -158,7 +158,7 @@ irm https://raw.githubusercontent.com/Phenrique-DataDev/Native-sdd/v1.0.34/onboa
 
 ```bash
 # Linux e macOS — sem clonar (precisa de bash + curl + tar; o script avisa se algo faltar)
-curl -fsSL https://raw.githubusercontent.com/Phenrique-DataDev/Native-sdd/v1.0.34/onboarding/bootstrap.sh | bash
+curl -fsSL https://raw.githubusercontent.com/Phenrique-DataDev/Native-sdd/v1.0.35/onboarding/bootstrap.sh | bash
 ```
 
 > **No macOS** as dependências vêm pelo **Homebrew** (instalado se faltar) e o PowerShell pelo tarball
@@ -389,7 +389,7 @@ O quadro vive em `.claude/.cache/peers/` (efêmero, **fora do git**); peers inat
 │   ├── status · max · publish · simulate     painel de sessão · modo máximo · distribuição · simulador
 │   ├── iterate · ship-gate · verification    laço até o verde · gate do /sdd-ship · comandos de verificação
 │   ├── resync · supplements · peers · doctor  índices gerados · repertório opt-in · /peers · /guards-check
-│   ├── harness-export · external-agent       export p/ Codex/Hermes · executores externos (Copilot/agy/OpenCode)
+│   ├── harness-export · external-agent       export p/ Codex/Hermes · executores externos (Copilot/agy/OpenCode/OpenBot)
 │   ├── rules-budget · bump-herdr · e2e-linux  orçamento de contexto · pin do herdr (SHA-256) · e2e Linux local
 │   ├── …                                     os demais lints e helpers: a lista completa é a própria pasta
 │   └── tests/                                Pester de cada ferramenta

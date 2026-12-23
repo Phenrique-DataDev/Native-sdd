@@ -1,7 +1,7 @@
 ﻿<#
 .SYNOPSIS
     Executor externo do /orchestrate (ORQ_EXECUTOR_OUTRA_CLI): monta e roda, em modo headless, uma
-    task delegada a outra CLI de agente (Antigravity/agy, GitHub Copilot, OpenCode) e grava a
+    task delegada a outra CLI de agente (Antigravity/agy, GitHub Copilot, OpenCode, OpenBot) e grava a
     resposta num arquivo. A saída é ALEGAÇÃO: quem decide se a task passou é o gate do líder
     (Test-TaskGate + a verificação que ele mesmo roda), nunca o texto do executor.
 
@@ -23,6 +23,22 @@
     `opencode.json` do usuário não negar. No copilot, `read-only` não passa flag nenhuma: em `-p`,
     o pedido que exigiria aprovação não tem quem aprove.
 
+    OpenBot (`-Kind openbot -Agent <nome ou id>`) é diferente dos três, e quem usa assume isto:
+      - Não há permissão por chamada: o acesso é o configurado no agente, dentro do app, e a CLI não
+        o informa. `-Permission` é RECUSADO (nunca aceito e ignorado) e `Permission` volta
+        `definida-no-app`. `-Model` também: o `run` engole `--model` sem usar.
+      - O app precisa estar aberto, com "Local scripts" ligado no agente.
+      - A task vai por HTTP ao app e roda na pasta do agente, não em -WorkingDirectory: cite caminhos
+        absolutos no prompt.
+      - Prazo encerra a ESPERA, não a task. -WaitSec (default 570) deve ficar abaixo do -TimeoutSec
+        (default 600): assim a CLI sai com 4 e devolve o `deliveryId`, em vez de ser morta sem ele.
+      - A saída é JSON: `answer`, `deliveryId`, `status`. ExitCode: 0 ok, 1 falhou, 2 linha de comando,
+        3 espera uma pessoa no app, 4 prazo (a task CONTINUA), 5 app fechado ou agente não achado.
+        Em 3 e 4 não reenvie: troque `Arguments` do comando por
+        @('status', '<agente>', '<deliveryId>', '--json') e chame Invoke-ExternalAgent de novo.
+        O `status` sai com 0 também com a task em andamento: decida pelo campo `status` do JSON.
+      Lido no código da openbot-cli instalada em 2026-12-19 (ela não tem --version).
+
     Sem Herdr: é a rota headless, uma task por chamada e sem sessão contínua. A rota por pane
     (sessão visível e contínua) está no suplemento `orchestrating-agents`.
 
@@ -34,7 +50,7 @@
 
 Set-StrictMode -Version Latest
 
-$script:ExternalAgentKinds = @('agy', 'copilot', 'opencode')
+$script:ExternalAgentKinds = @('agy', 'copilot', 'opencode', 'openbot')
 
 function Get-ExternalAgentCommand {
     <#
@@ -43,11 +59,24 @@ function Get-ExternalAgentCommand {
     #>
     [CmdletBinding()]
     param(
-        [Parameter(Mandatory)][ValidateSet('agy', 'copilot', 'opencode')][string]$Kind,
+        [Parameter(Mandatory)][ValidateSet('agy', 'copilot', 'opencode', 'openbot')][string]$Kind,
         [Parameter(Mandatory)][ValidateNotNullOrEmpty()][string]$Prompt,
         [ValidateSet('read-only', 'edits', 'all')][string]$Permission = 'read-only',
-        [string]$Model
+        [string]$Model,
+        [string]$Agent,
+        [ValidateRange(1, 86400)][int]$WaitSec = 570
     )
+
+    if ($Kind -eq 'openbot') {
+        if ([string]::IsNullOrWhiteSpace($Agent)) { throw 'openbot exige -Agent <nome ou id> (liste com: openbot-cli list).' }
+        if ($PSBoundParameters.ContainsKey('Permission')) {
+            throw 'openbot não aceita -Permission: o acesso é o configurado no agente, dentro do app. Omita o parâmetro.'
+        }
+        if ($Model) { throw 'openbot não aceita -Model: o modelo é o configurado no agente, dentro do app.' }
+    }
+    elseif ($Agent -or $PSBoundParameters.ContainsKey('WaitSec')) {
+        throw "-Agent e -WaitSec só valem para openbot, não para $Kind."
+    }
 
     $argv = [System.Collections.Generic.List[string]]::new()
     switch ($Kind) {
@@ -79,14 +108,29 @@ function Get-ExternalAgentCommand {
             # O prompt vai por último: `opencode run [flags] [<message...>]`.
             $argv.Add($Prompt)
         }
+        'openbot' {
+            # Depois do `--` tudo é posicional: prompt que começa com `--` não vira opção.
+            foreach ($a in 'run', '--wait', '--timeout', "${WaitSec}s", '--json', '--', $Agent, $Prompt) { $argv.Add($a) }
+        }
     }
 
     return [pscustomobject]@{
         Kind       = $Kind
-        Executable = $Kind
+        Executable = if ($Kind -eq 'openbot') { 'openbot-cli' } else { $Kind }
         Arguments  = $argv.ToArray()
-        Permission = $Permission
+        Permission = if ($Kind -eq 'openbot') { 'definida-no-app' } else { $Permission }
     }
+}
+
+function Get-OpenBotCliCandidate {
+    <#
+    .SYNOPSIS
+        Onde o instalador do OpenBot deixa a CLI, que não entra no PATH. O caminho do Windows foi
+        conferido; o do macOS é o padrão do Electron, não conferido. No Linux, ponha `openbot-cli` no
+        PATH ou passe o caminho do .mjs em Executable.
+    #>
+    if ($env:LOCALAPPDATA) { Join-Path $env:LOCALAPPDATA 'Programs' 'OpenBot' 'resources' 'cli' 'openbot-cli.mjs' }
+    if ($IsMacOS) { '/Applications/OpenBot.app/Contents/Resources/cli/openbot-cli.mjs' }
 }
 
 function Resolve-ExternalAgentExecutable {
@@ -101,6 +145,7 @@ function Resolve-ExternalAgentExecutable {
         - Shim .cmd/.bat vira o .ps1 ao lado (rodado por pwsh). SEM .ps1 ao lado, recusa: o
           CreateProcess passaria o .cmd pelo cmd.exe, que não entende o escape do ArgumentList, e um
           `" & cmd & "` dentro do prompt rodaria como comando (classe BatBadBut).
+        - `openbot-cli` fora do PATH é procurada na pasta do app. `.mjs`/`.js` roda por `node`.
     #>
     param([Parameter(Mandatory)][string]$Name)
 
@@ -112,8 +157,11 @@ function Resolve-ExternalAgentExecutable {
     }
     else {
         $cmd = Get-Command $Name -CommandType Application, ExternalScript -ErrorAction SilentlyContinue | Select-Object -First 1
-        if (-not $cmd) { return (& $fail "executável não encontrado: $Name (instale a CLI ou confira o PATH)") }
-        $path = $cmd.Source
+        $path = if ($cmd) { $cmd.Source }
+                elseif ($Name -eq 'openbot-cli') {
+                    Get-OpenBotCliCandidate | Where-Object { Test-Path -LiteralPath $_ -PathType Leaf } | Select-Object -First 1
+                }
+        if (-not $path) { return (& $fail "executável não encontrado: $Name (instale a CLI ou confira o PATH)") }
     }
 
     $ext = [System.IO.Path]::GetExtension($path).ToLowerInvariant()
@@ -127,6 +175,11 @@ function Resolve-ExternalAgentExecutable {
     if ($ext -eq '.ps1') {
         $pwsh = (Get-Process -Id $PID).Path
         return [pscustomobject]@{ FileName = $pwsh; Prefix = @('-NoProfile', '-File', $path); Error = $null }
+    }
+    if ($ext -in @('.mjs', '.js')) {
+        $node = Get-Command node -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
+        if (-not $node) { return (& $fail "executável não encontrado: node (necessário para rodar $path)") }
+        return [pscustomobject]@{ FileName = $node.Source; Prefix = @($path); Error = $null }
     }
     return [pscustomobject]@{ FileName = $path; Prefix = @(); Error = $null }
 }
