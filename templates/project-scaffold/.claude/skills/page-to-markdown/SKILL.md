@@ -41,6 +41,9 @@ Don't use this skill for:
      that just needs JS rendering: `agent-browser read <url>` returns readable text, or `open <url>` then
      `snapshot`. It opens a clean, logged-out Chrome, so it does **not** help with login walls or sites that
      block anonymous browsers — skip straight to 2b for those. Not installed → go to 2b without comment.
+     **Blocked is not an error in `open`**: it exits 0 on a bot-check page, while `read` exits 1 with
+     `HTTP 403`. After `open`, a "verify you are human"/"access denied" text or an empty body means blocked:
+     go to 2b, never save that text as the page, and don't try to get past the check.
    - **2b. `claude-in-chrome`** (the user's real browser — nothing to install, no external
      binary):
    - `ToolSearch` once for the tools you'll need: `tabs_context_mcp`, `navigate`,

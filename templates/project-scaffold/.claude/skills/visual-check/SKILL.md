@@ -57,8 +57,24 @@ Rotas, na ordem em que vale tentar (todas passam pela calibração):
   `ms-playwright/chromium_headless_shell-*/` dentro de `%LOCALAPPDATA%` (Windows),
   `~/Library/Caches` (macOS) ou `~/.cache` (Linux), ou em `$PLAYWRIGHT_BROWSERS_PATH` se definido.
   No Windows ele calibrou exato em 375/768/1280 (2026-10-17).
+- **`agent-browser`** já instalado (`agent-browser --version`), sempre com sessão própria:
+
+  ```bash
+  agent-browser --session vc-375 set viewport 375 800   # antes do open
+  agent-browser --session vc-375 open <url>
+  agent-browser --session vc-375 screenshot <png>       # --full = página inteira
+  agent-browser --session vc-375 close                  # sempre, mesmo se algo falhar
+  ```
+
+  No Windows calibrou exato nas 10 larguras da varredura (0.45.0, 2026-12-22). O `set viewport` vem
+  **antes** do `open`: na ordem inversa a página não recarrega, e o que o JS calculou na carga fica
+  com a largura antiga (o PNG sai 375 e a calibração escreve `W=1280`). Se a página anima ao entrar,
+  dê `wait <ms>` antes da captura.
 - **Navegador instalado por CLI** (`--headless --screenshot --window-size`): só se a calibração der
   exato na largura — no Windows não dá.
+
+Antes e depois saem **pela mesma rota**. Duas rotas calibradas ainda diferem na fonte: medido no
+Windows, `monospace` genérico virou uma fonte no `chrome-headless-shell` e outra no `agent-browser`.
 
 ## Janela de engine: Godot
 
@@ -122,10 +138,14 @@ redesign do `/dev`), capture a página real com o CSS de cada direção por cima
 Os PNGs vão para o `decision-preview`. A direção aprovada vira o diff no código de verdade, que
 depois é verificado pela página ao vivo.
 
-## Estados interativos: foco sim, hover não
+## Estados interativos: foco e hover
 
-As rotas acima tiram screenshot da página parada: ninguém dá Tab nem passa o mouse. Por isso
-"foco invisível", da lista de *Ler e comparar*, precisa de um passo a mais.
+Com o `agent-browser`, os dois se capturam na página ao vivo, depois do `open`: `hover '<seletor>'`
+ou `press Tab` até o elemento, e então `screenshot` (medido em 2026-12-22, `:hover` e
+`:focus-visible` saíram no PNG).
+
+As outras rotas tiram screenshot da página parada: ninguém dá Tab nem passa o mouse. Nelas, "foco
+invisível", da lista de *Ler e comparar*, precisa de um passo a mais.
 
 - **Foco** se captura pela cópia estática da seção anterior: no fim do `<body>`, um
   `<script>document.querySelector('<seletor>').focus()</script>`. Medido no `chrome-headless-shell`
@@ -133,7 +153,7 @@ As rotas acima tiram screenshot da página parada: ninguém dá Tab nem passa o 
   sai no PNG. Vale também para controle escondido com o estado no pai
   (`label:has(input:focus-visible)`). Uma cópia por elemento focado; confira no PNG que o anel
   aparece e tem contraste de 3:1 contra o que está em volta (`contrast.ps1`).
-- **Hover** não tem equivalente: nenhum script ativa `:hover`, e as rotas CLI não movem o mouse. Com
+- **Hover** não tem equivalente nelas: nenhum script ativa `:hover`, e elas não movem o mouse. Com
   automação de navegador na sessão principal (ex.: Claude in Chrome), mova o mouse sobre o elemento
   e capture; sem ela, o hover sai como **não verificado** no relatório, com o motivo. Não copie as
   regras de `:hover` para uma classe para simular: o screenshot passaria a provar a cópia, não a
@@ -152,7 +172,12 @@ que importa é o ritmo entre seções.
 
 ## Ler e comparar
 
-Abra cada PNG com `Read` e confira o que a tarefa pediu. Leia sob demanda, não de cabeça:
+Abra cada PNG com `Read` e confira o que a tarefa pediu. Imagem grande chega a você **reduzida**, sem
+aviso: conforme o modelo, já a partir de ~1500 px de lado ou 1920×800. Para julgar texto pequeno ou
+detalhe em tela larga ou página inteira, capture só o trecho (no `agent-browser`,
+`screenshot '<seletor>' <png>`) em vez de confiar na imagem toda.
+
+Leia sob demanda, não de cabeça:
 
 - [`references/fidelidade.md`](references/fidelidade.md) — quando existe uma fonte (Figma/print):
   item a item, com a fonte e o PNG lado a lado.
