@@ -80,7 +80,9 @@ dificuldade, diversão, tom de um texto, clareza de uma tela. Ele vai para o `##
 **Clarity Score mínimo: 12/15.** **Abaixo disso o instrumento é obrigatório**, não uma sugestão:
 carregue a skill [`grill-me`](../skills/grill-me/SKILL.md) (tool `Skill`) e feche as lacunas em
 rodadas — cada dimensão pontuada abaixo de 3 é um ramo da árvore. Recalcule o score depois da
-sessão e registre o valor final no DEFINE. Não vá para o DESIGN com requisitos vagos.
+sessão e registre o valor final no DEFINE. Se depois da rodada o usuário mandar seguir, siga:
+cada dimensão abaixo de 3 vira uma linha em **Assumptions** (o que se supôs e o que muda se estiver
+errado), e o score registrado é o real.
 
 > *"Liste as lacunas e peça esclarecimento"* era o que se fazia enquanto o gate não tinha
 > ferramenta: nomear a lacuna não a fecha, e a pergunta solta devolve a ambiguidade em outra forma.
@@ -95,13 +97,13 @@ cobriu — e o teste que ele escrever vai passar de qualquer jeito.
 |----------|-----------|
 | "Dá pra escrever os Acceptance Tests depois, no build" | Sem AT verificável agora, o BUILD não tem alvo — "pronto" vira opinião. Eles são o contrato. |
 | "Success Criteria sem número é suficiente" | "Mais rápido" não é critério; "p95 < 200ms" é. Sem número não há como provar que atingiu. |
-| "Clarity 11/15 é perto o bastante" | O gate é 12. Liste a lacuna e pergunte — não avance com requisito vago. |
+| "Clarity 11/15 é perto o bastante" | O gate é 12. Pergunte; quem decide seguir abaixo dele é o usuário, não você. |
 | "O Falsificador é óbvio, o BUILD deduz na hora" | Se fosse óbvio, custava 5 segundos escrever. O que o BUILD deduz sozinho é o que o **código** faz — e é exatamente esse o teste que passa com o bug reintroduzido. |
 | "Este AT não tem como falhar, é bom sinal" | É o contrário: AT que não reprova sob nenhuma condição não mede nada. Reescreva até ter uma condição concreta de falha. |
 
 ## O que NÃO fazer
 
-- Avançar para `/spec` com Clarity Score abaixo de 12/15.
+- Avançar para `/spec` com Clarity Score abaixo de 12/15 sem o usuário ter mandado seguir.
 - Escrever Success Criteria sem número mensurável.
 - Inventar requisito que o usuário não confirmou — pergunte.
 - Deixar o **Falsificador** vazio num AT de comportamento executável — `N/A` só vale declarado

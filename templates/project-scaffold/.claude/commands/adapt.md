@@ -38,16 +38,19 @@ Format-AdaptReport -Stack $stack -Hygiene $hygiene -Workspace $workspace
 ```
 
 - `Get-StackSignals` infere a stack por **presença de manifestos** (`pyproject.toml`,
-  `package.json`, `dbt_project.yml`, `go.mod`, `*.csproj`, `Dockerfile`, `*.tf`, `schema.prisma`…;
+  `package.json`, `dbt_project.yml`, `go.mod`, `*.csproj`, `Cargo.toml`, `pom.xml`/`build.gradle`,
+  `composer.json`, `Gemfile`, `CMakeLists.txt`, `Package.swift`, `pubspec.yaml`, `mix.exs`,
+  `deno.json`, `Dockerfile`, `*.tf`, `schema.prisma`…;
   engine de jogo por `ProjectSettings/ProjectVersion.txt`, `project.godot`, `*.uproject`)
   — vazio se nada reconhecido (**não inventa**). Em repo git, lista pelo git e respeita o
   `.gitignore` (o `Library/` do Unity não vira `node`).
-- `Get-WorkspaceLayout` reconhece **monorepo** (`pnpm-workspace.yaml`, `turbo.json` ou `workspaces`
-  no `package.json` da raiz) e lista os pacotes um a um, com a stack de cada. Sem marcador, devolve
-  `$null` e o relatório fica como antes. Num monorepo, o rascunho do Passo 3 descreve a stack **por
-  pacote**, não uma linha só para o repo.
+- `Get-WorkspaceLayout` reconhece **monorepo** (`pnpm-workspace.yaml`, `turbo.json`, `workspaces`
+  no `package.json`, `go.work`, workspace do uv ou do Dart) e lista os pacotes um a um, com a
+  stack de cada. Sem marcador, devolve `$null` e o relatório fica como antes. Num monorepo, o
+  rascunho do Passo 3 descreve a stack **por pacote**, não uma linha só para o repo.
 - `Get-ProjectHygiene` checa as 3 dimensões: **Testes · CI · Docs/convenções** (cada flag =
-  existe ≥1 sinal).
+  existe ≥1 sinal). Teste conta pelo nome que o runner da linguagem procura; em Rust e CMake, pelo
+  conteúdo (`#[test]`, `enable_testing()`).
 - As funções são **read-only** — não tocam o repo.
 
 ### Se o repo já tem `.claude/` — modo absorção (automático, sem flag)
@@ -95,8 +98,8 @@ Se `--report`/`--check`, **pare aqui** (a seção de absorção também é só d
 
 ## Passo 2 — Confirmar absorção dos itens `Additive` (só se houver algum)
 
-Se o inventário tem ≥1 item `Additive`, peça **uma única confirmação em lote**
-(`AskUserQuestion`): *"Detectei N itens do baseline ausentes no seu `.claude/` (liste). Adicionar
+Se o inventário tem ≥1 item `Additive`, peça **uma única confirmação em lote**, na **mesma chamada** de
+`AskUserQuestion` que confirma o contexto (Passo 3) e a curadoria (Passo 1b do `/curate`): *"Detectei N itens do baseline ausentes no seu `.claude/` (liste). Adicionar
 todos?"* → (a) adicionar todos · (b) não adicionar agora · (c) revisar manualmente depois.
 
 Se o usuário tirou itens (os commands que duplicariam um do projeto, por exemplo), filtre antes:
@@ -132,8 +135,8 @@ Sem itens `Additive` (ou sem baseline resolvido), pule direto para o Passo 3.
 
 ## Passo 4 — Delegar a curadoria ao `/curate`
 
-Com o contexto gravado, **conduza o `/curate`** (carregue a lógica de [`curate.md`](curate.md)). Ele é
-adaptativo e resumível: roda `/audit-agents` → `/train-kb` → `/sync-context` com gate por etapa,
+Com o contexto gravado, **conduza o `/curate`** (sem repetir a aprovação da cadeia, já dada no Passo 2) (carregue a lógica de [`curate.md`](curate.md)). Ele é
+adaptativo e resumível: roda `/audit-agents` → `/train-kb` → `/sync-context`,
 já lendo o contexto recém-preenchido. Opcional: mostre `Get-CurationStatus` antes/depois para
 situar o progresso.
 

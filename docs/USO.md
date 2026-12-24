@@ -15,7 +15,7 @@
 ```
 
 > Todos os passos estão prontos. A curadoria (passo 4) é orquestrada pelo `/curate`, que
-> encadeia `/setup → /audit-agents → /train-kb → /sync-context` com aprovação entre etapas.
+> encadeia `/setup → /audit-agents → /train-kb → /sync-context` com uma aprovação no começo.
 
 ---
 
@@ -73,24 +73,24 @@ baixou (`[INFO   ] release: vX.Y.Z`); um push na `main` não muda o que você in
 
 ```powershell
 # Windows (PowerShell 5.1+) — sem flags
-irm https://raw.githubusercontent.com/Phenrique-DataDev/Native-sdd/v1.0.35/onboarding/bootstrap.ps1 | iex
+irm https://raw.githubusercontent.com/Phenrique-DataDev/Native-sdd/v1.0.36/onboarding/bootstrap.ps1 | iex
 
 # com flags do install.ps1: baixa o texto, embrulha num scriptblock e aplica os parâmetros
-iex "& { $(irm https://raw.githubusercontent.com/Phenrique-DataDev/Native-sdd/v1.0.35/onboarding/bootstrap.ps1) } -Check"
+iex "& { $(irm https://raw.githubusercontent.com/Phenrique-DataDev/Native-sdd/v1.0.36/onboarding/bootstrap.ps1) } -Check"
 
 # branch main em vez da última release (opt-in explícito; combina com os outros flags)
-iex "& { $(irm https://raw.githubusercontent.com/Phenrique-DataDev/Native-sdd/v1.0.35/onboarding/bootstrap.ps1) } -Ref main"
+iex "& { $(irm https://raw.githubusercontent.com/Phenrique-DataDev/Native-sdd/v1.0.36/onboarding/bootstrap.ps1) } -Ref main"
 ```
 
 ```bash
 # Linux — sem flags
-curl -fsSL https://raw.githubusercontent.com/Phenrique-DataDev/Native-sdd/v1.0.35/onboarding/bootstrap.sh | bash
+curl -fsSL https://raw.githubusercontent.com/Phenrique-DataDev/Native-sdd/v1.0.36/onboarding/bootstrap.sh | bash
 
 # com flags do install.sh: `bash -s --` repassa os args ao script vindo do pipe
-curl -fsSL https://raw.githubusercontent.com/Phenrique-DataDev/Native-sdd/v1.0.35/onboarding/bootstrap.sh | bash -s -- --check
+curl -fsSL https://raw.githubusercontent.com/Phenrique-DataDev/Native-sdd/v1.0.36/onboarding/bootstrap.sh | bash -s -- --check
 
 # branch main em vez da última release (opt-in explícito)
-curl -fsSL https://raw.githubusercontent.com/Phenrique-DataDev/Native-sdd/v1.0.35/onboarding/bootstrap.sh | bash -s -- --ref main
+curl -fsSL https://raw.githubusercontent.com/Phenrique-DataDev/Native-sdd/v1.0.36/onboarding/bootstrap.sh | bash -s -- --ref main
 ```
 
 > **Três URLs, papéis distintos:** as URLs acima (`raw.githubusercontent.com/...`) servem o
@@ -197,9 +197,9 @@ merge de `.json` do instalador.
 > backstop read-only do `/complementary-repos`, que entra junto com o command), e não entrega
 > `/orchestrate`, `/max`, `/peers` (o hook `peer-heartbeat`, que o alimenta, fica fora) nem as
 > posturas da orquestração. O `full`
-> entrega tudo — **~20,8k tokens** de always-on do produto contra **~14,7k** do `mvp` (sem contar o
-> seu `~/.claude`), medidos com `tools/rules-budget.ps1` em 2026-10-17: economia de **~12k chars
-> (~6k tokens)** por sessão.
+> entrega tudo — **~19,3k tokens** de always-on do produto contra **~14,0k** do `mvp` (sem contar o
+> seu `~/.claude`), medidos com `tools/rules-budget.ps1` em 2026-12-24: economia de **~10k chars
+> (~5k tokens)** por sessão.
 >
 > **Por que o default trocou.** Três medições independentes, e juntas elas dissolvem o trade-off que
 > sustentava o `full`: em 9 tarefas pareadas ele custou **+32,9%** com obediência **idêntica** às três
@@ -233,6 +233,11 @@ merge de `.json` do instalador.
 > `-Git`**, o projeto nasce sem repo e esse hook fica **inativo** — o script agora **avisa** e,
 > depois que você rodar `git init`, basta ativar com:
 > `git config core.hooksPath .githooks` (ou recriar/equipar com `-Git`).
+>
+> **Projeto que já usa Husky, Lefthook, pre-commit ou ganchos próprios:** o script não troca o
+> `core.hooksPath`, porque isso desligaria os ganchos do projeto. Ele avisa, e a varredura só passa a
+> valer quando o pre-commit existente chamar `sh .githooks/pre-commit`. No Husky, é uma linha em
+> `.husky/pre-commit`; no Lefthook, um job `run: sh .githooks/pre-commit`.
 
 > **Git LFS: commite os hooks que ele grava em `.githooks/`.** Com o `core.hooksPath` apontando
 > para `.githooks/`, o `git lfs track`/`git lfs install` grava ali `pre-push`, `post-checkout`,
@@ -278,21 +283,22 @@ Abra o Claude Code na pasta do projeto e rode:
 
 O wizard preenche [`.claude/rules/project-context.md`](../templates/project-scaffold/.claude/rules/project-context.md)
 com **stack, domínio e convenções**. Enquanto esse arquivo estiver com `status: template`,
-o projeto é tratado como **não inicializado** e os agentes pedem o `/setup` antes de
-executar trabalho. Depois de preenchido (`status: active`), ele vira a **fonte de verdade**
+o projeto é tratado como **não inicializado**: os agentes fazem a tarefa com a stack que deduzem do
+repositório e avisam do `/setup`; só `/audit-agents` e `/train-kb` o exigem antes. Depois de preenchido (`status: active`), ele vira a **fonte de verdade**
 do contexto.
 
 > **Curadoria (passo 4 do fluxo, EPIC G):** depois do `/setup`, rode **`/curate`** — ele
 > orquestra a especialização ponta a ponta: `/audit-agents` (gera os agentes de domínio),
-> `/train-kb` (popula a KB por ondas) e `/sync-context` (ressincroniza os índices). É guiado
-> (aprovação entre etapas) e resumável (pula o que já foi feito).
+> `/train-kb` (popula a KB por ondas) e `/sync-context` (ressincroniza os índices). Pede uma
+> aprovação no começo (`--step` para etapa a etapa) e é resumável (pula o que já foi feito).
 
 ---
 
 ## 5. Executar com SDD
 
-Features maiores passam por **5 fases sequenciais** (nunca pule fases sem motivo); cada fase
-consome o artefato da anterior. Tarefas pequenas usam o **Dev Loop**.
+Features maiores passam por **5 fases sequenciais**; cada uma consome o artefato da anterior.
+O Brainstorm sai quando o pedido já traz os requisitos. Tarefa pequena, bug, upgrade, performance e refactor
+usam o **Dev Loop**.
 
 | Fase | Command | Artefato gerado |
 |------|---------|-----------------|

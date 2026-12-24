@@ -9,7 +9,8 @@ Desenhar **como** construir o que o DEFINE pediu.
 
 ## Antes de começar
 - Leia o DEFINE em `$ARGUMENTS` e o template `.claude/sdd/templates/DESIGN_TEMPLATE.md`.
-- Confirme que o DEFINE atingiu Clarity Score ≥ 12/15. Se não, volte para `/define`.
+- Confirme que o DEFINE atingiu Clarity Score ≥ 12/15. Se não, volte para `/define`, salvo se
+  ele registra que o usuário mandou seguir: aí trate as *Assumptions* como risco do design.
 - **Aterre o design na KB curada** (passo abaixo) e nos padrões existentes no código.
 
 ## Aterrar na KB (grounding)
@@ -55,7 +56,8 @@ Gere `.claude/sdd/features/DESIGN_<FEATURE>.md` com:
   escolhido e o degrau rejeitado, fronteira código × modelo, tools e limites (ver a regra abaixo)
 - **Error Handling**, **Security**, **Observability**
 - **Conhecimento da KB consultado** (entradas que ancoraram o design — do passo *Aterrar na KB*)
-- **Localização do código** (onde os arquivos vão morar) e impacto de infra/IaC
+- **Localização do código** (onde os arquivos vão morar) e impacto de infra/IaC; **volta atrás** só com
+  migração de dados, contrato público ou deploy
 
 ## Regras
 - Respeite as Constraints do DEFINE.

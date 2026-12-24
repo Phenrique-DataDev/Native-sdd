@@ -111,6 +111,8 @@ notes: aplica docs-first (context7) nas libs versionable
 
 ## Passo 3 — Apresentar o plano
 
+> Conduzido pelo `/curate`, a aprovação já foi dada lá: mostre o plano e siga, sem perguntar.
+
 Mostre as ondas derivadas (camada · domínio · libs · subagente) e use `AskUserQuestion`:
 *"Derivei {N} onda(s). Executar agora?"* → (a) executar todas · (b) escolher quais ·
 (c) só o plano (encerra; equivale a `--plan-only`).

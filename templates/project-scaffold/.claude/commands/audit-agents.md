@@ -24,7 +24,7 @@ relevantes ao stack/domínio real, detecta lacunas e **gera agentes de domínio*
 ## Uso
 
 ```text
-/audit-agents              # auditoria completa + geração interativa das lacunas
+/audit-agents              # auditoria completa + geração das lacunas
 /audit-agents --only-map   # só o mapa de cobertura, sem gerar nada
 /audit-agents --regen      # reconsidera também os agentes já gerados (generated_by)
 ```
@@ -108,14 +108,14 @@ invente agentes. Se `--only-map`, **pare aqui**.
 
 ---
 
-## Passo 4 — Confirmar geração
+## Passo 4 — Gerar sem perguntar de novo
 
-Use `AskUserQuestion`: *"Encontrei {N} lacuna(s). Gerar agora?"* →
-(a) gerar todas · (b) escolher quais · (c) só o relatório (encerra).
+Rodar o `/audit-agents` já é o pedido de gerar. Mostre as lacunas em uma lista e siga. Pergunte
+(`AskUserQuestion`: todas · escolher quais) só com **mais de 5** lacunas, porque cada agente ocupa contexto.
 
 ---
 
-## Passo 5 — Gerar cada agente escolhido (padrão avançado, sempre)
+## Passo 5 — Gerar cada agente (padrão avançado, sempre)
 
 Salve em `.claude/agents/domain/<nome>.md` (crie a pasta `domain/` se não existir). Use
 contexto **real** — **nunca** deixe placeholders `{...}` no arquivo final. Este é o
@@ -178,10 +178,10 @@ padrão e não deve ser aceito no Passo 6.
 
 ---
 
-## Passo 6 — Mostrar e ajustar
+## Passo 6 — Gravar e resumir
 
-Para cada agente gerado, exiba o conteúdo e pergunte: (a) aceitar e salvar · (b) ajustar
-(diga o quê) · (c) descartar. Em (a), `Write(".claude/agents/domain/<nome>.md")`.
+Grave cada um em `.claude/agents/domain/<nome>.md` e mostre uma tabela: agente · para que serve · em que
+sinal do contexto se apoia. Diga que dá para ajustar ou descartar qualquer um; não peça aceite um a um.
 
 ---
 

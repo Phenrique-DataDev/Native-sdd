@@ -23,7 +23,7 @@ Ele confere que todo `BUILD_REPORT` da feature em `reports/` está **✅ COMPLET
 - **`Ready` falso → pare.** Mostre cada item de `Failures`. Falha de verificação já traz o critério,
   o comando em texto puro, o exit e o fim da saída: não rode de novo para ver. Volte ao `/build`. Não
   escreva o SHIPPED.
-- **`Warnings`** (ex.: nada declarado em `## Verificação`) → diga ao usuário que a verificação não
+- **`Warnings`** (ex.: nenhum teste declarado em `## Verificação`) → diga ao usuário o que não
   rodou e siga só com o "sim" dele.
 - **Sem `$toolsRoot`**: degradação consciente: confira o ✅ e rode os testes à mão, e diga que o gate
   não rodou.
@@ -31,7 +31,7 @@ Ele confere que todo `BUILD_REPORT` da feature em `reports/` está **✅ COMPLET
 ## Faça
 1. Leia o template `.claude/sdd/templates/SHIPPED_TEMPLATE.md`.
 2. Gere `.claude/sdd/archive/<FEATURE>/SHIPPED_<YYYY-MM-DD>.md` com:
-   - Resumo, timeline e métricas
+   - Resumo
    - O que foi construído (componentes + arquivos)
    - **Verificação dos Success Criteria** do DEFINE (atingidos? evidência)
    - **Lições aprendidas** (processo, técnico, ferramentas) — **marque** cada lição `[candidata]`
@@ -48,9 +48,12 @@ Ele confere que todo `BUILD_REPORT` da feature em `reports/` está **✅ COMPLET
      livres. Não invente sufixo, não renomeie para caber, não crie frontmatter novo.
    - **Verifique depois de mover:** `reports/` não pode ter nenhum `BUILD_REPORT_<FEATURE>*`
      sobrando. O `sdd-lint` (`orphan-build-report`, roda no `/check`) reprova se sobrar.
-4. **Bump de versão** (se o projeto versiona — há `VERSION`/`CHANGELOG.md`): incremente o **patch**
-   (`0.6.1`→`0.6.2`) por feature shipada, ou o **minor** ao fechar um EPIC; atualize `VERSION` +
-   `CHANGELOG.md` e crie a **tag** git (`vX.Y.Z`) no merge. Sem `VERSION`, pule este passo.
+4. **Bump de versão** (se o projeto versiona — há `VERSION`, `CHANGELOG.md` ou tag de versão): siga a
+   regra **do projeto** (`Versionamento` no `project-context.md`, tags e releases anteriores). Em SemVer,
+   quebra de contrato é **major**, funcionalidade é **minor**, correção é **patch**; se a release é
+   automática no CI, não bumpe. Só sem regra nenhuma: **patch** por feature, **minor** ao fechar um EPIC.
+   Atualize a versão onde ela mora (`VERSION`, `package.json`, `pyproject.toml`…) e o `CHANGELOG.md`, e
+   crie a **tag** no merge, no formato das existentes.
 5. **Catálogo do archive:** `archive/` acabou de ganhar o `SHIPPED_*.md` novo, então o
    `.claude/sdd/archive/_index.md` ficou stale. O passo 6 pega isso no `Invoke-Resync -Check` e o
    regenera junto com os demais. O que cabe aqui é **escrever bem o Resumo do SHIPPED**, a frase que

@@ -15,19 +15,6 @@
 ## Resumo
 {o que foi entregue, em 2–3 frases}
 
-## Timeline
-
-| Fase | Data | Artefato |
-|------|------|----------|
-| Brainstorm | {…} | BRAINSTORM_<FEATURE>.md |
-| Define | {…} | DEFINE_<FEATURE>.md |
-| Design | {…} | DESIGN_<FEATURE>.md |
-| Build | {…} | BUILD_REPORT_<FEATURE>.md |
-| Ship | {…} | este arquivo |
-
-## Métricas
-{ex.: linhas, arquivos, cobertura de testes, tempo total}
-
 ## O que foi construído
 - **Componentes:** {…}
 - **Arquivos:** {principais}
@@ -41,9 +28,8 @@
 
 ## Lições aprendidas
 
-> Marque cada lição: **`[candidata]`** = prática reaplicável (recorrente, candidata a virar entrada de
-> KB `operations` via `/learn`/G7) · **`[pontual]`** = aprendizado one-off deste ciclo (não promove).
-> A marca é insumo do gatilho do `/learn`; é aditiva (lições sem marca seguem válidas).
+> Marque cada lição: **`[candidata]`** = prática que se repete, candidata à KB `operations` via
+> `/learn` · **`[pontual]`** = aprendizado só deste ciclo.
 
 - **[pontual]** **Processo:** {o que funcionou / o que ajustar}
 - **[pontual]** **Técnico:** {decisões, armadilhas, padrões úteis}
@@ -51,6 +37,3 @@
 
 ## Recomendações para o futuro
 {melhorias, dívidas técnicas, próximos passos}
-
-## Artefatos arquivados
-{caminhos dos documentos das fases movidos para `archive/<FEATURE>/`}

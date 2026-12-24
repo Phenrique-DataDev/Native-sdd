@@ -59,13 +59,13 @@ Se `--plan-only`, **pare aqui** (mostre o relatório).
 
 ---
 
-## Passo 2 — Gerar esqueleto (sob confirmação)
+## Passo 2 — Gerar esqueleto
 
 Para cada gap **`missing`** (declarado ou sugerido aceito):
 
-1. **Peça confirmação** (`AskUserQuestion`): *"{N} skill(s) faltando. Gerar os esqueletos?"* →
-   (a) gerar todas · (b) escolher quais · (c) cancelar.
-2. Ao aceitar, para cada skill gere o esqueleto e grave em `.claude/skills/<name>/SKILL.md`:
+1. **Declaradas** nas ondas: gere sem perguntar, o pedido já está no `.yaml`. **Sugeridas** por você:
+   pergunte uma vez, em lote (`AskUserQuestion`: todas · escolher quais · nenhuma).
+2. Para cada skill, gere o esqueleto e grave em `.claude/skills/<name>/SKILL.md`:
    ```text
    $md = Format-SkillScaffold -Name $g.Skill -Description $g.Capability -Capability $g.Capability
    # gravar só se .claude/skills/<name>/SKILL.md NÃO existir (não sobrescreve)
@@ -132,7 +132,7 @@ responsabilidade de quem cura, não uma rede de segurança do CI.
 
 - **Detecção read-only:** `Get-DeclaredSkills`/`Get-SkillGap` nunca escrevem.
 - **Não sobrescrever:** skill já existente → pular (não regerar); `exists` fora do plano.
-- **Gerar sob confirmação:** nada é gravado em `.claude/skills/` sem o usuário aceitar.
+- **Sugestão sob confirmação:** skill que as ondas não declaram só entra se o usuário aceitar.
 - **Escopo projeto:** a skill gerada vai para `.claude/skills/` (gap é do domínio).
 - **Conteúdo do LLM é proposta:** `status: scaffolded` sinaliza revisar.
 - **`--plan-only` é read-only:** só o relatório, sem gerar nada.

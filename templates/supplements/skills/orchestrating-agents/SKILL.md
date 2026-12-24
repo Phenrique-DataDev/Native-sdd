@@ -102,7 +102,8 @@ Antigravity/agy, OpenCode). Para uma task só, sem pane, a rota headless (`tools
 | Ver por que está `blocked` | `herdr agent read <nome> --source visible --lines 30` |
 
 - **Permissão:** por default, suba a CLI **sem** flag que libere tudo, e cada tool pede aprovação no
-  pane. Flag "yolo" (`-- --dangerously-skip-permissions` no agy, `-- --allow-all-tools
+  pane. O meio-termo é a revisão da própria CLI: `-- --mode auto` no agy; no copilot, mande
+  `/permissions assisted` depois de subir. O opencode não tem equivalente. Flag "yolo" (`-- --dangerously-skip-permissions` no agy, `-- --allow-all-tools
   --allow-all-paths` no copilot, `-- --auto` no opencode) só com pedido explícito do usuário.
 - **Diálogo de aprovação:** aprove sozinho só leitura dentro do escopo. Escrita, `git push`/`commit`,
   qualquer coisa destrutiva ou fora do escopo: pergunte ao usuário.

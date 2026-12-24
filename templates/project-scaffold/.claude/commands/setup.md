@@ -12,7 +12,7 @@ Você vai configurar este projeto preenchendo `.claude/rules/project-context.md`
 1. **Leia o estado atual** de `.claude/rules/project-context.md`. Se já estiver
    `status: active`, confirme com o usuário se quer reconfigurar antes de prosseguir.
 2. **Explore o repositório** (estrutura, arquivos de manifesto como `pyproject.toml`,
-   `package.json`, `dbt_project.yml`, `requirements.txt`; commits recentes) para inferir
+   `package.json`, `dbt_project.yml`, `Cargo.toml`, `pom.xml`, `composer.json`; commits recentes) para inferir
    stack e domínio — assim você pergunta menos.
 3. **Pergunte o que faltar.** **Predicado:** se o passo 1 encontrou `status: template` — o
    contexto que todo o resto consome ainda não existe —, carregue a skill

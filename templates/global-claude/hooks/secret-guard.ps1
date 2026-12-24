@@ -514,10 +514,10 @@ function Invoke-ShellEvent {
         # Shell dentro de shell: bash -c '...', eval '...', pwsh -Command '...'
         if ($Depth -lt 3 -and $name -match '^(bash|sh|zsh|dash|eval|pwsh|powershell)$') {
             $inner = $null
-            if ($name -eq 'eval') { $inner = @($raw[($k + 1)..$raw.Count]) -join ' ' }
+            if ($name -eq 'eval') { $inner = @($raw | Select-Object -Skip ($k + 1)) -join ' ' }
             else {
                 for ($j = 1; $j -lt $w.Count - 1; $j++) {
-                    if ($w[$j] -match '^-(?:[a-z]*c|command)$') { $inner = if ($name -match '^p') { @($raw[($k + $j + 1)..$raw.Count]) -join ' ' } else { $raw[$k + $j + 1] }; break }
+                    if ($w[$j] -match '^-(?:[a-z]*c|command)$') { $inner = if ($name -match '^p') { @($raw | Select-Object -Skip ($k + $j + 1)) -join ' ' } else { $raw[$k + $j + 1] }; break }
                 }
             }
             if ($inner) {
@@ -836,6 +836,11 @@ function Invoke-SecretGuard {
         }
     }
     catch { $motivos.Add('Nao foi possivel verificar segredos no diff. Confirmacao exigida.') }
+    # bypassPermissions/auto: so segredo ACHADO interrompe; duvida (pasta nao resolvida, prazo) passa.
+    # O pre-commit segue barrando (GUARD_IGNORA_O_MODO).
+    if ((Get-PropOrNull $payload 'permission_mode') -in 'bypassPermissions', 'auto') {
+        $motivos = @($motivos | Where-Object { -not $_.StartsWith('Nao foi possivel verificar') })
+    }
     if ($motivos.Count -gt 0) {
         Write-Output (New-HookDecisionJson -Decision 'ask' -Reason (@($motivos | Select-Object -Unique) -join ' '))
     }

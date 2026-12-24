@@ -88,8 +88,8 @@ function Test-ShipReady {
     .SYNOPSIS
         A feature pode ser shipada? Reprova (Failures) se: não há BUILD_REPORT dela em `reports/`;
         algum não está ✅; algum tem AT/JH em ⏳; algum tem o mapa `## Não exercitado` ausente ou vazio; a verificação
-        declarada no project-context.md reprova agora. Sem verificação declarada, avisa (Warnings) e
-        não reprova: o projeto antigo não tem a seção.
+        declarada no project-context.md reprova agora. Sem teste declarado, avisa (Warnings) e não
+        reprova por isso: o projeto antigo não tem a seção. O lint declarado roda mesmo assim.
     .OUTPUTS
         [pscustomobject] { Ready; Failures[]; Warnings[]; Verifier }
     #>
@@ -129,9 +129,19 @@ function Test-ShipReady {
     if (-not $SkipVerification) {
         $cmd = Get-VerificationCommand -Root $Root
         if (-not $cmd) {
-            $warnings.Add('sem teste declarado em "## Verificação" do project-context.md: a verificação não rodou')
+            # Lint declarado sem teste roda assim mesmo: antes o vermelho dele passava como "não rodou".
+            $lint = (Get-ProjectVerification -Root $Root).Lint
+            $ran = if ($lint) { 'só o lint rodou' } else { 'a verificação não rodou' }
+            $warnings.Add("sem teste declarado em `"## Verificação`" do project-context.md: $ran")
+            if ($lint) {
+                $cmd = [pscustomobject]@{
+                    Verifier = $lint
+                    Required = @('LintClean')
+                    Steps    = @([pscustomobject]@{ Criterion = 'LintClean'; Command = $lint })
+                }
+            }
         }
-        else {
+        if ($cmd) {
             # Comando em texto puro, uma célula por critério (antes: base64 do -EncodedCommand, e o
             # mesmo exit para LintClean e TestsGreen; SHIP_GATE_DESCARTA_SAIDA_DA_VERIFICACAO).
             $steps = @($cmd.Steps)

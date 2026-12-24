@@ -56,6 +56,20 @@ padrão [no-color.org](https://no-color.org)) e `SDD_STATUSLINE_COLOR` = `trueco
 `set -as terminal-features ',*:RGB'`. Não caímos para 256 automaticamente só por `COLORTERM`
 ausente (regrediria os muitos terminais que suportam truecolor sem anunciá-lo).
 
+## Quando os guards perguntam, por modo de permissão
+
+Os guards leem o `permission_mode` da sessão:
+
+| Modo | Dúvida (`rm -rf "$X/dist"`, pasta não resolvida, push que não deu para verificar) | Perigo confirmado |
+|------|------|------|
+| `default`, `plan`, `acceptEdits`, `dontAsk` | **`ask`** | **`ask`** |
+| `auto`, `bypassPermissions` | **passthrough** | **`ask`** |
+
+**Perigo confirmado:** apagar raiz, pasta de 1º nível, home ou filho direto dela, pasta de sistema, a
+própria pasta de trabalho ou acima, e `$X/` ou `$X/*` (com `X` vazio vira `/`); git que descarta trabalho;
+`curl | sh`; segredo encontrado no commit ou push; leitura de `.env` ou chave. As tabelas abaixo
+descrevem os modos da primeira linha.
+
 ## Destructive guard (hook PreToolUse)
 
 `hooks/destructive-guard.ps1` é um hook **`PreToolUse`** (matcher `Bash`) que torna a proteção
@@ -67,7 +81,9 @@ contra comandos destrutivos **determinística** — em vez de só regra textual:
 | Variável de loop depois de um prefixo já seguro (`rm -rf "$SP/ab/$arm"`), `$$`/`$RANDOM` no nome | **passthrough** |
 | `curl … \| python -c`/`node -e`/`python -m json.tool` (o download é dado, o script é inline) | **passthrough** |
 | Destrutivo **não-git** fora do cwd/TEMP ou amplo (`rm -rf /etc`, `chmod -R 777 /`, `chmod -R 777 .`, `curl … \| sh`, `curl … \| python`, `rm -rf ../x`) | **`ask`** |
-| Git destrutivo de trabalho não-commitado (`git clean -fdx`, `git restore .`, `git checkout -- x`, `git stash drop`, também com `git -C dir`) | **`ask`**; **passthrough** se o repositório (cwd, `cd X` ou `git -C X`) está dentro do TEMP |
+| Git destrutivo de trabalho não-commitado (`git clean -fdx`, `git restore .`, `git checkout -- .`, `git checkout -f`, `git switch -f`, `git stash drop`, também com `git -C dir`) | **`ask`**; **passthrough** se o repositório (cwd, `cd X` ou `git -C X`) está dentro do TEMP |
+| Comando dentro de `bash -c "…"`, `sh -c`, `pwsh -Command` ou `eval` | a mesma decisão que ele teria solto; dentro de `docker`/`podman`/`kubectl` não é analisado |
+| `git worktree remove --force` com mudança não commitada no worktree, ou quando não dá para saber (variável no caminho, pasta que não existe) | **`ask`**; **passthrough** se o worktree está limpo ou dentro do TEMP |
 
 **Fail-safe assimétrico:** antes de confirmar que o comando é destrutivo, qualquer erro vira
 passthrough; depois, vira `ask` — nunca `allow` por engano. Só inspeciona o comando (regex); nunca
@@ -91,7 +107,7 @@ quando detecta possível segredo. Filosofia *educar, não barrar*.
 | Qualquer outro caso | **passthrough** |
 
 > Commit/push usam confiança **`High`** (mesmo nível do pre-commit): só formatos específicos
-> de credencial (`AKIA…`, `gh?_…`, `BEGIN PRIVATE KEY`, JWT). Assignments genéricos (`token = "…"`)
+> de credencial (`AKIA…`, `gh?_…`, `glpat-…`, `npm_…`, `BEGIN PRIVATE KEY`, JWT, URL de banco com senha). Assignments genéricos (`token = "…"`)
 > **não** viram prompt aqui — evita falso-positivo em config/docs/testes. A leitura de `.env`/chave
 > pede confirmação independente de confiança.
 
@@ -114,13 +130,15 @@ dupla fonte de verdade: regex e paths de segredo vivem num só lugar.
 um classificador revisa cada comando antes de rodar (desde a v2.1.283 ele é também o modo inicial
 built-in; a chave explícita cobre versões anteriores e planos em que o default é outro). As redes
 determinísticas **não** são o prompt: os **hooks `PreToolUse`** (`secret-guard`,
-`destructive-guard`) **disparam em qualquer modo** e seu `ask`/`deny` **sobrepõe** o `auto`, e a
+`destructive-guard`) **disparam em qualquer modo** (em `auto` e `bypassPermissions`, só para perigo
+confirmado) e seu `ask` **sobrepõe** o `auto`, e a
 *managed policy* nega o catastrófico/segredos de forma inviolável.
 
 > **Risco residual:** a doc avisa que o auto mode *"does not guarantee safety"* — o classificador é
 > probabilístico. O **destrutivo não-git** (`rm -rf` arbitrário, `curl|sh`) tem rede determinística
 > no `destructive-guard`. Para travar mais, use `acceptEdits` (pergunta no sensível) ou `dontAsk`
-> (default-deny); para afrouxar tudo, `bypassPermissions` (nunca pergunta — **sem** rede).
+> (default-deny); para afrouxar tudo, `bypassPermissions` (ninguém revisa; sobra o
+> perigo confirmado dos guards e a *managed policy*).
 >
 > **Push no `auto`:** o `CLAUDE.md` pede que o modelo confirme antes de dar push, mas isso é
 > instrução, não trava. Pela doc de permission modes, o classificador deixa passar *"pushing to any

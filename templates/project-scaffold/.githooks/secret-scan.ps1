@@ -42,15 +42,28 @@ if (-not $lib) {
 . $lib
 
 # --- Coleta o que esta staged (read-only) ------------------------------------------------------
+# Mesma lista do secret-scan.sh.
+$script:TextExtension = 'txt md csv tsv log json jsonc yaml yml toml ini cfg conf config properties xml sql ps1 psm1 psd1 bat cmd vbs reg rc inf strings cs py js ts sh tf tfvars ipynb html' -split ' '
+
 function Get-StagedFile {
-    $files = & git diff --cached --name-only --diff-filter=ACM 2>$null
+    # -z: sem ele o git devolve "pasta\303\247/.env" entre aspas e o nome nao casa. R: renomear para .env.
+    $files = & git diff --cached --name-only -z --diff-filter=ACMR 2>$null
     if ($LASTEXITCODE -ne 0) { return @() }
-    return @($files | Where-Object { $_ -and $_.Trim() -ne '' } | ForEach-Object { $_.Trim() })
+    return @((@($files) -join "`n") -split "`0" | Where-Object { $_ -and $_.Trim() -ne '' } | ForEach-Object { $_.Trim() })
 }
 
 function Get-StagedAddedLine {
-    $d = & git diff --cached --unified=0 2>$null
+    # As tres flags neutralizam config do usuario (color.ui=always, diff.external) que esconderia o '+'.
+    $opts = @('diff', '--cached', '--unified=0', '--no-color', '--no-ext-diff', '--no-textconv')
+    $d = & git @opts 2>$null
     if ($LASTEXITCODE -ne 0) { return '' }
+    # Texto em UTF-16 (o `>` do Windows PowerShell grava assim) sai como "Binary files ... differ".
+    # Reler como texto so' as extensoes de texto: imagem e audio ficam de fora.
+    if (@(@($d) -match '^Binary files .* differ$').Count -gt 0) {
+        $spec = @($script:TextExtension | ForEach-Object { ":(top,icase)*.$_" })
+        $t = & git @opts --text -- @spec 2>$null
+        if ($LASTEXITCODE -eq 0) { $d = @($d) + @(@($t) -replace "`0", '') }
+    }
     # Filtro vetorizado (-match/-replace sobre o array): o laco linha a linha em PowerShell custava
     # 5,3 s numa cena de 14 MB; isto, 0,9 s (medido 2026-10-22). O @() segura o caso de uma linha so,
     # em que $d e string e -match devolveria bool.

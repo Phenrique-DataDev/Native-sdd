@@ -9,8 +9,8 @@ Atalho para tarefas pequenas: utilitários, scripts de um arquivo, ajustes, prot
 Use quando o SDD de 5 fases seria peso demais.
 
 ## Quando NÃO usar
-Se a tarefa envolve várias partes, decisões de arquitetura ou requisitos ambíguos,
-prefira o SDD: comece por `/brainstorm` ou `/define`.
+Se a tarefa pede decisão de arquitetura ou tem requisito novo a definir, prefira o SDD: comece por
+`/brainstorm` ou `/define`. Tocar vários arquivos, sozinho, não é motivo.
 
 ## Processo
 1. Confirme o objetivo de `$ARGUMENTS` em 1 frase e os critérios de "pronto".
@@ -20,6 +20,19 @@ prefira o SDD: comece por `/brainstorm` ou `/define`.
    teste); mostre a saída real. Sem a seção ou sem teste declarado, diga que deduziu o comando, rode
    o que deduziu e ofereça gravá-lo lá.
 5. Resuma o que mudou e os arquivos afetados.
+
+## Trilha de manutenção
+
+Bug, upgrade, performance e refactor seguem o processo acima, com uma prova a mais **antes** da mudança:
+
+- **Bug:** reproduza e deixe um teste que falha pelo defeito; ele fica na suíte. Causa não óbvia → subagente
+  `debugger`.
+- **Upgrade de dependência:** leia o changelog entre as duas versões e liste as quebras que atingem este
+  código.
+- **Performance:** meça antes e depois com o mesmo comando; sem os dois números, não é melhoria.
+- **Refactor:** suíte verde antes de começar e a mesma suíte, sem editar asserção, verde no fim.
+
+Se a correção muda contrato público, dado ou arquitetura, vá para o `/define`.
 
 ## Trilha de redesign de tela
 

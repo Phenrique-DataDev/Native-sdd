@@ -49,5 +49,5 @@ não preenchido), e confirme rodando assim.
 
 ## Como os agentes usam este arquivo
 
-- `status: template` → projeto não configurado: instruir o usuário a rodar `/setup` antes de executar trabalho. Em sessão não interativa (`claude -p`), avisar do `/setup` e entregar a tarefa mesmo assim.
+- `status: template` → projeto não configurado: não pare. Avisar do `/setup` na primeira linha e ao final, e entregar a tarefa com a stack deduzida do repositório. Só `/audit-agents` e `/train-kb` exigem o `/setup` antes.
 - `status: active` → ler como **fonte de verdade** de stack, domínio e convenções.

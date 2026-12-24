@@ -35,6 +35,11 @@ O modo sai do que **já existe**, não do verbo do pedido. Escolher errado despe
   ajustar no olho** antes de existir código é o **Claude Design** (artboards `.dc.html` num canvas
   pan/zoom publicado como Artifact, que o usuário refina clicando).
 
+**Tela nativa** (mobile, desktop, engine de jogo): o que abaixo é HTML/CSS, ARIA e Core Web Vitals vale só
+para web. Use os componentes, a API de acessibilidade e a diretriz da plataforma; hierarquia, estados,
+contraste e movimento reduzido valem igual. O `visual-check` captura página e Godot; nas outras, declare
+"verificação visual não rodou".
+
 ### Canvas — depende de a sessão ter a ferramenta `Artifact`
 
 Olhe a sua lista de ferramentas: é ela, e não esta página, que diz qual ramo vale.

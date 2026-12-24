@@ -57,7 +57,7 @@ Antes de `git worktree add`, resolva por **cascata** (pare na 1ª que resolver):
 | Ordem | Passo | Como |
 |-------|-------|------|
 | 1 | **Detectar isolamento já existente** | `GIT_DIR=$(git rev-parse --git-dir)` vs `GIT_COMMON=$(git rev-parse --git-common-dir)`. Diferentes → você **já está** num worktree linkado — **não** crie outro. **Guarda de submodule:** `GIT_DIR≠GIT_COMMON` também vale dentro de submodule; confirme com `git rev-parse --show-superproject-working-tree` (se retornar um path, é submodule, não worktree — trate como repo normal). |
-| 2 | **Preferir isolamento nativo** | Se a tarefa roda via `Agent`/`Workflow` (`/iterate`, fan-out do `max-mode`), use `isolation:'worktree'` da própria ferramenta em vez de `git worktree add` manual — o nativo cuida de path/branch/limpeza sozinho. |
+| 2 | **Preferir isolamento nativo** | Se a tarefa roda via `Agent`/`Workflow` (`/iterate`, fan-out do `max-mode`), use `isolation:'worktree'` da própria ferramenta em vez de `git worktree add` manual — o nativo cuida de path/branch/limpeza sozinho. Parte do `HEAD` local por causa do `worktree.baseRef: "head"` do `settings.json`; sem essa chave, parte da default do remoto, sem os commits da sua branch. |
 | 3 | **Fallback manual** | Só se 1–2 não se aplicam: os comandos-base acima (`git worktree add`). |
 | 4 | **Verificar `.gitignore`** (só p/ diretório local, ex. `.worktrees/`) | `git check-ignore -q .worktrees` — se **não** ignorado, adicione ao `.gitignore` **antes** de criar (evita commitar o worktree por engano). |
 | 5 | **Limpar por proveniência** | Ao terminar, remova **só** o worktree que você criou nesta tarefa (`git worktree remove` + `git worktree prune`) — nunca um worktree de outra sessão/tarefa. |

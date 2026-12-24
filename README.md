@@ -21,8 +21,8 @@
 </p>
 
 <p align="center">
-  <strong>Versão atual: v1.0.35</strong> ·
-  <a href="https://github.com/Phenrique-DataDev/Native-sdd/releases/tag/v1.0.35">o que mudou nela</a> ·
+  <strong>Versão atual: v1.0.36</strong> ·
+  <a href="https://github.com/Phenrique-DataDev/Native-sdd/releases/tag/v1.0.36">o que mudou nela</a> ·
   <a href="https://github.com/Phenrique-DataDev/Native-sdd/releases">todas as releases</a>
 </p>
 
@@ -150,7 +150,7 @@ your `~/.claude` configuration alone. The bootstrap still caches the downloaded 
 
 ```powershell
 # Windows — sem clonar, num PowerShell
-irm https://raw.githubusercontent.com/Phenrique-DataDev/Native-sdd/v1.0.35/onboarding/bootstrap.ps1 | iex
+irm https://raw.githubusercontent.com/Phenrique-DataDev/Native-sdd/v1.0.36/onboarding/bootstrap.ps1 | iex
 ```
 
 > Em automação ou CI, embrulhe num processo próprio
@@ -158,7 +158,7 @@ irm https://raw.githubusercontent.com/Phenrique-DataDev/Native-sdd/v1.0.35/onboa
 
 ```bash
 # Linux e macOS — sem clonar (precisa de bash + curl + tar; o script avisa se algo faltar)
-curl -fsSL https://raw.githubusercontent.com/Phenrique-DataDev/Native-sdd/v1.0.35/onboarding/bootstrap.sh | bash
+curl -fsSL https://raw.githubusercontent.com/Phenrique-DataDev/Native-sdd/v1.0.36/onboarding/bootstrap.sh | bash
 ```
 
 > **No macOS** as dependências vêm pelo **Homebrew** (instalado se faltar) e o PowerShell pelo tarball
@@ -199,8 +199,8 @@ Sem flag, `New-SddProject` cria o projeto no perfil **`mvp`**: as rules do núcl
 `project-context`, `cli-first`, `tooling` e `complementary-repos`, mais as condicionais `docs-first`
 e `kb-taxonomy`, que só carregam ao ler a KB), as 5 fases do SDD, o `/dev`, a curadoria e os hooks
 git anti-segredo. Ficam de fora o `/orchestrate`, o `/max` e o `/peers`, que servem para sessões
-longas com vários agentes. Medido em 2026-12-20 com `tools/rules-budget.ps1`, o `mvp` carrega ~15k
-tokens de contexto fixo por sessão, contra ~21k do `full`.
+longas com vários agentes. Medido em 2026-12-24 com `tools/rules-budget.ps1`, o `mvp` carrega ~14k
+tokens de contexto fixo por sessão, contra ~19k do `full`.
 
 ```powershell
 New-SddProject <nome> -Profile full     # projeto novo com tudo
@@ -458,7 +458,7 @@ Todos auto-contidos, em `.claude/commands/`. Detalhe de roteamento em `.claude/r
 | Comando | Papel |
 |---------|-------|
 | `/setup` | Preenche o contexto do projeto (`project-context.md`) |
-| `/curate` | **Especializa o scaffold**: orquestra `/audit-agents` → `/train-kb` → `/sync-context` com aprovação por etapa, e fecha com **nota de clareza do objetivo + resumo p/ confirmar** e a checagem de reaproveitar repo/pasta existente |
+| `/curate` | **Especializa o scaffold**: orquestra `/audit-agents` → `/train-kb` → `/sync-context` com uma aprovação no começo, e fecha com **nota de clareza do objetivo + resumo p/ confirmar** e a checagem de reaproveitar repo/pasta existente |
 | `/adapt` | Adota projeto **existente** (brownfield): detecta stack + higiene, **absorve** `.claude/` já aplicado e delega ao `/curate` |
 | `/audit-agents` | Cura agentes de domínio nas lacunas do projeto |
 | `/train-kb` | Povoa a KB por **ondas** (camada `tools/` puxa doc atual via context7) |

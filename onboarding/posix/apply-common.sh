@@ -67,6 +67,13 @@ posix_apply_main() {
     return 2
   fi
 
+  # O claude e o uv instalam em ~/.local/bin, que numa máquina nova ainda não está no PATH: sem isto o
+  # miolo não acha o claude que o A1 acabou de instalar e pula o context7 e os suplementos.
+  case ":$PATH:" in
+    *":$HOME/.local/bin:"*) ;;
+    *) export PATH="$HOME/.local/bin:$PATH" ;;
+  esac
+
   # --- A1: dependências ---------------------------------------------------
   echo ''
   local A1_RC=0
@@ -94,10 +101,9 @@ posix_apply_main() {
   [ "$FORCE" = 1 ]            && PS_ARGS+=(-Force)
   [ "$EXTRA_PLUGINS" = 1 ]    && PS_ARGS+=(-ExtraPlugins)
   if [ -n "$THEMES" ]; then
-    # apply.ps1 -Themes é string[]: vírgulas viram espaços -> múltiplos args.
-    # shellcheck disable=SC2206
-    local THEMES_ARR=(${THEMES//,/ })
-    PS_ARGS+=(-Themes "${THEMES_ARR[@]}")
+    # UM argumento só: por `pwsh -File`, o 2º tema solto cairia no próximo parâmetro posicional
+    # (-ManagedPolicy) e derrubaria o apply.ps1. Quem separa a lista é ele.
+    PS_ARGS+=(-Themes "$THEMES")
   fi
   [ -n "$MANAGED_POLICY" ]    && PS_ARGS+=(-ManagedPolicy "$MANAGED_POLICY")
   [ "$WITH_HERDR" = 1 ]       && PS_ARGS+=(-WithHerdr)

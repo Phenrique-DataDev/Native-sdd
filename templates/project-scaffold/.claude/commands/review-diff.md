@@ -12,7 +12,9 @@ só o projeto sabe: o `## Não exercitado` do BUILD_REPORT, o `review-repertoire
 da feature. Feature do ciclo SDD → este; diff avulso, fora do ciclo → o nativo basta.
 
 ## Processo
-1. Obtenha o diff: `git diff` (local) ou o PR indicado (`gh pr diff <n>` se disponível).
+1. Obtenha o diff: `git diff --merge-base <base>` (local: commits da branch e o que está pendente; arquivo
+   novo sem `git add` só aparece no `git status`) ou o do PR, pela CLI do host: `gh pr diff <n>` (GitHub),
+   `glab mr diff <n>` (GitLab). Sem CLI: `git fetch` e `git diff origin/<base>...origin/<branch>`.
 2. Leia `project-context.md` e os arquivos tocados para ter contexto.
 3. **Se existir `BUILD_REPORT` da feature em `.claude/sdd/reports/`, leia a seção
    `## Não exercitado` (ou `## Not exercised`, se o projeto escreve em inglês — o `sdd-lint`

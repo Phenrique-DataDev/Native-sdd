@@ -96,7 +96,9 @@ $ver = Test-IterateVerifiable -ProjectRoot . -Verifier "<cmd opcional>"
 ```
 
 Sem `-Verifier`, o comando vem da seção `## Verificação` do `project-context.md` (lint `&&` teste,
-via `Get-VerificationCommand`); só sem ela o detector deduz por arquivo de teste.
+via `Get-VerificationCommand`); só sem ela o detector deduz pelo manifesto da raiz
+(npm, pytest, Pester, .NET, Go, Rust, JVM, PHP, Ruby, Swift, Dart/Flutter, Elixir, Deno, CMake) e, nas
+linguagens em que a suíte vazia passa, só com arquivo de teste presente.
 `Verifiable = $false` → **DEGRADA**: *"sem sinal verde/vermelho — adicione testes/lint ou itere à mão"*.
 **Nunca** loop cego. Caso contrário, use `$ver.Verifier` (comando) e `$ver.Required` (critérios do gate).
 
@@ -114,7 +116,15 @@ Monte a meta com os 4 componentes: **estado-final mensurável** + **prova de ver
 ## Passo 4 — EMITIR o `Workflow` nativo (o laço)
 
 Emita um **`Workflow`** com **`isolation:'worktree'`** (sandbox) e o **`budget`** do usuário (teto). A
-stop-logic vive no **controller** (não editável pelo agente). Por volta:
+stop-logic vive no **controller** (não editável pelo agente).
+
+**O worktree parte do último commit da branch atual** (`worktree.baseRef: "head"` no `settings.json`; sem
+isso, da `main` do remoto). Mudança não commitada não vai junto: se `git status --porcelain` mostrar algo
+que a meta usa, peça o commit antes. Dependências e arquivos ignorados (`.env`) também não vão: instale as
+dependências na primeira volta e liste os ignorados necessários em `.worktreeinclude`, na raiz. Verifier
+vermelho por ambiente não é defeito do código.
+
+Por volta:
 
 1. `Agent` (contexto **fresco**) corrige **uma** coisa **dentro do worktree** (uma tarefa por volta).
 2. `Get-VerifierResult -Verifier $ver.Verifier -Required $ver.Required -Steps $ver.Steps` — **roda o

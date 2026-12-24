@@ -78,7 +78,11 @@ Windows, `monospace` genérico virou uma fonte no `chrome-headless-shell` e outr
 
 ## Janela de engine: Godot
 
-Jogo web (Phaser, Three.js) é página: use as rotas acima. Jogo **Godot 4** se captura pelo Movie
+Jogo web (Phaser, Three.js) é página: use as rotas acima, **com espera**. Sem ela a rota calibra e o
+PNG sai do boot: um canvas WebGL animado saiu em t=0,11 s no `chrome-headless-shell`. Acrescente
+`--virtual-time-budget=2000` nele, `--wait-for-timeout=2000` no Playwright ou `wait 2000` no
+`agent-browser` (medido em 2026-12-23: as três passam de t=2 s com o WebGL no PNG). Ajuste o tempo ao
+loading do jogo e confira no PNG que é a cena, não a tela de carga. Jogo **Godot 4** se captura pelo Movie
 Maker da própria engine, e a calibração tem o mesmo papel da do navegador.
 
 - **Pré-condições.** O binário `godot` (ou `Godot_v4*_console.exe`) já resolvível; sem ele, "não

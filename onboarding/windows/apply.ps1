@@ -72,6 +72,14 @@ if (-not $SkipClis -and $os -eq 'Windows') {
     }
 }
 Write-Step INFO "Repo: $RepoRoot"
+# O destino não segue a variável: há quem use duas contas com a segunda apontando para os hooks do
+# ~/.claude, e mudar o destino calado quebraria esse arranjo. Só avisa.
+if ($env:CLAUDE_CONFIG_DIR -and -not $ProjectOnly -and
+    ($env:CLAUDE_CONFIG_DIR -replace '\\', '/').TrimEnd('/') -ne ($DestRoot -replace '\\', '/')) {
+    Write-Step WARN "CLAUDE_CONFIG_DIR aponta para $env:CLAUDE_CONFIG_DIR, mas o baseline (guards, statusline, CLAUDE.md) vai para $DestRoot."
+    Write-Step WARN '  Já o context7 e os plugins são registrados pelo claude, que segue a variável. Para um destino só, rode sem ela.'
+    $summary.Warn++
+}
 
 # --- A0: idempotência versionada (DESIGN_INSTALADOR_UPDATE.md) -----------
 # Compara a versão instalada (~/.claude/.native-sdd-version) com o VERSION do checkout atual.
@@ -84,11 +92,21 @@ $installedMarker = Read-NativeSddVersionMarker -Path $DestRoot
 $installedVersion = if ($installedMarker) { $installedMarker.InstalledVersion } else { $null }
 $upToDate = (-not $Check) -and (-not $DryRun) -and (Test-NativeSddUpToDate -InstalledVersion $installedVersion -CurrentVersion $currentVersion -Force:$Force)
 
+# Instalação anterior com -SkipClis: a versão bate, mas o A1 nunca rodou. Sem -SkipClis agora, refaz tudo, e
+# não só o A1: o context7 também depende do `claude` que ele instala. Só no Windows: nos outros SOs o A1 é
+# do lado bash, que passa -SkipClis sempre.
+$clisPending = $os -eq 'Windows' -and $installedMarker -and $installedMarker.ClisSkipped
+if ($upToDate -and $clisPending -and -not $SkipClis) {
+    $upToDate = $false
+    Write-Step INFO 'A instalação anterior usou -SkipClis: os CLIs ainda faltam, então a instalação roda de novo.'
+}
+
 if ($currentVersion) {
     $installedLabel = if ($installedVersion) { $installedVersion } else { '(nenhuma)' }
     Write-Step INFO "Versão instalada: $installedLabel | Versão do checkout: $currentVersion"
     if ($upToDate) {
         Write-Step OK "já atualizado (v$currentVersion) — pulando A1/A2/shim/context7/managed policy; use -Force para refazer"
+        if ($clisPending) { Write-Step INFO 'CLIs ainda pendentes: rode sem -SkipClis para instalá-los.' }
 
         # ...mas "a versão bate" não é "os arquivos estão lá". O manifest sabe o que entregamos;
         # conferir a EXISTÊNCIA custa um Test-Path por linha e transforma um verde mentiroso num
@@ -261,9 +279,16 @@ else {
 # -ExtraPlugins sozinho continua = todos, retrocompat). Falha = WARN, nunca quebra A1/A2.
 if ($ExtraPlugins) {
     Write-Host ''
+    # Por `pwsh -File`, `-Themes a,b` chega como UMA string: separa aqui, onde Windows e POSIX convergem.
+    $Themes = @($Themes -split '[,\s]+' | Where-Object { $_ })
     $temaLabel = if ($Themes -and $Themes.Count -gt 0) { " [temas: $($Themes -join ', ')]" } else { '' }
     Write-Step INFO "Suplementos extra (opt-in, user scope)$temaLabel"
     . (Join-Path $PSScriptRoot 'install-plugins.ps1')
+    $temasValidos = @(Get-SupplementCatalog | ForEach-Object { $_.Theme } | Sort-Object -Unique)
+    foreach ($t in @($Themes | Where-Object { $_ -notin $temasValidos })) {
+        Write-Step WARN "tema '$t' não existe — válidos: $($temasValidos -join ', ')"
+        $summary.Warn++
+    }
     Invoke-PluginsSetup -Summary $summary -Themes $Themes -Check:$Check -DryRun:$DryRun
 }
 
@@ -351,8 +376,20 @@ if ($Check) {
 
 # --- A0b: grava o marcador de versão (só numa instalação real) -----------
 # Com -ProjectOnly o marcador não é gravado: ele mora em ~/.claude e diria que o baseline está lá.
+# Com falha também não: a execução seguinte leria "já atualizado" e pularia o que faltou. Se já havia um
+# marcador desta mesma versão (-Force que falhou), ele sai; o de versão anterior fica, porque não pula nada.
 if (-not $Check -and -not $DryRun -and $currentVersion -and -not $ProjectOnly) {
-    Write-NativeSddVersionMarker -Path $DestRoot -Version $currentVersion -Summary $summary
+    if ($summary.Failed -eq 0) {
+        # -SkipClis numa versão já completa não reabre a pendência; numa versão nova, abre.
+        $clisSkipped = $os -eq 'Windows' -and $SkipClis -and ($clisPending -or $installedVersion -ne $currentVersion)
+        Write-NativeSddVersionMarker -Path $DestRoot -Version $currentVersion -Summary $summary -ClisSkipped:$clisSkipped
+    }
+    else {
+        if ($installedVersion -eq $currentVersion) {
+            Remove-Item -LiteralPath (Join-Path $DestRoot '.native-sdd-version') -Force -ErrorAction Continue
+        }
+        Write-Step WARN "v$currentVersion não marcada como instalada: houve falha. Corrija e rode de novo (não precisa de -Force)."
+    }
 }
 
 # O custo do modo, dito na saída e não descoberto depois: os guards secret-guard/destructive-guard são

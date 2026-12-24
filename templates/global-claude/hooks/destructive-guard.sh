@@ -81,6 +81,8 @@ main() {
   case "$NORM_TOOL_NAME" in Bash|PowerShell) ;; *) exit 0 ;; esac   # PowerShell: tool nativa do Windows
   [ -z "${NORM_COMMAND//[[:space:]]/}" ] && exit 0
 
+  GUARD_CONFIRMED_ONLY=0
+  case "$(printf '%s' "$raw" | jq -r '.permission_mode // empty' 2>/dev/null)" in bypassPermissions|auto) GUARD_CONFIRMED_ONLY=1 ;; esac
   destructive_guard_context
   if reason="$(get_destructive_decision "$NORM_COMMAND" "$NORM_CWD" "${HOME-}" "$CTX_ENVVARS" "${CTX_TEMPS[@]}")"; then
     emit_decision ask "$reason"

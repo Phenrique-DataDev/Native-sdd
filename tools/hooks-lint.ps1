@@ -117,7 +117,7 @@ function ConvertTo-CaseGlob {
 # chave do proprio payload (`id_` casaria `tool_use_id` em toda chamada).
 #   destructive-guard: `rm` recursivo (seguido de espaco, ou de `\` = tab/quebra escapados no JSON, e
 #     de um `-…r`), `chmod`, download-to-shell (`curl|wget|fetch` ... `|` ... interpretador),
-#     git clean/restore/checkout/stash.
+#     git clean/restore/checkout/stash, e `git switch`/`git worktree remove` so com flag de descarte.
 #   secret-guard: git commit/push (varre o diff) e leitura de arquivo de segredo
 #     (Test-IsSecretFilePath: `.env*`, `id_rsa|dsa|ecdsa|ed25519`, `.pem|pfx|p12|key|keystore|jks`,
 #     `secret/`/`secrets/`).
@@ -134,6 +134,10 @@ function Get-BashGuardGatePattern {
         # bash/zsh/ksh/dash/pwsh/powershell por substring; `curl … | jq`/`| head` deixam de subir o pwsh.
         foreach ($t in 'curl', 'wget', 'fetch') { foreach ($i in 'sh', 'python', 'perl', 'ruby', 'node') { , @($t, '|', $i) } }
         foreach ($s in 'clean', 'restore', 'checkout', 'stash', 'commit', 'push') { , @('git', $s) }
+        # `git switch` so pergunta com `-f`/`-qf`/`--force`/`--discard-changes`: `git switch main` segue sem
+        # subir o pwsh. O `?` é o curinga do `case`: ` -?f` cobre `--force` e `-qf`.
+        foreach ($f in ' -f', ' -?f', ' --discard') { , @('git', 'switch', $f) }
+        foreach ($f in ' -f', ' --f') { , @('git', 'worktree', 'remove', $f) }
         foreach ($p in '.env', 'id_rsa', 'id_dsa', 'id_ecdsa', 'id_ed25519', '.pem', '.pfx', '.p12', '.key', '.jks', 'secret') { , @($p) }
         # PowerShell (GUARDS_CEGOS_A_TOOL_POWERSHELL): `Remove-Item -Recurse` e aliases (o `rm` ja
         # entra acima) e download executado por `iex`. Alias curto vai com espaco: `ri`/`rd` soltos

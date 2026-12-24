@@ -11,10 +11,9 @@ Code, Codex, Cursor e afins. Ferramentas específicas (ex.: [`CLAUDE.md`](CLAUDE
 
 Verifique [`.claude/rules/project-context.md`](.claude/rules/project-context.md):
 
-- `status: template` ou placeholders `<...>` → projeto **não inicializado**. Instrua o
-  usuário a rodar a inicialização (**`/setup`** no Claude Code) antes de executar trabalho.
-  **Exceção — sessão não interativa** (`claude -p`, sem `AskUserQuestion`): não pare. Avise do
-  `/setup` na primeira linha, entregue a tarefa pedida e repita o aviso ao final.
+- `status: template` ou placeholders `<...>` → projeto **não inicializado**. **Não pare:** avise do
+  **`/setup`** na primeira linha, entregue a tarefa pedida com a stack deduzida do repositório e
+  repita o aviso ao final. Só `/audit-agents` e `/train-kb` exigem o `/setup` antes.
 - `status: active` → use stack, domínio e convenções de lá como **fonte de verdade**.
 
 ## O que é este repositório
@@ -24,8 +23,8 @@ sequenciais; tarefas pequenas usam o atalho **Dev Loop**.
 
 ## Workflow SDD (sempre aplicado)
 
-Cinco fases sequenciais — **nunca pule fases** sem autorização explícita. Cada fase
-consome o artefato da anterior. Detalhes em
+Cinco fases sequenciais; cada uma consome o artefato da anterior. O BRAINSTORM sai quando o pedido
+já traz os requisitos; as outras não se pulam. Detalhes em
 [`.claude/rules/workflow-sdd.md`](.claude/rules/workflow-sdd.md).
 
 Brainstorm → Define → Design → Build → Ship; os artefatos de cada fase estão no mapa de `workflow-sdd.md`.

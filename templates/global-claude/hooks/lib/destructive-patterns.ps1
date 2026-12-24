@@ -302,6 +302,8 @@ function Expand-GuardVariable {
     $Text = $Text.Replace('$$', '0').Replace('${RANDOM}', '0').Replace('${BASHPID}', '0').Replace('${PPID}', '0')
     $Text = [regex]::Replace($Text, '\$(?:RANDOM|BASHPID|PPID)(?![A-Za-z0-9_])', '0')
     if ($Text -notmatch '\$') { return $Text }
+    # `${X:?}` e' `${X}` que nunca chega vazio.
+    $Text = [regex]::Replace($Text, '\$\{([A-Za-z_][A-Za-z0-9_]*):\?[^}]*\}', '$${$1}')
     return [regex]::Replace($Text, '\$\{([A-Za-z_][A-Za-z0-9_]*)\}|\$([A-Za-z_][A-Za-z0-9_]*)', {
             param($m)
             $n = if ($m.Groups[1].Success) { $m.Groups[1].Value } else { $m.Groups[2].Value }
@@ -386,6 +388,40 @@ function Test-IsDestructiveGit {
     }
 }
 
+# --- PURA: alvo de `git worktree remove` com --force ($null = não é isso; '' = alvo ilegível) -----
+# Sem --force o próprio git recusa worktree com mudança; com ele, o não-commitado some (2026-12-24).
+function Get-ForcedWorktreeTarget {
+    param([string]$Segment)
+    if ($Segment -notmatch '(?:^|\s)git(?:\s+(?:-[Cc]|--git-dir|--work-tree|--namespace|--config-env)\s+\S+|\s+-\S+)*\s+worktree\s+remove\s+(.+)$') { return $null }
+    $force = $false; $alvo = ''
+    foreach ($tok in ($Matches[1].Trim() -split '\s+')) {
+        if ($tok -cmatch '^(?:--force|-f+)$') { $force = $true }
+        elseif ($alvo -eq '' -and -not $tok.StartsWith('-')) { $alvo = $tok.TrimEnd(')') }
+    }
+    if (-not $force) { return $null }
+    if ($alvo -match '^(["''])(.*)\1$') { $alvo = $Matches[2] }
+    if ($alvo -match '["''$`~*?{]') { return '' }      # aspas partidas (espaço no caminho), variável, glob
+    return $alvo
+}
+
+# --- I/O (só leitura): o worktree está limpo? Dúvida (não existe, git falhou) = $false ------------
+function Test-WorktreeIsClean {
+    param([string]$Base, [string]$Target)
+    if (-not $Target) { return $false }
+    $t = $Target.Replace('\', '/')
+    if ($t.StartsWith('/') -or $t -match '^[A-Za-z]:') { $t = ConvertTo-GuardPath $t }
+    elseif ($Base) { $t = $Base.TrimEnd('/') + '/' + $t }
+    else { return $false }
+    try {
+        # Prefixo não vazio = pasta dentro de OUTRO repositório: o status não falaria deste worktree.
+        $prefixo = & git -C $t rev-parse --show-prefix 2>$null
+        if ($LASTEXITCODE -ne 0 -or $prefixo) { return $false }
+        $mudou = & git -C $t status --porcelain --untracked-files=normal 2>$null
+        return ($LASTEXITCODE -eq 0 -and -not $mudou)
+    }
+    catch { return $false }
+}
+
 # --- PURA: o segmento é um `chmod` recursivo com modo perigoso? --------------------------------
 function Test-IsRiskyChmod {
     param([string]$Segment)
@@ -397,6 +433,55 @@ function Test-IsRiskyChmod {
         if ($tok -match '^(?:777|666|000)$' -or $tok -eq 'a+rwx') { $hasMode = $true }
     }
     return ($hasRec -and $hasMode)
+}
+
+# --- PURA: `git checkout`/`switch` que descarta o working tree por FLAG? — GUARD_EQUIVALENTES_DESTRUTIVOS --
+# `checkout -f`, `switch -f` e `switch --discard-changes` descartam tudo, como `checkout -- .`. Com
+# caminho depois do `--`, quem decide é Test-IsDestructiveGit (arquivo nomeado passa). Só `-f` ou uma
+# letra sem valor antes dele (`-qf`): em `-bfix`/`-cfix` o `f` é o nome da branch. Diferencia caixa.
+function Test-IsForcedGit {
+    param([string]$Segment)
+    if ($Segment -cnotmatch '(?:^|\s)git(?:\s+(?:-[Cc]|--git-dir|--work-tree|--namespace|--config-env)\s+\S+|\s+-\S+)*\s+(?:checkout|switch)\s+(.+)$') { return $false }
+    $forced = $false; $ddash = $false
+    foreach ($tok in ($Matches[1].Trim() -split '\s+')) {
+        if ($ddash) { return $false }                     # há caminho depois do `--`
+        if ($tok -eq '--') { $ddash = $true; continue }
+        if ($tok.Replace('"', '').Replace("'", '') -cmatch '^(?:--force|--discard-changes|-[qldm]?f[A-Za-z]*)$') { $forced = $true }
+    }
+    return $forced
+}
+
+# --- PURA: `chmod` recursivo com modo IGUAL a 777/666/000 em outra grafia? — GUARD_EQUIVALENTES_DESTRUTIVOS --
+# Zero à esquerda (`0777`, `0`) e simbólico (`ugo+rwx`, `a=rwx`, `a=rw`, `a-rwx`, `a=`). Só o que é
+# exato: `a+rw`, `a+rwX`, `go+rwx` e `+rwx` dependem do modo anterior ou do umask e seguem passando.
+function Test-IsEquivalentChmod {
+    param([string]$Segment)
+    if ($Segment -cnotmatch '(?:^|\s)chmod\s+(.+)$') { return $false }
+    $rec = $false; $mode = $null
+    foreach ($tok in ($Matches[1].Trim() -split '\s+')) {
+        if ($tok -cmatch '^(?:--recursive|-[A-Za-z]*R[A-Za-z]*)$') { $rec = $true }
+        elseif ($null -eq $mode -and -not $tok.StartsWith('-')) { $mode = $tok }
+    }
+    if (-not $rec -or $null -eq $mode) { return $false }
+    if ($mode -match '^0*(?:777|666|0)$') { return $true }
+    if ($mode -cnotmatch '^([ugoa]+)([-+=])([rwx]*)$') { return $false }
+    $who = $Matches[1]; $op = $Matches[2]; $perm = $Matches[3]
+    if (-not ($who.Contains('a') -or ($who.Contains('u') -and $who.Contains('g') -and $who.Contains('o')))) { return $false }
+    $rw = $perm.Contains('r') -and $perm.Contains('w')
+    return (($rw -and $perm.Contains('x')) -or ($op -eq '=' -and ($perm -eq '' -or ($rw -and -not $perm.Contains('x')))))
+}
+
+# --- PURA: alguma das formas acima é COMANDO de fato? ---------------------------------------------
+# Recebe o texto já sem aspas/heredoc (ou o bruto, quando algo o executa como código) e tira os
+# comentários: citar `git checkout -f` em mensagem de commit ou doc não pede confirmação.
+function Test-HasEquivalentForm {
+    param([string]$View)
+    if ($View -cnotmatch '(?:checkout|switch)\s(?:[^;&|\n]*\s)?["'']?(?:-[qldm]?f|--force|--discard-changes)' -and
+        $View -cnotmatch 'chmod\s(?:[^;&|\n]*\s)?(?:0+|0*(?:777|666)|[ugoa]+[-+=][rwx]*)(?:\s|$)') { return $false }
+    foreach ($seg in (Split-CommandSegment ([regex]::Replace($View, '(?m)(^|\s)#.*$', '$1')))) {
+        if ((Test-IsForcedGit $seg) -or (Test-IsEquivalentChmod $seg)) { return $true }
+    }
+    return $false
 }
 
 # --- PURA: alvos de um `chmod` (tokens não-flag depois do MODO) — DESTRUCTIVE_GUARD_AFROUXA ------
@@ -579,13 +664,88 @@ function Resolve-GuardDir {
 # --- PURA: comando -> decisão { Decision = 'ask'|'pass'; Reason } ------------------------------
 # Contexto OPCIONAL (GUARD_RM_ESCOPO, D1): quem chama é o hook, que lê cwd do payload e temp/home/
 # TEMP-TMP-TMPDIR do próprio env. Sem contexto, nenhuma raiz segura: todo absoluto é `ask`.
+# --- PURA: apagar isto é estrago CONFIRMADO? — GUARD_IGNORA_O_MODO ---------------------------------
+# Só em `bypassPermissions` e `auto`, e só para alvo que já deu "arriscado". Quem abriu mão das
+# perguntas é interrompido por raiz, 1º nível, home (e filho direto), pasta de sistema, a própria cwd
+# (ou acima) e `$X/` ou `$X/*`, que com X vazio vira `/`. Alvo só DUVIDOSO (`$X/dist`) passa.
+function Test-IsCriticalTarget {
+    param([string]$Target, [string]$Cwd, [string]$HomeDir)
+    $t = $Target.Trim().Replace('"', '').Replace("'", '').Replace('\', '/')
+    $t = $t -replace '^\$\{(?:env:)?([A-Za-z_][A-Za-z0-9_]*)(?::\?[^}]*)?\}', '$$$1' -replace '^\$env:', '$'
+    $t = $t -replace '^\$(?:HOME|USERPROFILE)(?=/|$)', '~'
+    if ($t -match '^\$([A-Za-z_][A-Za-z0-9_]*)(.*)$') {
+        $resto = $Matches[2]
+        if ($resto -eq '') { return -not (Get-PureVarName $t) }
+        return ($resto -match '^/*\.?\**$')
+    }
+    if ($t -match '^(?:\./+|(?:\.\./+)+)?(?:\.\.?/*|\.?\*+|\.\.?/+\.?\*+)?$') { return $true }   # . .. ./* ../ * .*
+    $b = $t -replace '/+\.?\*+$', '' -replace '(?<=.)/+$', ''
+    if ($b.StartsWith('~')) { return ($b -match '^~[^/]*(?:/[^/]+)?$') }
+    if ($b -match '^(?:/|[A-Za-z]:)?$') { return $true }
+    if ($b -notmatch '^(?:/|[A-Za-z]:)') { return $false }
+    $n = ConvertTo-GuardPath $b
+    if ($n -match '^(?:/|[A-Z]:/)[^/]*$') { return $true }
+    if ($n -cmatch '^/(?:etc|usr|bin|sbin|lib|lib32|lib64|boot|dev|proc|sys|System|Library)/') { return $true }
+    if ($n -match '^[A-Z]:/(?:Windows|Program Files|Program Files \(x86\)|ProgramData)/') { return $true }
+    $k = Get-GuardPathKey $n
+    if ($HomeDir) {
+        $h = Get-GuardPathKey (ConvertTo-GuardPath $HomeDir)
+        if ("$h/".StartsWith("$k/", [StringComparison]::Ordinal) -or ($k -replace '/[^/]*$', '') -ceq $h) { return $true }
+    }
+    if ($Cwd) {
+        $c = Get-GuardPathKey (ConvertTo-GuardPath $Cwd)
+        if ("$c/".StartsWith("$k/", [StringComparison]::Ordinal)) { return $true }
+    }
+    return $false
+}
+
+# --- PURA: os corpos de `bash -c "…"`/`eval '…'`, cada um com o que veio antes — GUARD_CEGO_EM_SHELL_C --
+# A aspa colada (`"rm`, `-fd"`) escondia o comando das regex: `bash -c "rm -rf /etc"` passava calado
+# (2026-12-24). Cada corpo é decidido À PARTE: juntá-lo ao comando de fora fazia uma variável definida
+# lá dentro virar alarme no `rm -rf "$S/x"` de fora (11 em 3614 comandos reais). O que veio antes entra
+# só como contexto (cd, variáveis), sem os comandos, já julgados. Texto citado é pulado inteiro; dentro
+# de contêiner, fica como está.
+$script:GuardShellC = '(?:(?:^|[\s;&|(/\\])(?:(?:ba|z|k|da)?sh|[Pp]wsh|[Pp]ower[Ss]hell)(?:\.exe)?(?:\s+-\S+(?:\s+[^-\s]\S*)?)*\s+-[A-Za-z]*[cC](?:[oO][mM][mM][aA][nN][dD])?\s*|(?:^|[\s;&|(])eval\s+)\$?'
+function Get-GuardShellCBody {
+    param([string]$Text)
+    $bodies = @()
+    $fim = 0      # fim do último trecho entre aspas
+    # Escape solto, aspas simples ou aspas duplas; a ordem de leitura é a do shell.
+    foreach ($m in [regex]::Matches($Text, '\\[\s\S]|''([^'']*)''|"((?:[^"\\]|\\[\s\S])*)"')) {
+        if ($m.Value[0] -eq '\') { continue }
+        $pre = $Text.Substring($fim, $m.Index - $fim)
+        $ate = $fim
+        $fim = $m.Index + $m.Length
+        if ($pre -cnotmatch ($script:GuardShellC + '$')) { continue }
+        $antes = $Text.Substring(0, $ate) + $pre.Substring(0, $pre.Length - $Matches[0].Length)
+        if ($antes -cmatch '(?:^|[\s;&|(/])(?:docker|podman|nerdctl|kubectl)\s[^;&|\n]*$') { continue }
+        $corpo = if ($m.Value[0] -eq "'") { $m.Groups[1].Value }
+        else { $m.Groups[2].Value.Replace('\"', '"').Replace('\$', '$').Replace('\`', '`').Replace('\\', '\') }
+        # Sem nenhuma destas palavras, nada no corpo pode pedir confirmação.
+        if ($corpo -notmatch 'rm|chmod|git|curl|wget|fetch|iex|expression|remove-item|ri|del|erase|rd|sh|eval') { continue }
+        $antes = [regex]::Replace($antes, '(?m)(^|[ \t(])(?:rm|chmod|git|[Rr]emove-[Ii]tem|ri|del|erase|rd|rmdir|curl|wget|fetch)(?=\s|$)', '$1:')
+        $bodies += "$antes`n$corpo"
+    }
+    return , $bodies
+}
+
+# --- PURA: `export A=1 B="$S/x"` vira um export por nome, para cada valor ser acompanhado --------
+function Split-GuardExport {
+    param([string]$Text)
+    if ($Text -notmatch 'export\s') { return $Text }
+    $rx = [regex]'(?m)(^|[;&|(])([ \t]*)export[ \t]+([A-Za-z_][A-Za-z0-9_]*=(?:"[^"\n]*"|''[^''\n]*''|[^\s"''`;&|()]*))[ \t]+(?=[A-Za-z_][A-Za-z0-9_]*=)'
+    while ($rx.IsMatch($Text)) { $Text = $rx.Replace($Text, '$1$2export $3; export ') }
+    return $Text
+}
+
 function Get-DestructiveDecision {
     param(
         [string]$Command,
         [string]$Cwd,
         [string[]]$TempDir,
         [string]$HomeDir,
-        [hashtable]$TempVars
+        [hashtable]$TempVars,
+        [switch]$ConfirmedOnly
     )
     if ([string]::IsNullOrWhiteSpace($Command)) {
         return [pscustomobject]@{ Decision = 'pass'; Reason = '' }
@@ -597,6 +757,13 @@ function Get-DestructiveDecision {
     #    marcava o comando inteiro como "executa código". Confirma no texto SEM aspas/heredoc: o que de
     #    fato executa (`bash -c "…"`, `bash <<EOF`, `iex "…"`) segue visível lá (QT-006..009).
     $qt = Remove-GuardQuotedText $Command
+    # O `-c` tem de sobrar no texto SEM aspas/heredoc: ali ele é comando, e não citação.
+    if ($qt -cmatch ($script:GuardShellC + '["'']')) {
+        foreach ($corpo in (Get-GuardShellCBody $Command)) {
+            $d = Get-DestructiveDecision -Command $corpo -Cwd $Cwd -TempDir $TempDir -HomeDir $HomeDir -TempVars $TempVars -ConfirmedOnly:$ConfirmedOnly
+            if ($d.Decision -eq 'ask') { return $d }
+        }
+    }
     $codigo = (Test-RunsStringAsCode $Command) -and (Test-RunsStringAsCode $qt)
     $dlView = if ($codigo) { $Command } else { $qt }
     if (Test-IsDownloadToShell $dlView) {
@@ -618,7 +785,9 @@ function Get-DestructiveDecision {
     # GUARD_MENOS_PEDIDOS: corpo de heredoc que nada executa é dado — fora da análise de rm/git/chmod.
     $base = if ($codigo) { $Command } else { Remove-GuardHeredocBody $Command }
     # `cd`/`git` só pagam a análise quando há git destrutivo possível (+150-250 ms no .sh, medido).
-    $need = $base.Contains('$') -and ($base -match '(?:^|\s)(?:rm|chmod)(?:\s|$)' -or
+    $equiv = Test-HasEquivalentForm $dlView
+    $wtRemove = $dlView -match '\bworktree\s+remove\s'
+    $need = $base.Contains('$') -and ($equiv -or $base -match '(?:^|\s)(?:rm|chmod)(?:\s|$)' -or
         ($base -match '(?:^|\s)git(?:\s|$)' -and $base -match '(?:^|\s)(?:clean|restore|checkout|stash)(?:\s|$)'))
     # Diretório efetivo de cada segmento (cwd, depois de `cd X`), para o git destrutivo dentro do
     # TEMP (DESTRUCTIVE_GUARD_AFROUXA). `$null` = não se sabe -> o git volta a pedir.
@@ -629,7 +798,7 @@ function Get-DestructiveDecision {
     $analise = $base
     $poisoned = $null; $vars = $null; $envVars = $null
     if ($need) {
-        $analise = ConvertTo-GuardAnalysisText $base
+        $analise = Split-GuardExport (ConvertTo-GuardAnalysisText $base)
         $poisoned = Get-GuardPoisonedName $analise
         # Nome de variável de shell diferencia caixa ($s != $S); hashtable do PowerShell não.
         $vars = [System.Collections.Generic.Dictionary[string, object]]::new([StringComparer]::Ordinal)
@@ -678,7 +847,7 @@ function Get-DestructiveDecision {
                 # GUARD_MENOS_PEDIDOS: `rm -rf "$X"` com X que o comando nunca define (env/argumento) passa.
                 $pv = Get-PureVarName $r
                 if ($pv -and -not (Test-GuardNameDefined $analise $pv $poisoned)) { continue }
-                if (Test-IsRiskyTarget $r $roots) {
+                if ((Test-IsRiskyTarget $r $roots) -and (-not $ConfirmedOnly -or (Test-IsCriticalTarget $r $Cwd $HomeDir))) {
                     # D11: mostra o que será apagado de fato quando houve substituição.
                     $risky += if ($r -ne $t) { "$t (= $r)" } else { $t }
                 }
@@ -695,7 +864,7 @@ function Get-DestructiveDecision {
             if ($null -eq $roots) { $roots = Get-SafeRoot -Cwd $Cwd -TempDir $TempDir -HomeDir $HomeDir }
             $risky = @()
             foreach ($t in $targets) {
-                if (Test-IsRiskyTarget $t $roots) { $risky += $t }
+                if ((Test-IsRiskyTarget $t $roots) -and (-not $ConfirmedOnly -or (Test-IsCriticalTarget $t $Cwd $HomeDir))) { $risky += $t }
             }
             if ($risky.Count -gt 0) {
                 return [pscustomobject]@{ Decision = 'ask'
@@ -703,18 +872,19 @@ function Get-DestructiveDecision {
                 }
             }
         }
-        if (Test-IsRiskyChmod $seg) {
+        if ((Test-IsRiskyChmod $seg) -or ($equiv -and (Test-IsEquivalentChmod $seg))) {
             $targets = Get-ChmodTarget $seg
             if ($null -eq $roots) { $roots = Get-SafeRoot -Cwd $Cwd -TempDir $TempDir -HomeDir $HomeDir }
             foreach ($t in $targets) {
-                if (Test-IsRiskyChmodTarget (Expand-GuardVariable $t $vars $envVars $poisoned) $roots) {
+                $r = Expand-GuardVariable $t $vars $envVars $poisoned
+                if ((Test-IsRiskyChmodTarget $r $roots) -and (-not $ConfirmedOnly -or (Test-IsCriticalTarget $r $Cwd $HomeDir))) {
                     return [pscustomobject]@{ Decision = 'ask'
                         Reason = 'Permissao recursiva perigosa (chmod -R 777/666/000). Confirmacao exigida.'
                     }
                 }
             }
         }
-        if (Test-IsDestructiveGit $seg) {
+        if ((Test-IsDestructiveGit $seg) -or ($equiv -and (Test-IsForcedGit $seg))) {
             $dir = $curDir
             if ($seg -match '(?:^|\s)git\s+-C\s+(\S+)') {
                 $dir = Resolve-GuardDir -Arg $Matches[1] -From $curDir -Vars $vars -EnvVars $envVars -Poisoned $poisoned
@@ -722,7 +892,20 @@ function Get-DestructiveDecision {
             if ($null -eq $tempRoots) { $tempRoots = Get-SafeRoot -Cwd '' -TempDir $TempDir -HomeDir $HomeDir }
             if (-not ($dir -and (Test-IsUnderSafeRoot $dir $tempRoots))) {
                 return [pscustomobject]@{ Decision = 'ask'
-                    Reason = 'Git destrutivo de working-tree/stash (clean -f / restore / checkout -- / stash drop). Confirmacao exigida.'
+                    Reason = 'Git destrutivo de working-tree/stash (clean -f / restore / checkout -- ou -f / switch -f / stash drop). Confirmacao exigida.'
+                }
+            }
+        }
+        if ($wtRemove -and $null -ne ($alvo = Get-ForcedWorktreeTarget $seg)) {
+            $dir = $curDir
+            if ($seg -match '(?:^|\s)git\s+-C\s+(\S+)') {
+                $dir = Resolve-GuardDir -Arg $Matches[1] -From $curDir -Vars $vars -EnvVars $envVars -Poisoned $poisoned
+            }
+            if ($null -eq $tempRoots) { $tempRoots = Get-SafeRoot -Cwd '' -TempDir $TempDir -HomeDir $HomeDir }
+            $full = if ($alvo) { Resolve-GuardDir -Arg $alvo -From $dir -Vars $vars -EnvVars $envVars -Poisoned $poisoned }
+            if (-not ($full -and (Test-IsUnderSafeRoot $full $tempRoots)) -and -not (Test-WorktreeIsClean -Base $dir -Target $alvo)) {
+                return [pscustomobject]@{ Decision = 'ask'
+                    Reason = 'git worktree remove --force com trabalho nao commitado (ou estado desconhecido). Confirmacao exigida.'
                 }
             }
         }

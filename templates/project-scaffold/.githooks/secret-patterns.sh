@@ -24,7 +24,22 @@ _SECRET_PATTERNS_HIGH=(
   "Stripe secret key|||\b[sr]k_live_[A-Za-z0-9]{16,}\b"
   "OpenAI/Anthropic key|||\bsk-(ant-)?[A-Za-z0-9_-]{20,}\b"
   "Azure storage key|||\bAccountKey=[A-Za-z0-9+/]{40,}={0,2}"
-  "DB conn string w/ password|||\b(postgres(ql)?|mysql|mongodb([+]srv)?|rediss?|amqp)://[^:@/[:space:]]+:[^@/[:space:]]+@"
+  "GitLab token|||\bgl(pat|dt|rt|ptt|agent|oas|soat)-[0-9A-Za-z_-]{20,}"
+  "npm token|||\bnpm_[A-Za-z0-9]{36}\b"
+  "PyPI token|||\bpypi-AgE[A-Za-z0-9_-]{50,}"
+  "SendGrid key|||\bSG\.[A-Za-z0-9_-]{22}\.[A-Za-z0-9_-]{43}"
+  "Hugging Face token|||\bhf_[A-Za-z0-9]{34}\b"
+  "Databricks token|||\bdapi[a-f0-9]{32}\b"
+  "DigitalOcean token|||\bdo[opr]_v1_[a-f0-9]{64}\b"
+  "HashiCorp Vault token|||\bhv[sb]\.[A-Za-z0-9_-]{24,}"
+  "Groq/xAI key|||\b(gsk_[A-Za-z0-9]{52}|xai-[A-Za-z0-9_]{80})\b"
+  "Google OAuth secret|||\bGOCSPX-[A-Za-z0-9_-]{28}"
+  "Supabase key|||\bsb(_secret_[A-Za-z0-9_-]{20,}|p_[a-z0-9]{40}\b)"
+  "Stripe webhook secret|||\bwhsec_[A-Za-z0-9+/]{32,}"
+  "Slack app token|||\bxapp-[0-9]-[A-Z0-9]+-[0-9]+-[A-Za-z0-9]{20,}"
+  "Telegram bot token|||\b[0-9]{8,10}:AA[A-Za-z0-9_-]{33}"
+  "Slack/Discord webhook|||\b(hooks\.slack\.com/(services|workflows|triggers)/[A-Za-z0-9+/]{43,}|discord(app)?\.com/api/webhooks/[0-9]{17,20}/[A-Za-z0-9_-]{60,})"
+  "DB conn string w/ password|||\b(postgres(ql)?|mysql|mariadb|mongodb|rediss?|amqps?|clickhouses?|snowflake|mssql)([+][a-z0-9_]+)?://[^:@/[:space:]]*:(%[0-9A-Fa-f]{2}|[^@/[:space:]%\${<*#])[^@/[:space:]]*@"
 )
 
 # PURA: mascara um trecho p/ exibir sem vazar (4 chars + ate' 8 '*'). Espelha Get-MaskedSample.
@@ -40,16 +55,22 @@ mask_sample() {
 
 # PURA: o path aponta p/ um arquivo de segredo (env/chave)? Espelha Test-IsSecretFilePath.
 is_secret_file_path() {
-  local p
-  p="$(printf '%s' "${1-}" | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')"
+  # So' builtins, sem subprocesso: o secret-scan.sh chama isto por arquivo staged, e com printf|sed e
+  # printf|grep um commit de 500 sprites levava 5,6 s no Linux (medido 2026-12-23).
+  local p="${1-}"
+  p="${p#"${p%%[![:space:]]*}"}"
+  p="${p%"${p##*[![:space:]]}"}"
   [ -z "$p" ] && return 1
   p="${p//\\//}"
-  local leaf="${p##*/}"
-  printf '%s' "$leaf" | grep -qE '^\.env\.(example|sample|template|dist)$' && return 1   # modelo versionado, sem valor real
-  printf '%s' "$leaf" | grep -qE '^\.env(\..+)?$'            && return 0   # .env, .env.local…
-  printf '%s' "$leaf" | grep -qE '^id_(rsa|dsa|ecdsa|ed25519)$' && return 0   # chaves SSH
-  printf '%s' "$p"    | grep -qE '\.(pem|pfx|p12|key|keystore|jks)$' && return 0   # material de chave
-  printf '%s' "$p"    | grep -qE '(^|/)secrets?/'            && return 0   # pasta secrets/
+  case "${p##*/}" in
+    .env.example|.env.sample|.env.template|.env.dist) return 1 ;;   # modelo versionado, sem valor real
+    .env|.env.?*) return 0 ;;                                       # .env, .env.local…
+    id_rsa|id_dsa|id_ecdsa|id_ed25519) return 0 ;;                  # chaves SSH
+  esac
+  case "$p" in
+    *.pem|*.pfx|*.p12|*.key|*.keystore|*.jks) return 0 ;;           # material de chave
+    secret/*|secrets/*|*/secret/*|*/secrets/*) return 0 ;;          # pasta secrets/
+  esac
   return 1
 }
 
@@ -60,11 +81,17 @@ is_secret_file_path() {
 find_secret_match() {
   local text="${1-}"
   [ -z "$text" ] && return 0
-  local entry name regex out rc err=0 line
+  local entry name regex out rc err=0 line union=''
+  # Pre-filtro, como no .ps1: uma passada com os padroes alternados; so as linhas com achado seguem.
+  # LC_ALL=C e -a: byte fora de UTF-8 nao pode fazer o grep tratar o texto como binario.
+  for entry in "${_SECRET_PATTERNS_HIGH[@]}"; do union="${union:+$union|}(${entry##*|||})"; done
+  text="$(printf '%s\n' "$text" | LC_ALL=C grep -aE -e "$union" 2>/dev/null)"; rc=$?
+  [ "$rc" -eq 1 ] && return 0
+  [ "$rc" -eq 0 ] || return 2
   for entry in "${_SECRET_PATTERNS_HIGH[@]}"; do
     name="${entry%%|||*}"
     regex="${entry##*|||}"
-    out="$(printf '%s\n' "$text" | grep -oE -e "$regex" 2>/dev/null)"; rc=$?
+    out="$(printf '%s\n' "$text" | LC_ALL=C grep -aoE -e "$regex" 2>/dev/null)"; rc=$?
     if [ "$rc" -gt 1 ]; then err=1; continue; fi
     [ -z "$out" ] && continue
     while IFS= read -r line; do printf '%s\n' "$name"; done <<< "$out"

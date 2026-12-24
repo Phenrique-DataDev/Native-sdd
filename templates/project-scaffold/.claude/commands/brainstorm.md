@@ -10,7 +10,7 @@ Explorar `$ARGUMENTS` por diálogo **antes** de capturar requisitos formais.
 ## Antes de começar
 - Leia `CLAUDE.md`, `.claude/rules/project-context.md` e o template
   `.claude/sdd/templates/BRAINSTORM_TEMPLATE.md`.
-- Se o projeto não estiver inicializado (`status: template`), sugira `/setup` primeiro.
+- Se o projeto não estiver inicializado (`status: template`), avise do `/setup` em uma linha e siga.
 
 ## Processo
 1. **Contexto** — explore estrutura do projeto, padrões existentes e commits recentes.
@@ -21,7 +21,8 @@ Explorar `$ARGUMENTS` por diálogo **antes** de capturar requisitos formais.
 3. **Amostras** — colete dados/arquivos de exemplo que sirvam de *grounding* (few-shot).
 4. **Abordagens** — proponha 2–3 caminhos com prós/contras e recomende um.
 5. **YAGNI** — corte o que for desnecessário; registre o que foi removido.
-6. **Valide** — confirme o entendimento em incrementos (mín. 2 validações).
+6. **Valide** — uma confirmação do entendimento no fim; divida em incrementos só se a ideia tiver partes
+   que se decidem em separado.
 
 ## Saída
 Gere `.claude/sdd/features/BRAINSTORM_<FEATURE>.md` seguindo o template (inclua as

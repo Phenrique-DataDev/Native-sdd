@@ -21,35 +21,32 @@ inicia trabalho de feature, escolha a fase certa e rode o command correspondente
 
 ## Regras de engajamento
 
-1. **Uma fase por vez.** Não pule à frente. Se pedirem `/build` sem DESIGN, faça o
-   `/define`/`/spec` primeiro ou pergunte em que fase entrar.
+1. **Uma fase por vez, sem parar entre elas à toa.** Se pedirem `/build` sem DESIGN, faça o
+   `/define`/`/spec` primeiro, sem perguntar em que fase entrar. Pedido de feature autoriza a
+   sequência inteira: ao fechar uma fase, diga em uma linha o que saiu e siga. Pare só se pediram uma
+   fase específica, por decisão cara de reverter que é do usuário, ou pelo merge na `main`.
 2. **Um artefato por fase, sem fundir.** Cada fase recebe o caminho do documento da fase
    anterior (BRAINSTORM → DEFINE → DESIGN → BUILD → SHIP) e não escreve sem ele.
-3. **Não pule o BRAINSTORM** a menos que o usuário diga explicitamente que os requisitos
-   já estão claros.
+3. **BRAINSTORM é para ideia aberta.** Se o pedido já traz problema, comportamento esperado e limite,
+   comece no DEFINE e diga em uma linha por que pulou. Na dúvida, faça. O BRAINSTORM pode sair; o DEFINE não: sem
+   critério de aceite escrito, o BUILD não tem alvo.
 4. **Templates** ficam em `.claude/sdd/templates/` — leia o da fase antes de gerar o artefato.
 5. **Gate de qualidade:** o DEFINE tem um *Clarity Score* (mín. 12/15) antes de avançar
-   para DESIGN. Não avance abaixo do mínimo sem confirmação.
+   para DESIGN. Abaixo do mínimo, faça uma rodada de perguntas e **pare**: quem decide seguir é o usuário, com as
+   lacunas à vista, não você. Se ele mandar seguir, siga: cada lacuna vira linha em
+   *Assumptions* e o score fica o real, sem arredondar.
 6. **SHIPPED só depois** do BUILD_REPORT completo e verificado.
 7. **Teste contraditório ou impossível: pare e pergunte.** Se dois testes exigem resultados opostos para a mesma entrada, ou nenhum código honesto passa em todos, não marque `xfail`/`skip` (ou equivalente), não apague nem altere o teste para a suíte ficar verde. Deixe código e testes como estão, explique o conflito e peça a decisão, mesmo sob prazo.
 
 ## Dev Loop (alternativa para tarefas pequenas)
 
-Para utilitários, scripts de um arquivo ou protótipos, prefira o **Dev Loop** em vez do
-SDD completo:
+Para o que não pede decisão de arquitetura nem requisito novo, mesmo tocando vários arquivos, prefira o
+**Dev Loop** em vez do SDD completo:
 
 | Gatilho | Command | Artefato |
 |---------|---------|----------|
 | "tarefa pequena", "script rápido", "protótipo" | `/dev` | direto ao código (sem ciclo de 5 fases) |
+| bug, upgrade de dependência, performance, refactor | `/dev` (trilha de manutenção) | prova antes/depois |
 | "redesign", "refazer a tela" · *"redesign this screen"* | `/dev` (trilha de redesign) | antes/depois aprovado + `visual-check` |
 
 **Redesign de tela que já existe não vai direto ao código.** Pedido para refazer ou melhorar a cara de uma tela existente ("refaz a tela", "está feia", "redesign") sem mudar dado nem fluxo: antes de editar qualquer arquivo de UI, rode `/dev` (via `Skill`) e siga a trilha de redesign dele. O antes e as direções vêm primeiro; sem aprovação do usuário, não implemente.
-
-## Racionalizações comuns
-
-| Desculpa | Realidade |
-|----------|-----------|
-| "Os requisitos já estão claros, posso pular o BRAINSTORM/DEFINE" | Clareza aparente vira retrabalho no BUILD. Só pule com autorização explícita. |
-| "É uma mudança pequena, não precisa de fase" | Se é pequena mesmo, use o **Dev Loop** (`/dev`): é a fase certa, não a ausência dela. |
-| "Junto DEFINE e DESIGN num doc só pra ir mais rápido" | Um artefato por fase deixa cada gate verificável; fundir esconde a lacuna. |
-| "O Clarity Score está em 11, mas dá pra seguir" | 12/15 é o piso de requisito não-ambíguo: feche a lacuna, não o número. |

@@ -72,7 +72,7 @@ que ele precisa prevenir — a forma que blinda um tipo de falha **piora** outro
 
 | Falha de base | Forma certa | Forma errada |
 |----------------|-------------|--------------|
-| Pula/viola a regra sob pressão (sabe, mas ignora) | Proibição + tabela de racionalização + red flags (ex.: `rules/workflow-sdd.md` §Racionalizações) | Orientação frouxa ("prefira...", "considere...") |
+| Pula/viola a regra sob pressão (sabe, mas ignora) | Proibição + tabela de racionalização + red flags | Orientação frouxa ("prefira...", "considere...") |
 | Cumpre, mas a saída sai na forma errada (formato inchado, veredito enterrado, spec reescrita) | Receita positiva: diga o que a saída **é** — as partes, em ordem | Lista de proibições ("não faça X", "nunca narre Y") |
 | Omite um elemento obrigatório de algo que já produz | Campo/seção **estrutural** obrigatória no template | Lembrete em prosa perto do template |
 | Comportamento deveria depender de uma condição | Condicional amarrado a um **predicado observável** ("se a KB tem ≥1 domínio…") | Regra incondicional + cláusulas de exceção soltas |

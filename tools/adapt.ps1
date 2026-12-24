@@ -13,7 +13,7 @@
       Get-ProjectHygiene  -> [pscustomobject]   { HasTests; HasCI; HasDocs; Evidence }
       Format-AdaptReport  -> [string]           relatório determinístico (sem timestamp)
 
-    Exceção ao "sem parsear": o Get-WorkspaceLayout lê a chave "workspaces" do package.json da raiz.
+    Exceção ao "sem parsear": o Get-WorkspaceLayout lê a declaração de workspace nos arquivos da raiz.
 
     Nada escreve no repo-alvo. Gravar o project-context.md e delegar ao /curate são ações de
     runtime (sob confirmação), fora deste módulo. Determinismo: ordenação estável; sem datas.
@@ -40,9 +40,20 @@ $script:StackMap = [ordered]@{
     node      = @('package.json')
     dbt       = @('dbt_project.yml')
     go        = @('go.mod')
-    dotnet    = @('*.csproj', '*.sln')
-    docker    = @('Dockerfile', 'compose.yml', 'compose.yaml', 'docker-compose.yml')
-    terraform = @('*.tf')
+    dotnet    = @('*.csproj', '*.fsproj', '*.sln', '*.slnx')
+    # Linguagens fora do trio Python/Node/Go (ADAPT_NAO_CONHECE_RUST, 2026-12-23). jvm cobre Java,
+    # Kotlin e Scala: o manifesto é do build, não da linguagem.
+    rust      = @('Cargo.toml')
+    jvm       = @('pom.xml', 'build.gradle', 'build.gradle.kts', 'build.sbt')
+    php       = @('composer.json')
+    ruby      = @('Gemfile', '*.gemspec')
+    cpp       = @('CMakeLists.txt', 'meson.build')
+    swift     = @('Package.swift')
+    dart      = @('pubspec.yaml')
+    elixir    = @('mix.exs')
+    deno      = @('deno.json', 'deno.jsonc')
+    docker    = @('Dockerfile', 'Containerfile', 'compose.yml', 'compose.yaml', 'docker-compose.yml', 'docker-compose.yaml')
+    terraform = @('*.tf', '*.tofu')
     prisma    = @('schema.prisma')
     # Engine de jogo (STACK_SEM_ENGINE_DE_JOGO, 2026-10-21): o marcador que só a engine grava.
     # O do Unity leva a pasta porque ProjectVersion.txt sozinho é nome genérico.
@@ -51,14 +62,59 @@ $script:StackMap = [ordered]@{
     unreal    = @('*.uproject')
 }
 
+# Nome de arquivo de teste por linguagem: o padrão que o runner de cada uma procura.
+$jsExt = 'js', 'jsx', 'mjs', 'cjs', 'ts', 'tsx', 'mts', 'cts'
+$script:TestPatterns = [ordered]@{
+    powershell = @('*.Tests.ps1')
+    go         = @('*_test.go')
+    python     = @('test_*.py', '*_test.py')
+    # .test e .spec em toda extensão que o Vitest/Jest casam por padrão (rodada de jogos, 2026-12-23).
+    node       = @(foreach ($kind in 'test', 'spec') { foreach ($ext in $jsExt) { "*.$kind.$ext" } })
+    deno       = @(foreach ($ext in $jsExt) { "*_test.$ext"; "*.test.$ext" })
+    dotnet     = @('*Test.cs', '*Tests.cs', '*Test.fs', '*Tests.fs')
+    jvm        = @('*Test.java', '*Tests.java', '*TestCase.java', '*Test.kt', '*Tests.kt', '*Test.scala', '*Spec.scala')
+    php        = @('*Test.php')
+    rspec      = @('*_spec.rb')
+    minitest   = @('*_test.rb', 'test_*.rb')
+    swift      = @('*Test.swift', '*Tests.swift')
+    dart       = @('*_test.dart')
+    elixir     = @('*_test.exs')
+}
+$script:TestPascalCase = @('dotnet', 'jvm', 'php', 'swift')   # aqui a caixa separa FooTest de Latest
+
+# Linguagem cujo teste não aparece no nome do arquivo: o unitário do Rust mora no próprio fonte, e o
+# CTest é declarado no CMakeLists.
+$script:TestMarkers = [ordered]@{
+    rust = @{ Glob = '*.rs';           Regex = '#\[\s*(?:\w+::)*(?:test|rstest)\b' }
+    cpp  = @{ Glob = 'CMakeLists.txt'; Regex = '(?im)^\s*(?:enable_testing\s*\(|include\s*\(\s*CTest\b)' }
+}
+
 # Monorepo (ADAPT_STACK_PLANA_EM_MONOREPO, 2026-10-17): marcadores na raiz que dizem "isto é um
 # conjunto de pacotes". Sem eles, os package.json dos apps viravam só evidência de um único node.
 # Framework web (Next etc.) fica fora de propósito: é a lista que cresce sem fim.
 $script:WorkspaceMarkers = @('pnpm-workspace.yaml', 'turbo.json')
 
+# Fora do JavaScript (DETECCAO_STACKS_E_CI, 2026-12-24): só vale com um pacote (Manifest) em subpasta,
+# porque um go.work com `use .` e a biblioteca do vizinho não faz monorepo. Marcar monorepo
+# tira a oferta de CI, então entra só a ferramenta cujo teste na raiz não cobre os pacotes. Maven,
+# Gradle e .sln agregam pela raiz; Cargo ficou fora por decisão de 2026-12-23.
+$script:WorkspaceDeclarations = @(
+    @{ Label = 'go.work';                          File = 'go.work';        Regex = '(?m)^\s*use\b';                       Manifest = 'go.mod' }
+    @{ Label = 'pyproject.toml#tool.uv.workspace'; File = 'pyproject.toml'; Regex = '(?m)^\s*\[\s*tool\.uv\.workspace\s*\]'; Manifest = 'pyproject.toml' }
+    @{ Label = 'pubspec.yaml#workspace';           File = 'pubspec.yaml';   Regex = '(?m)^workspace\s*:';                  Manifest = 'pubspec.yaml' }
+    @{ Label = 'melos.yaml';                       File = 'melos.yaml';     Regex = '(?m)^packages\s*:';                   Manifest = 'pubspec.yaml' }   # Melos < 7
+)
+
+# CI fora do GitHub Actions: o arquivo que cada serviço lê por padrão (nomes novos conferidos na
+# doc de cada um em 2026-12-24). O Woodpecker também lê a pasta .woodpecker/, tratada no Get-OtherCiFile.
+$script:OtherCiFiles = @('.gitlab-ci.yml', 'azure-pipelines.yml', '.circleci/config.yml', 'Jenkinsfile',
+    'bitbucket-pipelines.yml', '.travis.yml', '.drone.yml', '.woodpecker.yml', '.woodpecker.yaml',
+    '.buildkite/pipeline.yml', '.buildkite/pipeline.yaml', 'appveyor.yml', '.appveyor.yml', '.semaphore/semaphore.yml')
+
 # Manifestos que definem um pacote (a pasta que o contém é o pacote). Docker/terraform/prisma são
 # sinal de stack, não de pacote.
-$script:PackageManifests = @('package.json', 'pyproject.toml', 'go.mod', 'dbt_project.yml', '*.csproj')
+$script:PackageManifests = @('package.json', 'pyproject.toml', 'go.mod', 'dbt_project.yml', '*.csproj', 'Cargo.toml',
+    'pom.xml', 'build.gradle', 'build.gradle.kts', 'composer.json', 'Gemfile', 'Package.swift', 'pubspec.yaml', 'mix.exs', 'deno.json')
 
 # Feature ABSORVER — escopo de ativos inventariados (DEFINE_ABSORVER.md): pastas soltas dentro
 # de .claude/ (arquivo a arquivo) + os 2 arquivos de contexto na raiz. settings.json é tratado
@@ -126,47 +182,98 @@ function Get-GitFileList {
     return $files
 }
 
+function Get-DiskFileList {
+    <#
+    .SYNOPSIS
+        Arquivos (relativos a -Root, com /) por varredura do disco, sem as pastas de dependência e de
+        build. É o plano B do Get-GitFileList: fora do git não há .gitignore que as exclua.
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][string]$Root)
+
+    $rootFull = (Resolve-Path -LiteralPath $Root).ProviderPath
+    # target/vendor/... só aqui: em repo git eles são ignorados, ou versionados de propósito.
+    $ignore = '(^|/)(\.git|node_modules|\.venv|venv|__pycache__|dist|build|target|vendor|\.gradle|\.dart_tool|_build|Pods)/'
+    $files = foreach ($f in Get-ChildItem -LiteralPath $Root -File -Recurse -ErrorAction SilentlyContinue) {
+        $rel = $f.FullName.Substring($rootFull.Length).TrimStart('\', '/') -replace '\\', '/'
+        if ($rel -notmatch $ignore) { $rel }
+    }
+    return @($files)
+}
+
+function Get-ProjectFileList {
+    # Lista única do projeto: a do git ou, sem ele, a do disco. O chamador lista uma vez e casa N globs.
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][string]$Root)
+
+    $list = Get-GitFileList -Root $Root
+    if ($null -ne $list) { return $list }
+    if (-not (Test-Path -LiteralPath $Root -PathType Container)) { return @() }
+    return @(Get-DiskFileList -Root $Root)
+}
+
 function Get-FilesMatching {
     <#
     .SYNOPSIS
-        Nomes de arquivo (relativos a -Root) que casam um glob, recursivo. Read-only e ordenado.
+        Arquivos (relativos a -Root) que casam um ou mais globs, recursivo. Read-only e ordenado.
         Ignora ruído comum (.git, node_modules, .venv) para não inflar a evidência.
-        Com -FileList (saída do Get-GitFileList), casa o glob no nome de cada entrada em vez de
-        varrer o disco, e com isso respeita o .gitignore.
+        Com -FileList (saída do Get-ProjectFileList), casa nas entradas dela em vez de varrer de novo.
         Glob com / (ex.: ProjectSettings/ProjectVersion.txt) casa o fim do caminho, não só o nome.
+        Vários globs viram uma regex só: uma passada na lista, não uma por glob.
     .OUTPUTS
         [string[]]
     #>
     [CmdletBinding()]
     param(
         [Parameter(Mandatory)][string]$Root,
-        [Parameter(Mandatory)][string]$Pattern,
-        [string[]]$FileList
+        [Parameter(Mandatory)][string[]]$Pattern,
+        [string[]]$FileList,
+        # Para nome em PascalCase: sem isto, *Test.java casa Latest.java.
+        [switch]$CaseSensitive
     )
 
     if (-not (Test-Path -LiteralPath $Root -PathType Container)) { return @() }
+    if (-not $FileList) { $FileList = Get-DiskFileList -Root $Root }
 
-    $leaf = ($Pattern -split '/')[-1]
-    $byPath = { param($rel) $Pattern -notmatch '/' -or $rel -like $Pattern -or $rel -like "*/$Pattern" }
+    $globs = foreach ($p in $Pattern) { [regex]::Escape($p) -replace '\\\*', '[^/]*' }
+    $opts = if ($CaseSensitive) { 'None' } else { 'IgnoreCase' }
+    $rx = [regex]::new("(?:^|/)(?:$($globs -join '|'))`$", [System.Text.RegularExpressions.RegexOptions]$opts)
     # ADAPT_LE_O_PROPRIO_SCAFFOLD (2026-10-25): o .claude/ do projeto é o scaffold, não a stack dele.
     # O visual-check entrega um project.godot de calibração, e todo projeto virava Godot. O filtro
     # olha o caminho relativo: o inventário de absorção chama com -Root dentro do .claude/.
-    $notScaffold = { param($rel) "/$rel/" -notmatch '/\.claude/' }
-
-    if ($FileList) {
+    $noise = '(^|/)(\.claude|\.git|node_modules|\.venv|venv|__pycache__|dist|build)/'
+    $hits = foreach ($f in $FileList) {
         # Entrada do índice apagada do disco não é evidência.
-        $hits = $FileList |
-            Where-Object { ($_ -split '/')[-1] -like $leaf -and (& $byPath $_) -and (& $notScaffold $_) -and "/$_/" -notmatch '/(\.git|node_modules|\.venv|venv|__pycache__|dist|build)/' } |
-            Where-Object { Test-Path -LiteralPath (Join-Path $Root $_) -PathType Leaf }
-        return @($hits | Sort-Object -Unique)
+        if ($rx.IsMatch($f) -and $f -notmatch $noise -and (Test-Path -LiteralPath (Join-Path $Root $f) -PathType Leaf)) { $f }
     }
+    return @($hits | Sort-Object -Unique)
+}
 
-    $ignore = '\\(\.git|node_modules|\.venv|venv|__pycache__|dist|build)\\'
-    $rootFull = (Resolve-Path -LiteralPath $Root).Path
-    $hits = Get-ChildItem -LiteralPath $Root -Filter $leaf -File -Recurse -ErrorAction SilentlyContinue |
-        Where-Object { $_.FullName -notmatch $ignore } |
-        ForEach-Object { $_.FullName.Substring($rootFull.Length).TrimStart('\', '/') -replace '\\', '/' } |
-        Where-Object { (& $byPath $_) -and (& $notScaffold $_) }
+function Get-TestEvidence {
+    <#
+    .SYNOPSIS
+        Arquivos de teste do projeto, por linguagem (chaves de TestPatterns e TestMarkers). Sem -Tech,
+        todas. Para as linguagens cujo teste não aparece no nome do arquivo, lê o conteúdo e para no
+        primeiro que tem o marcador.
+    .OUTPUTS
+        [string[]]
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][string]$Root, [string[]]$FileList, [string[]]$Tech)
+
+    if (-not $Tech) { $Tech = @($script:TestPatterns.Keys) + @($script:TestMarkers.Keys) }
+    $named = @($Tech | Where-Object { $script:TestPatterns.Contains($_) })
+    $exact = @($named | Where-Object { $script:TestPascalCase -contains $_ } | ForEach-Object { $script:TestPatterns[$_] })
+    $loose = @($named | Where-Object { $script:TestPascalCase -notcontains $_ } | ForEach-Object { $script:TestPatterns[$_] })
+    $hits = @()
+    if ($loose) { $hits += Get-FilesMatching -Root $Root -Pattern $loose -FileList $FileList }
+    if ($exact) { $hits += Get-FilesMatching -Root $Root -Pattern $exact -FileList $FileList -CaseSensitive }
+    foreach ($t in $Tech | Where-Object { $script:TestMarkers.Contains($_) }) {
+        $m = $script:TestMarkers[$t]
+        foreach ($f in @(Get-FilesMatching -Root $Root -Pattern $m.Glob -FileList $FileList)) {
+            if ((Get-Content -LiteralPath (Join-Path $Root $f) -Raw -ErrorAction SilentlyContinue) -match $m.Regex) { $hits += $f; break }
+        }
+    }
     return @($hits | Sort-Object -Unique)
 }
 
@@ -181,12 +288,9 @@ function Get-StackSignals {
     [CmdletBinding()]
     param([Parameter(Mandatory)][string]$Root)
 
-    $list = Get-GitFileList -Root $Root
+    $list = Get-ProjectFileList -Root $Root
     $result = foreach ($tech in $script:StackMap.Keys) {
-        $evidence = foreach ($pat in $script:StackMap[$tech]) {
-            Get-FilesMatching -Root $Root -Pattern $pat -FileList $list
-        }
-        $evidence = @($evidence | Sort-Object -Unique)
+        $evidence = @(Get-FilesMatching -Root $Root -Pattern $script:StackMap[$tech] -FileList $list)
         if ($evidence.Count -gt 0) {
             [pscustomobject]@{ Tech = $tech; Evidence = $evidence }
         }
@@ -197,10 +301,10 @@ function Get-StackSignals {
 function Get-WorkspaceLayout {
     <#
     .SYNOPSIS
-        Detecta monorepo (pnpm-workspace.yaml, turbo.json ou "workspaces" no package.json da raiz)
-        e lista os pacotes um a um, com a stack de cada (Get-StackSignals na pasta do pacote).
-        $null se a raiz não tem marcador de workspace. Read-only; o único conteúdo lido é a
-        chave "workspaces" do package.json da raiz (JSON malformado = sem marcador).
+        Detecta monorepo (pnpm-workspace.yaml, turbo.json, "workspaces" no package.json da raiz ou
+        uma das WorkspaceDeclarations: Go, uv, Dart) e lista os pacotes um a um, com a stack de cada
+        (Get-StackSignals na pasta do pacote). $null se a raiz não tem marcador de workspace.
+        Read-only; lê só os arquivos da raiz que declaram workspace (JSON malformado = sem marcador).
     .OUTPUTS
         [pscustomobject] { Markers[]; Packages[] { Path; Stack[] } } ou $null
     #>
@@ -216,14 +320,20 @@ function Get-WorkspaceLayout {
         $pkg = ConvertFrom-JsonOrNull -Text (Get-Content -LiteralPath $rootPkg -Raw -ErrorAction SilentlyContinue)
         if ($null -ne $pkg -and $null -ne $pkg.PSObject.Properties['workspaces']) { $markers += 'package.json#workspaces' }
     }
+    $list = $null
+    foreach ($d in $script:WorkspaceDeclarations) {
+        $file = Join-Path $Root $d.File
+        if (-not (Test-Path -LiteralPath $file -PathType Leaf)) { continue }
+        if ((Get-Content -LiteralPath $file -Raw -ErrorAction SilentlyContinue) -notmatch $d.Regex) { continue }
+        if ($null -eq $list) { $list = Get-ProjectFileList -Root $Root }
+        if (@(Get-FilesMatching -Root $Root -Pattern $d.Manifest -FileList $list) -match '/') { $markers += $d.Label }
+    }
     if ($markers.Count -eq 0) { return $null }
 
-    $list = Get-GitFileList -Root $Root
-    $dirs = foreach ($pat in $script:PackageManifests) {
-        foreach ($f in @(Get-FilesMatching -Root $Root -Pattern $pat -FileList $list)) {
-            $dir = ($f -replace '/?[^/]+$', '')
-            if ($dir) { $dir }   # a raiz é o workspace, não um pacote
-        }
+    if ($null -eq $list) { $list = Get-ProjectFileList -Root $Root }
+    $dirs = foreach ($f in @(Get-FilesMatching -Root $Root -Pattern $script:PackageManifests -FileList $list)) {
+        $dir = ($f -replace '/?[^/]+$', '')
+        if ($dir) { $dir }   # a raiz é o workspace, não um pacote
     }
 
     $packages = foreach ($dir in @($dirs | Sort-Object -Unique)) {
@@ -239,6 +349,19 @@ function Get-WorkspaceLayout {
     }
 }
 
+function Get-OtherCiFile {
+    # Arquivos de CI fora do GitHub Actions na raiz (relativos, com /). Barato: só Test-Path, sem varrer
+    # o projeto, porque o Test-CiNudgeApplicable chama isto em todo SessionStart.
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][string]$Root)
+
+    foreach ($f in $script:OtherCiFiles) {
+        if (Test-Path -LiteralPath (Join-Path $Root $f) -PathType Leaf) { $f }
+    }
+    Get-ChildItem -LiteralPath (Join-Path $Root '.woodpecker') -File -ErrorAction SilentlyContinue |
+        Where-Object { $_.Extension -in '.yml', '.yaml' } | ForEach-Object { ".woodpecker/$($_.Name)" }
+}
+
 function Get-ProjectHygiene {
     <#
     .SYNOPSIS
@@ -251,21 +374,16 @@ function Get-ProjectHygiene {
     param([Parameter(Mandatory)][string]$Root)
 
     # Testes: pasta tests/ OU arquivos de teste comuns.
-    $list = Get-GitFileList -Root $Root
+    $list = Get-ProjectFileList -Root $Root
     $testHits = @()
     if (Test-Path -LiteralPath (Join-Path $Root 'tests') -PathType Container) { $testHits += 'tests/' }
-    foreach ($pat in '*.Tests.ps1', '*_test.go', 'test_*.py', '*_test.py', '*.test.js', '*.spec.ts') {
-        $testHits += Get-FilesMatching -Root $Root -Pattern $pat -FileList $list
-    }
+    $testHits += Get-TestEvidence -Root $Root -FileList $list
     $testHits = @($testHits | Sort-Object -Unique)
 
     # CI: pipelines comuns.
     $ciHits = @()
-    $ciHits += Get-FilesMatching -Root $Root -Pattern '*.yml' -FileList $list | Where-Object { $_ -match '^\.github/workflows/' }
-    $ciHits += Get-FilesMatching -Root $Root -Pattern '*.yaml' -FileList $list | Where-Object { $_ -match '^\.github/workflows/' }
-    foreach ($f in '.gitlab-ci.yml', 'azure-pipelines.yml') {
-        if (Test-Path -LiteralPath (Join-Path $Root $f) -PathType Leaf) { $ciHits += $f }
-    }
+    $ciHits += Get-FilesMatching -Root $Root -Pattern '*.yml', '*.yaml' -FileList $list | Where-Object { $_ -match '^\.github/workflows/' }
+    $ciHits += @(Get-OtherCiFile -Root $Root)
     $ciHits = @($ciHits | Sort-Object -Unique)
 
     # Docs/convenções: README não-trivial (>10 linhas) e/ou contexto de IA (CLAUDE/AGENTS) e/ou convenções.

@@ -233,7 +233,17 @@ ensure_claude() {
 # --- execução -------------------------------------------------------------
 main() {
   if [ "$PM" = "unknown" ]; then
-    step FAIL "Gerenciador de pacotes não reconhecido (apt/dnf/pacman). Abortando A1."
+    # zypper, apk etc.: sem suporte. Diz o que falta instalar à mão, em vez de parar sem saída.
+    local c faltam=""
+    for c in curl tar git python3 rg jq gh node npm yq pwsh uv claude; do
+      have "$c" || faltam="$faltam $c"
+    done
+    if [ -z "$faltam" ]; then step OK "sem apt/dnf/pacman, mas todas as dependências já estão no PATH"; return 0; fi
+    step FAIL "A1 só instala por apt, dnf ou pacman, e nenhum foi encontrado (SO: ${OS_ID:-?})."
+    step INFO "instale à mão:$faltam"
+    step INFO "  pwsh (PowerShell 7, obrigatório): https://learn.microsoft.com/powershell/scripting/install/linux-overview"
+    step INFO "  claude: https://claude.ai/install.sh | uv: https://astral.sh/uv/install.sh | rg é o pacote ripgrep"
+    step INFO "depois rode de novo: bash ./onboarding/install.sh"
     return 1
   fi
   step INFO "Gerenciador: $PM | SO: ${OS_ID:-?} ${OS_VERSION_ID:-} | sudo: ${SUDO:-(root)}"

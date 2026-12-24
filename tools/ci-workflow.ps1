@@ -9,7 +9,8 @@
                               nenhum, fora de monorepo, sem stack que dependa de credencial (dbt,
                               terraform). Recusa com motivo; Docker vira ressalva a perguntar.
       - Get-CiSetupActions  : PURA — stack (Tech do Get-StackSignals) → actions de setup do runtime.
-                              Só python/dbt, node e go; o resto não ganha step (não inventa versão).
+                              Só python/dbt, node e go; o resto não ganha step (não inventa versão),
+                              e a linguagem que o runner não cobre vira ressalva (Caveats).
       - New-CiWorkflowYaml  : PURA — comandos → texto do workflow. Cada comando entra como bloco
                               literal (`run: |`), então `:`, `#` e aspas não quebram o YAML.
       - Install-CiWorkflow  : grava `.github/workflows/ci.yml`. **Nunca sobrescreve**: se já existe
@@ -57,6 +58,18 @@ $script:CiSetupMap = [ordered]@{
     go     = [pscustomobject]@{ Uses = 'actions/setup-go@v7';     With = [ordered]@{ 'go-version-file' = 'go.mod' } }
 }
 
+# Linguagem sem step de setup próprio: a ressalva diz o que o runner tem (README do actions/runner-images,
+# ubuntu-24.04 e windows-2025, conferido em 2026-12-23). rust, cpp e dotnet já vêm nele e ficam sem ressalva.
+$script:CiRuntimeCaveats = [ordered]@{
+    jvm    = 'o runner usa um JDK padrão (17): se o projeto pede outra versão, acrescente actions/setup-java'
+    php    = 'o runner traz uma versão só de PHP: se o projeto pede outra, acrescente shivammathur/setup-php'
+    ruby   = 'o runner traz uma versão só de Ruby: se o projeto pede outra, acrescente ruby/setup-ruby'
+    swift  = 'o toolchain Swift vem no runner Ubuntu, não no Windows'
+    dart   = 'o runner não tem Dart nem Flutter: acrescente dart-lang/setup-dart ou subosito/flutter-action'
+    elixir = 'o runner não tem Elixir: acrescente erlef/setup-beam'
+    deno   = 'o runner não tem Deno: acrescente denoland/setup-deno'
+}
+
 function Get-CiSetupActions {
     <#
     .SYNOPSIS
@@ -82,18 +95,29 @@ function Get-CiSetupActions {
 
 function Get-CiRemoteHost {
     # Host do remote `origin` (https ou ssh), ou $null sem git/remote. Seam mockável nos testes.
+    # Alias do ~/.ssh/config (duas contas: `git@github-trabalho:org/repo`) não prova nada pelo nome:
+    # quem diz o host é o `ssh -G`, que só lê a configuração, sem conectar.
     param([Parameter(Mandatory)][string]$Root)
     $url = git -C $Root remote get-url origin 2>$null
     if ($LASTEXITCODE -ne 0 -or [string]::IsNullOrWhiteSpace($url)) { return $null }
-    if ("$url" -match '^(?:[a-z+]+://)?(?:[^@/]+@)?([^/:]+)') { return $Matches[1].ToLowerInvariant() }
-    return $null
+    if ("$url" -notmatch '^(?:[a-z+]+://)?(?:[^@/]+@)?([^/:]+)') { return $null }
+    $name = $Matches[1]
+    # URL ssh:// ou forma curta host:caminho. Host de 2+ caracteres: `C:/repo` é caminho do Windows.
+    if ($name -ne 'github.com' -and "$url" -match '^(?:ssh://(?:[^@/]+@)?|(?:[^@/:]+@)?(?=[^/:]+:(?!//)))[a-z0-9][^/:]+' -and
+        (Get-Command ssh -ErrorAction SilentlyContinue)) {
+        $line = ssh -G -- $name 2>$null | Where-Object { $_ -match '^hostname\s+\S' } | Select-Object -First 1
+        if ($line) { $name = ($line -split '\s+')[1] }
+    }
+    $name = $name.ToLowerInvariant()
+    if ($name -eq 'ssh.github.com') { return 'github.com' }   # SSH do GitHub pela porta 443
+    return $name
 }
 
 function Test-CiOfferApplicable {
     <#
     .SYNOPSIS
         O /setup e o /adapt devem OFERECER o CI neste projeto? Só com remote no github.com, sem CI
-        nenhum (GitHub, GitLab ou Azure), fora de monorepo e sem stack que dependa de credencial.
+        nenhum (Get-ProjectHygiene), fora de monorepo e sem stack que dependa de credencial.
         Cada recusa vem com o motivo, para o agente dizer ao usuário em vez de ficar calado.
     .OUTPUTS
         [pscustomobject] { Offer; Reasons[]; Tech[]; Caveats[] }
@@ -126,6 +150,7 @@ function Test-CiOfferApplicable {
     }
     if ($tech -contains 'docker') { $caveats.Add('há Docker/compose: pergunte se os testes sobem algum serviço (banco, API); se sim, não ofereça') }
     if ($tech -contains 'godot') { $caveats.Add('há Godot: o runner não tem a engine; o job precisa baixar o binário (e os export templates, se o teste exporta) antes do comando de teste') }
+    foreach ($t in $tech) { if ($script:CiRuntimeCaveats.Contains($t)) { $caveats.Add($script:CiRuntimeCaveats[$t]) } }
     if ($tech.Count -eq 0) { $caveats.Add('nenhuma stack reconhecida: o runner não ganha setup de runtime') }
 
     return [pscustomobject]@{
@@ -150,9 +175,7 @@ function Test-CiNudgeApplicable {
     param([Parameter(Mandatory)][string]$Root)
 
     if (Test-Path -LiteralPath (Join-Path $Root $script:CiDeclinedMarker) -PathType Leaf) { return $false }
-    foreach ($f in '.gitlab-ci.yml', 'azure-pipelines.yml') {
-        if (Test-Path -LiteralPath (Join-Path $Root $f) -PathType Leaf) { return $false }
-    }
+    if (@(Get-OtherCiFile -Root $Root).Count -gt 0) { return $false }
     $wf = Join-Path $Root '.github' 'workflows'
     if (Test-Path -LiteralPath $wf -PathType Container) {
         if (@(Get-ChildItem -LiteralPath $wf -File -ErrorAction SilentlyContinue |

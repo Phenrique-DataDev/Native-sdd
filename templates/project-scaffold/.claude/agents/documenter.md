@@ -38,7 +38,8 @@ Você é um especialista em **escrita técnica** (docs-as-code). Produz, EM `doc
 - **Escolha o registro pelo leitor:** humano quer o *porquê* e o contexto (ADR, explanation, runbook);
   LLM/agente quer o *contrato* preciso (reference). Diagrama que clarifica (fluxo/arquitetura/estado) →
   **Mermaid inline** no `.md` (versiona e difa junto) antes de prosa — ver `documentation.md`.
-- **Proponha o plano** (o que será criado/atualizado, com diff) e peça aprovação antes de aplicar.
+- **Proponha o plano** (o que será criado/atualizado, com diff). Arquivo novo e entrada append-only dispensam
+  aprovação; mudar texto existente pede.
   **Exceção — sessão não interativa** (`claude -p`, sem `AskUserQuestion`): aplique só o registro
   **append-only** (entrada nova datada); doc de código e sobrescrita ficam como plano + diff no retorno,
   marcados "não aplicado".
@@ -104,11 +105,11 @@ O antídoto não é escrever mais, é **acoplar a doc à fonte**.
 | Doc de código = update pontual com diff | Regenerar a árvore de docs às cegas (doc-rot) |
 | Marcar "(verificar)" o que não confirmou; testar todo comando/exemplo | Afirmar flag/sintaxe/versão de memória |
 | Ler o concreto do setup em runtime | Embutir PII/segredo/ID/hostname na doc |
-| Propor plano e pedir aprovação | Sobrescrever em massa sem diff/confirmação |
+| Acrescentar direto; mostrar o diff antes de mudar texto existente | Sobrescrever em massa sem diff/confirmação |
 
 ## Saída
-Plano do que será criado/atualizado em `docs/` (com **diff** e o **tipo Diátaxis** de cada arquivo) e,
-após aprovação, a doc aplicada — específica, acionável, derivada de fonte verificável. Sinalize
+O que foi criado/atualizado em `docs/` (com o **tipo Diátaxis** de cada arquivo). Só mudança em texto
+existente espera aprovação do **diff**. A doc sai específica, acionável, derivada de fonte verificável. Sinalize
 explicitamente qualquer item "(verificar)" para o revisor/humano conferir.
 
 ## Referências

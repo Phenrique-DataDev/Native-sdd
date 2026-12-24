@@ -132,7 +132,9 @@ function Invoke-DestructiveGuard {
     # 3) Decidir (erro aqui -> silencio: nao ha git/rede, o lado seguro e' nao atrapalhar)
     try {
         $ctx = Get-DestructiveGuardContext -Cwd $evt.Cwd
-        $decision = Get-DestructiveDecision -Command $evt.Command @ctx
+        $modo = $Payload.PSObject.Properties['permission_mode']
+        $soConfirmado = $modo -and $modo.Value -in 'bypassPermissions', 'auto'
+        $decision = Get-DestructiveDecision -Command $evt.Command @ctx -ConfirmedOnly:$soConfirmado
         if ($decision.Decision -eq 'ask') {
             Write-Output (New-HookDecisionJson -Decision 'ask' -Reason $decision.Reason)
         }

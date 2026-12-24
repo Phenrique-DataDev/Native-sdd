@@ -365,6 +365,9 @@ guard_expand() {
   rest="${rest//\$\$/0}"; rest="${rest//\$\{RANDOM\}/0}"; rest="${rest//\$\{BASHPID\}/0}"; rest="${rest//\$\{PPID\}/0}"
   while [[ $rest =~ $re_pid ]]; do rest="${BASH_REMATCH[1]}0${BASH_REMATCH[3]}"; done
   if [[ $rest != *'$'* ]]; then _GE="$rest"; return 0; fi
+  # `${X:?}` e' `${X}` que nunca chega vazio.
+  local re_req='^(.*[$][{][A-Za-z_][A-Za-z0-9_]*):[?][^}]*[}](.*)$'
+  while [[ $rest =~ $re_req ]]; do rest="${BASH_REMATCH[1]}"'}'"${BASH_REMATCH[2]}"; done
   while [[ $rest =~ $re ]]; do
     m="${BASH_REMATCH[0]}"; name="${BASH_REMATCH[1]}"; name="${name#\{}"; name="${name%\}}"
     pre="${rest%%"$m"*}"
@@ -442,6 +445,46 @@ is_destructive_git() {
   return 1
 }
 
+# PURA: `git worktree remove` com --force -> 0 e o alvo em _GW ('' = ilegivel). Espelha Get-ForcedWorktreeTarget.
+# Sem --force o proprio git recusa worktree com mudanca; com ele, o nao-commitado some (2026-12-24).
+guard_forced_worktree() {
+  local tok args force=1 alvo="" re_f='^(--force|-f+)$' re_q="[\"'\$\`~*?{]"
+  local re='(^|[[:space:]])git([[:space:]]+(-[Cc]|--git-dir|--work-tree|--namespace|--config-env)[[:space:]]+[^[:space:]]+|[[:space:]]+-[^[:space:]]+)*[[:space:]]+worktree[[:space:]]+remove[[:space:]]+(.+)$'
+  _GW=""
+  [[ ${1-} =~ $re ]] || return 1
+  args="${BASH_REMATCH[4]}"
+  for tok in $args; do
+    if [[ $tok =~ $re_f ]]; then force=0; continue; fi
+    case "$tok" in -*) continue ;; esac
+    [ -n "$alvo" ] && continue
+    while [[ $tok == *')' ]]; do tok="${tok%)}"; done
+    alvo="$tok"
+  done
+  [ "$force" -eq 0 ] || return 1
+  case "$alvo" in
+    \"*\") alvo="${alvo#\"}"; alvo="${alvo%\"}" ;;
+    \'*\') alvo="${alvo#\'}"; alvo="${alvo%\'}" ;;
+  esac
+  [[ $alvo =~ $re_q ]] || _GW="$alvo"     # aspas partidas (espaco no caminho), variavel, glob
+  return 0
+}
+
+# I/O (so leitura): o worktree esta limpo? Duvida (nao existe, git falhou) = 1. Espelha Test-WorktreeIsClean.
+guard_worktree_is_clean() {
+  local base="${1-}" t="${2-}" out
+  [ -n "$t" ] || return 1
+  t="${t//\\//}"
+  case "$t" in
+    /*|[A-Za-z]:*) guard_norm_path "$t"; t="$_GP" ;;
+    *) [ -n "$base" ] || return 1; t="${base%/}/$t" ;;
+  esac
+  # Prefixo nao vazio = pasta dentro de OUTRO repositorio: o status nao falaria deste worktree.
+  out="$(git -C "$t" rev-parse --show-prefix 2>/dev/null)" || return 1
+  [ -z "$out" ] || return 1
+  out="$(git -C "$t" status --porcelain --untracked-files=normal 2>/dev/null)" || return 1
+  [ -z "$out" ]
+}
+
 # PURA: o segmento e' um `chmod` recursivo com modo perigoso? Espelha Test-IsRiskyChmod.
 is_risky_chmod() {
   local seg="${1-}" tok has_rec=0 has_mode=0
@@ -456,6 +499,61 @@ is_risky_chmod() {
     esac
   done
   [ "$has_rec" -eq 1 ] && [ "$has_mode" -eq 1 ]
+}
+
+# PURA: `git checkout`/`switch` que descarta o working tree por FLAG (`-f`, `--force`,
+# `--discard-changes`)? Espelha Test-IsForcedGit (GUARD_EQUIVALENTES_DESTRUTIVOS).
+is_forced_git() {
+  local tok args forced=1 ddash=0 re_f='^(--force|--discard-changes|-[qldm]?f[A-Za-z]*)$'
+  local re='(^|[[:space:]])git([[:space:]]+(-[Cc]|--git-dir|--work-tree|--namespace|--config-env)[[:space:]]+[^[:space:]]+|[[:space:]]+-[^[:space:]]+)*[[:space:]]+(checkout|switch)[[:space:]]+(.+)$'
+  [[ ${1-} =~ $re ]] || return 1
+  args="${BASH_REMATCH[5]}"
+  for tok in $args; do
+    [ "$ddash" -eq 1 ] && return 1          # ha caminho depois do `--`
+    if [ "$tok" = "--" ]; then ddash=1; continue; fi
+    tok="${tok//\"/}"; tok="${tok//\'/}"
+    [[ $tok =~ $re_f ]] && forced=0         # `-bfix`/`-cfix`: o `f` e' o nome da branch
+  done
+  return "$forced"
+}
+
+# PURA: `chmod` recursivo com modo IGUAL a 777/666/000 em outra grafia (`0777`, `ugo+rwx`, `a=rw`)?
+# Espelha Test-IsEquivalentChmod (GUARD_EQUIVALENTES_DESTRUTIVOS).
+is_equivalent_chmod() {
+  local tok args rec=0 mode="" who op perm re='(^|[[:space:]])chmod[[:space:]]+(.+)$'
+  local re_r='^(--recursive|-[A-Za-z]*R[A-Za-z]*)$' re_o='^0*(777|666|0)$' re_s='^([ugoa]+)([-+=])([rwx]*)$'
+  [[ ${1-} =~ $re ]] || return 1
+  args="${BASH_REMATCH[2]}"
+  for tok in $args; do
+    if [[ $tok =~ $re_r ]]; then rec=1; continue; fi
+    case "$tok" in -*) ;; *) [ -n "$mode" ] || mode="$tok" ;; esac
+  done
+  [ "$rec" -eq 1 ] || return 1
+  [[ $mode =~ $re_o ]] && return 0
+  [[ $mode =~ $re_s ]] || return 1
+  who="${BASH_REMATCH[1]}"; op="${BASH_REMATCH[2]}"; perm="${BASH_REMATCH[3]}"
+  case "$who" in *a*) ;; *) case "$who" in *u*) ;; *) return 1 ;; esac
+    case "$who" in *g*) ;; *) return 1 ;; esac
+    case "$who" in *o*) ;; *) return 1 ;; esac ;;
+  esac
+  [ "$op" = "=" ] && [ -z "$perm" ] && return 0
+  case "$perm" in *r*) ;; *) return 1 ;; esac
+  case "$perm" in *w*) ;; *) return 1 ;; esac
+  case "$perm" in *x*) return 0 ;; esac
+  [ "$op" = "=" ]
+}
+
+# PURA: alguma das formas acima e' COMANDO de fato (fora de aspas, heredoc e comentario)? Espelha
+# Test-HasEquivalentForm. O filtro em regex evita os forks do split no comando comum.
+has_equivalent_form() {
+  local v="${1-}" seg
+  local re_g="(checkout|switch)[[:space:]]([^;&|$GUARD_NL]*[[:space:]])?[\"']?(-[qldm]?f|--force|--discard-changes)"
+  local re_c="chmod[[:space:]]([^;&|$GUARD_NL]*[[:space:]])?(0+|0*(777|666)|[ugoa]+[-+=][rwx]*)([[:space:]]|\$)"
+  [[ $v =~ $re_g ]] || [[ $v =~ $re_c ]] || return 1
+  while IFS= read -r seg; do
+    if is_forced_git "$seg" || is_equivalent_chmod "$seg"; then return 0; fi
+  done <<< "$(split_command_segment "$(printf '%s\n' "$v" | LC_ALL=C sed -E 's/(^|[[:space:]])#.*$//')")"
+  return 1
 }
 
 # PURA: alvos de um `chmod` (nao-flag depois do MODO), 1 por linha. Espelha Get-ChmodTarget.
@@ -664,6 +762,109 @@ _guard_under_temp() {
   return "$rc"
 }
 
+# PURA: apagar isto e' estrago CONFIRMADO? So com GUARD_CONFIRMED_ONLY=1 (bypassPermissions/auto), e so
+# para alvo que ja deu "arriscado". Espelha Test-IsCriticalTarget (GUARD_IGNORA_O_MODO): raiz, 1o nivel,
+# home e filho direto, pasta de sistema, a cwd ou acima, `$X/` e `$X/*`. Le GUARD_CTX_CWD/GUARD_CTX_HOME.
+guard_is_critical_target() {
+  local t="${1-}" b n k h
+  local re_br='^\$\{([Ee][Nn][Vv]:)?([A-Za-z_][A-Za-z0-9_]*)(:\?[^}]*)?\}(.*)$' re_env='^\$[Ee][Nn][Vv]:(.*)$'
+  local re_home='^\$([Hh][Oo][Mm][Ee]|[Uu][Ss][Ee][Rr][Pp][Rr][Oo][Ff][Ii][Ll][Ee])(/.*)?$'
+  local re_var='^\$[A-Za-z_][A-Za-z0-9_]*(.*)$' re_tail='^/*[.]?[*]*$'
+  local re_dot='^([.]/+|([.][.]/+)+)?([.][.]?/*|[.]?[*]+|[.][.]?/+[.]?[*]+)?$' re_glob='^(.*[^/])?/+[.]?[*]+$'
+  local re_til='^~[^/]*(/[^/]+)?$' re_abs='^(/|[A-Za-z]:)' re_top='^(/|[A-Z]:/)[^/]*$'
+  local re_sys='^/(etc|usr|bin|sbin|lib|lib32|lib64|boot|dev|proc|sys|System|Library)/'
+  local re_win='^[a-z]:/(windows|program files|program files [(]x86[)]|programdata)/'
+  t="${t//\"/}"; t="${t//\'/}"; t="${t//\\//}"
+  t="${t#"${t%%[![:space:]]*}"}"; t="${t%"${t##*[![:space:]]}"}"
+  if [[ $t =~ $re_br ]]; then t="\$${BASH_REMATCH[2]}${BASH_REMATCH[4]}"
+  elif [[ $t =~ $re_env ]]; then t="\$${BASH_REMATCH[1]}"; fi
+  if [[ $t =~ $re_home ]]; then t="~${BASH_REMATCH[2]}"; fi
+  if [[ $t =~ $re_var ]]; then
+    b="${BASH_REMATCH[1]}"
+    if [ -z "$b" ]; then guard_pure_var "$t" && return 1; return 0; fi
+    [[ $b =~ $re_tail ]]; return $?
+  fi
+  [[ $t =~ $re_dot ]] && return 0
+  b="$t"
+  if [[ $b =~ $re_glob ]]; then b="${BASH_REMATCH[1]}"; fi
+  while [ "${#b}" -gt 1 ] && [[ $b == */ ]]; do b="${b%/}"; done
+  case "$b" in
+    '~'*) [[ $b =~ $re_til ]]; return $? ;;
+    ''|/|[A-Za-z]:) return 0 ;;
+  esac
+  [[ $b =~ $re_abs ]] || return 1
+  guard_norm_path "$b"; n="$_GP"
+  [[ $n =~ $re_top ]] && return 0
+  [[ $n =~ $re_sys ]] && return 0
+  guard_path_key "$n"; k="$_GK"
+  [[ $k =~ $re_win ]] && return 0
+  if [ -n "${GUARD_CTX_HOME-}" ]; then
+    guard_norm_path "$GUARD_CTX_HOME"; guard_path_key "$_GP"; h="$_GK"
+    case "$h/" in "$k/"*) return 0 ;; esac
+    [ "${k%/*}" = "$h" ] && return 0
+  fi
+  if [ -n "${GUARD_CTX_CWD-}" ]; then
+    guard_norm_path "$GUARD_CTX_CWD"; guard_path_key "$_GP"
+    case "$_GK/" in "$k/"*) return 0 ;; esac
+  fi
+  return 1
+}
+
+# Este alvo arriscado pergunta? Fora de bypassPermissions/auto, sempre.
+_guard_asks_for() { [ "${GUARD_CONFIRMED_ONLY:-0}" != 1 ] || guard_is_critical_target "$1"; }
+
+# PURA: os corpos de `bash -c "..."`/`eval '...'` em GUARD_BODIES, cada um com o que veio antes. Espelha
+# Get-GuardShellCBody (GUARD_CEGO_EM_SHELL_C, 2026-12-24): a aspa colada (`"rm`) escondia o comando.
+_GUARD_SHELL_C='((^|[[:space:];&|(/\])((ba|z|k|da)?sh|[Pp]wsh|[Pp]ower[Ss]hell)(\.exe)?([[:space:]]+-[^[:space:]]+([[:space:]]+[^-[:space:]][^[:space:]]*)?)*[[:space:]]+-[A-Za-z]*[cC]([oO][mM][mM][aA][nN][dD])?[[:space:]]*|(^|[[:space:];&|(])eval[[:space:]]+)[$]?'
+_guard_odd_backslash() {   # termina em numero impar de `\`?
+  local t="${1##*[!\\]}"
+  [ $(( ${#t} % 2 )) -eq 1 ]
+}
+guard_shell_c_bodies() {
+  local rest="${1-}" out="" pre="" p q body s closed antes
+  local re_end="${_GUARD_SHELL_C}\$" re_box='(^|[[:space:];&|(/])(docker|podman|nerdctl|kubectl)[[:space:]][^;&|'"$GUARD_NL"']*$'
+  local re_perigo='([rR][mM]|[cC][hH][mM][oO][dD]|[gG][iI][tT]|[cC][uU][rR][lL]|[wW][gG][eE][tT]|[fF][eE][tT][cC][hH]|[iI][eE][xX]|[eE][xX][pP][rR][eE][sS][sS][iI][oO][nN]|[rR][eE][mM][oO][vV][eE]-[iI][tT][eE][mM]|[rR][iI]|[dD][eE][lL]|[eE][rR][aA][sS][eE]|[rR][dD]|[sS][hH]|[eE][vV][aA][lL])'
+  GUARD_BODIES=()
+  while :; do
+    p="${rest%%[\"\']*}"
+    [ "$p" != "$rest" ] || break
+    pre="$pre$p"; q="${rest:${#p}:1}"; rest="${rest:$(( ${#p} + 1 ))}"
+    if _guard_odd_backslash "$p"; then pre="$pre$q"; continue; fi
+    body=""; closed=0
+    while :; do
+      s="${rest%%"$q"*}"
+      if [ "$s" = "$rest" ]; then break; fi
+      rest="${rest:$(( ${#s} + 1 ))}"; body="$body$s"
+      if [ "$q" = '"' ] && _guard_odd_backslash "$s"; then body="$body$q"; continue; fi
+      closed=1; break
+    done
+    [ "$closed" -eq 1 ] || break      # aspa sem par
+    if [[ $pre =~ $re_end ]]; then
+      antes="$out${pre%"${BASH_REMATCH[0]}"}"
+      if ! [[ $antes =~ $re_box ]]; then
+        out="$out$pre$q$body$q"; pre=""
+        if [ "$q" = '"' ]; then
+          s='\"'; body="${body//"$s"/\"}"; s='\$'; body="${body//"$s"/\$}"
+          s='\`'; body="${body//"$s"/\`}"; s='\\'; body="${body//"$s"/\\}"
+        fi
+        [[ $body =~ $re_perigo ]] || continue      # sem estas palavras, nada no corpo pode pedir
+        if [ -n "${antes//[[:space:]]/}" ]; then
+          antes="$(printf '%s' "$antes" | sed -E 's/(^|[[:blank:](])(rm|chmod|git|[Rr]emove-[Ii]tem|ri|del|erase|rd|rmdir|curl|wget|fetch)([[:space:]]|$)/\1:\3/g')"
+        fi
+        GUARD_BODIES[${#GUARD_BODIES[@]}]="$antes$GUARD_NL$body"
+        continue
+      fi
+    fi
+    out="$out$pre$q$body$q"; pre=""
+  done
+}
+
+# PURA: `export A=1 B="$S/x"` vira um export por nome. Espelha Split-GuardExport. Le e grava _GA.
+guard_split_export() {
+  case "$_GA" in *export[[:space:]]*) ;; *) return 0 ;; esac
+  _GA="$(printf '%s\n' "$_GA" | sed -E -e ':a' -e "s/(^|[;&|(])([[:blank:]]*)export[[:blank:]]+([A-Za-z_][A-Za-z0-9_]*=(\"[^\"]*\"|'[^']*'|[^[:space:]\"'\`;&|()]*))[[:blank:]]+([A-Za-z_][A-Za-z0-9_]*=)/\1\2export \3; export \5/" -e 'ta')"
+}
+
 # PURA: comando -> decisao. Echoa o motivo (stdout) e retorna 0 p/ ASK, 1 p/ pass. Espelha Get-DestructiveDecision.
 # Contexto OPCIONAL (GUARD_RM_ESCOPO, D1): $2=cwd $3=home $4=TEMP/TMP/TMPDIR do hook (NOME<TAB>valor
 # por linha) $5..=temps. Sem contexto, nenhuma raiz segura: todo absoluto e' `ask`.
@@ -679,16 +880,27 @@ get_destructive_decision() {
 }
 
 _destructive_decision() {
-  local cmd="${1-}" cwd="${2-}" home="${3-}" envvars="${4-}" seg t r names v raw analise temp0="" need=0
+  local cmd="${1-}" cwd="${2-}" home="${3-}" envvars="${4-}" seg t r names v raw analise temp0="" need=0 equiv=0 wtremove=0
   local re_rm='(^|[[:space:]])(rm|chmod)([[:space:]]|$)' re_git='(^|[[:space:]])git([[:space:]]|$)' re_gsub='(^|[[:space:]])(clean|restore|checkout|stash)([[:space:]]|$)'
+  local re_wt='(^|[^A-Za-z0-9_])worktree[[:space:]]+remove[[:space:]]'
   local re_cd='^[[:space:]]*(\(?)[[:space:]]*cd([[:space:]]+([^[:space:]]+))?[[:space:]]*$'
   local re_gitc='(^|[[:space:]])git[[:space:]]+-C[[:space:]]+([^[:space:]]+)'
   local curdir="" substack="" dir sv risky
   [ -z "${cmd//[[:space:]]/}" ] && return 1
+  local re_shc="${_GUARD_SHELL_C}[\"']"
   local dlview="$cmd" codigo=0 base="$cmd"
   # GUARD_MENOS_PEDIDOS: `eval `/`source ` em PROSA (heredoc, commit message) nao e' codigo: confirma no
   # texto SEM aspas/heredoc. O que de fato executa (`bash -c "..."`, `bash <<EOF`, `iex "..."`) segue visivel.
   remove_quoted_text "$cmd"
+  # O `-c` tem de sobrar no texto SEM aspas/heredoc: ali ele e' comando, e nao citacao.
+  if [[ $_GQ =~ $re_shc ]]; then
+    guard_shell_c_bodies "$cmd"
+    if [ "${#GUARD_BODIES[@]}" -gt 0 ]; then
+      local -a bodies; bodies=("${GUARD_BODIES[@]}")
+      for t in "${bodies[@]}"; do _destructive_decision "$t" "${@:2}" && return 0; done
+      remove_quoted_text "$cmd"
+    fi
+  fi
   if runs_string_as_code "$cmd" && runs_string_as_code "$_GQ"; then codigo=1; else dlview="$_GQ"; fi
   if [ "$codigo" -eq 0 ]; then remove_heredoc_bodies "$cmd"; base="$_GH"; fi
   if is_download_to_shell "$dlview"; then
@@ -710,12 +922,14 @@ _destructive_decision() {
   done <<< "$envvars"
   GUARD_VARS=""; GUARD_POISON=""; analise="$base"
   if [ -n "$cwd" ]; then guard_norm_path "$cwd"; case "$_GP" in /*|[A-Z]:/*) curdir="$_GP" ;; esac; fi
+  has_equivalent_form "$dlview" && equiv=1
+  [[ $dlview =~ $re_wt ]] && wtremove=1
   # Variavel so importa para alvo de `rm`: sem `$` ou sem `rm`, nada disso muda a decisao (e o
   # heredoc marcado nao muda a deteccao de rm/git/chmod) -- pula o trabalho caro.
   # cd/git so pagam a analise com git destrutivo possivel (+150-250 ms medido). Espelha o $need do .ps1.
-  if [[ $base == *'$'* ]] && { [[ $base =~ $re_rm ]] || { [[ $base =~ $re_git ]] && [[ $base =~ $re_gsub ]]; }; }; then
+  if [[ $base == *'$'* ]] && { [ "$equiv" -eq 1 ] || [[ $base =~ $re_rm ]] || { [[ $base =~ $re_git ]] && [[ $base =~ $re_gsub ]]; }; }; then
     need=1
-    guard_analysis_text "$base"; analise="$_GA"
+    guard_analysis_text "$base"; guard_split_export; analise="$_GA"
     guard_poisoned_names "$analise"
   fi
   while IFS= read -r seg; do
@@ -753,7 +967,7 @@ _destructive_decision() {
         guard_expand "$t"; r="$_GE"
         # GUARD_MENOS_PEDIDOS: `rm -rf "$X"` com X que o comando nunca define (env/argumento) passa.
         if guard_pure_var "$r" && ! guard_name_defined "$analise" "$_GPV"; then continue; fi
-        if is_risky_target "$r"; then
+        if is_risky_target "$r" && _guard_asks_for "$r"; then
           # D11: mostra o que sera apagado de fato quando houve substituicao.
           if [ "$r" != "$t" ]; then t="$t (= $r)"; fi
           names="${names:+$names, }$t"
@@ -768,30 +982,39 @@ _destructive_decision() {
       names=""
       while IFS= read -r t; do
         [ -n "$t" ] || continue
-        is_risky_target "$t" && names="${names:+$names, }$t"
+        is_risky_target "$t" && _guard_asks_for "$t" && names="${names:+$names, }$t"
       done <<< "$(remove_item_targets "$seg")"
       if [ -n "$names" ]; then
         printf 'Comando destrutivo (Remove-Item recursivo de alvo arriscado): %s. Confirmacao exigida.' "$names"
         return 0
       fi
     fi
-    if is_risky_chmod "$seg"; then
+    if is_risky_chmod "$seg" || { [ "$equiv" -eq 1 ] && is_equivalent_chmod "$seg"; }; then
       risky=0
       while IFS= read -r t; do
         [ -n "$t" ] || continue
         guard_expand "$t"
-        if is_risky_chmod_target "$_GE"; then risky=1; break; fi
+        t="$_GE"; if is_risky_chmod_target "$t" && _guard_asks_for "$t"; then risky=1; break; fi
       done <<< "$(chmod_targets "$seg")"
       if [ "$risky" -eq 1 ]; then
         printf '%s' 'Permissao recursiva perigosa (chmod -R 777/666/000). Confirmacao exigida.'
         return 0
       fi
     fi
-    if is_destructive_git "$seg"; then
+    if is_destructive_git "$seg" || { [ "$equiv" -eq 1 ] && is_forced_git "$seg"; }; then
       dir="$curdir"
       if [[ $seg =~ $re_gitc ]]; then guard_resolve_dir "${BASH_REMATCH[2]}" "$curdir"; dir="$_GD"; fi
       if ! _guard_under_temp "$dir"; then
-        printf '%s' 'Git destrutivo de working-tree/stash (clean -f / restore / checkout -- / stash drop). Confirmacao exigida.'
+        printf '%s' 'Git destrutivo de working-tree/stash (clean -f / restore / checkout -- ou -f / switch -f / stash drop). Confirmacao exigida.'
+        return 0
+      fi
+    fi
+    if [ "$wtremove" -eq 1 ] && guard_forced_worktree "$seg"; then
+      dir="$curdir"
+      if [[ $seg =~ $re_gitc ]]; then guard_resolve_dir "${BASH_REMATCH[2]}" "$curdir"; dir="$_GD"; fi
+      guard_resolve_dir "$_GW" "$dir"
+      if ! _guard_under_temp "$_GD" && ! guard_worktree_is_clean "$dir" "$_GW"; then
+        printf '%s' 'git worktree remove --force com trabalho nao commitado (ou estado desconhecido). Confirmacao exigida.'
         return 0
       fi
     fi

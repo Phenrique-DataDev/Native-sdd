@@ -93,6 +93,7 @@
 | **Domínios de KB** | {ex.: sql, python, dbt, warehouse} | {padrões a consultar} |
 | **Impacto de infra/IaC** | {novo \| modifica \| nenhum \| TBD} | {…} |
 | **Componente LLM** | {não \| sim: o que o modelo decide} | {sim pede o `## Eval Set` acima} |
+| **Dado pessoal** | {não \| sim: quais} | {se sim: para que serve, por quanto tempo fica, como se apaga} |
 
 ## Assumptions
 

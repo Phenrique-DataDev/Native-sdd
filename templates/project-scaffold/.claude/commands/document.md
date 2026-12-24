@@ -23,10 +23,12 @@ registro de acontecimentos, referência/notas.
 1. **Fan-out:** invoque o subagent `documenter` via a ferramenta `Agent` (um por área/alvo quando fizer
    sentido paralelizar) — contexto próprio, lê o código real e propõe a doc.
 2. **Plano/diff:** o `documenter` devolve o **plano** do que será criado/atualizado em `docs/`, com **diff**.
-3. **Aprovação:** mostre o plano e **peça confirmação** (`AskUserQuestion`: aplicar tudo / escolher / cancelar).
+3. **Aprovação só para o que muda texto existente.** Arquivo novo e entrada acrescentada ao fim de um
+   registro são aplicados direto e listados no relatório. Doc de código e sobrescrita: mostre o diff e
+   **peça confirmação** uma vez, em lote (`AskUserQuestion`: aplicar tudo / escolher / cancelar).
    **Sem `AskUserQuestion`** (sessão não interativa, `claude -p`): não pare no plano — siga o passo 4 na
    modalidade "sem aprovação" abaixo.
-4. **Aplica:** só após aprovação, escreve em `docs/` — **nunca-destrutivo**: registros são **append-only**
+4. **Aplica:** escreve em `docs/` — **nunca-destrutivo**: registros são **append-only**
    (entrada nova datada, nunca reescreve o passado); doc de código é update **pontual** do trecho tocado,
    nunca regenera a árvore. Faça backup quando sobrescrever.
    **Sem aprovação possível (sessão não interativa):** aplique **só** o que é append-only — entrada nova
@@ -46,7 +48,7 @@ registro de acontecimentos, referência/notas.
 ## O que NÃO fazer
 - Escrever conhecimento curado/agente-facing — isso é KB (`/train-kb`), não `docs/`.
 - Regenerar a árvore de docs inteira (doc-rot) — atualize só o trecho tocado.
-- Aplicar mudança sem mostrar o plano/diff e obter aprovação — exceto o registro **append-only** em
-  sessão não interativa (passo 4), que não destrói nada.
+- Mudar texto existente sem mostrar o diff e obter aprovação. Registro **append-only** (passo 4) vai
+  direto: não destrói nada.
 
 **Próximo passo:** `/sync-context` (reindexa `docs/`).

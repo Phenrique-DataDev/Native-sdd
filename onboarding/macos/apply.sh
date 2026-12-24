@@ -14,16 +14,12 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 . "$SCRIPT_DIR/../posix/apply-common.sh"
 
 # O A1 roda em processo filho: o brew que ele instalou (ou que já existia) não está no PATH DESTE
-# processo, e o miolo pwsh precisa do node/npx dele (context7) e do ~/.local/bin (claude).
+# processo, e o miolo pwsh precisa do node/npx dele (context7). O ~/.local/bin é do apply-common.sh.
 posix_after_a1() {
   local b
   for b in /opt/homebrew/bin/brew /usr/local/bin/brew; do
     if [ -x "$b" ]; then eval "$("$b" shellenv)"; break; fi
   done
-  case ":$PATH:" in
-    *":$HOME/.local/bin:"*) ;;
-    *) export PATH="$HOME/.local/bin:$PATH" ;;
-  esac
 }
 
 posix_apply_main 'macOS' "$SCRIPT_DIR/install-clis.sh" "${BASH_SOURCE[0]}" "$@"

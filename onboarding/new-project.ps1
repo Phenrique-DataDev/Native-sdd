@@ -49,9 +49,9 @@
         têm `paths:` e custam 0 de always-on), dos hooks instala o curation-nudge e o
         complementary-repo-guard (o backstop do /complementary-repos, que entra junto com o command),
         e não entrega /orchestrate, /max, /peers (o hook que o alimenta fica fora) nem as posturas da
-        orquestração. Economia medida com tools/rules-budget.ps1: ~12k chars
-        (~6k tokens) de contexto always-on — 20.837 tok no full contra 14.732 no mvp, sem o ~/.claude de quem mede (2026-10-17).
-  full  Tudo — o scaffold completo (~21k tokens de rules always-on + os 3 hooks de processo).
+        orquestração. Economia medida com tools/rules-budget.ps1: ~10k chars
+        (~5k tokens) de contexto always-on — 19.300 tok no full contra 14.046 no mvp, sem o ~/.claude de quem mede (2026-12-24).
+  full  Tudo — o scaffold completo (~19k tokens de rules always-on + os 3 hooks de processo).
         Opt-in, para projeto que já sabe que vai viver sob SDD por muito tempo.
 
   POR QUE O DEFAULT TROCOU (auditoria externa da v0.10.61, 2026-09-19). Três medições independentes
@@ -822,9 +822,23 @@ if (Test-Path -LiteralPath (Join-Path $DestRoot '.git')) {
         # hooksPath ja certo e somavam em "Planejado" (NITS_UPDATE_E_SHIP_GATE, 2026-12-19).
         $current = (git -C $DestRoot config --local --get core.hooksPath 2>$null)
         $jaAponta = ($LASTEXITCODE -eq 0 -and $current -and $current.Trim() -eq '.githooks')
+        # O git lê uma pasta de ganchos só: apontar para .githooks desligava calado os do Husky, do
+        # Lefthook etc. e ainda imprimia [OK]. Agora não troca, e diz como somar a varredura.
+        $alheio = if ($jaAponta) { $null } else { Get-ForeignGitHook -Root $DestRoot }
         if ($jaAponta) {
             Write-Step SKIP 'core.hooksPath ja aponta para .githooks'
             $summary.Skipped++
+        }
+        elseif ($alheio -and $alheio.HasScan) {
+            Write-Step SKIP "o projeto usa os proprios ganchos, e $($alheio.Edit) ja chama a varredura de segredos"
+            $summary.Skipped++
+        }
+        elseif ($alheio) {
+            $comoSomar = if ($alheio.OnlyLfs) { 'sao so os do Git LFS; rode: git config core.hooksPath .githooks && git lfs install (e commite os que ele gravar em .githooks/)' }
+                         else { "para ligar a varredura, chame isto no pre-commit, em $($alheio.Edit): sh .githooks/pre-commit" }
+            $aviso = "o projeto ja tem ganchos de git [$($alheio.Source)]: core.hooksPath mantido, e o pre-commit anti-segredo NAO esta ativo. $comoSomar"
+            if ($Check -or $DryRun) { Write-Step INFO $aviso }
+            else { Write-Step WARN $aviso; $summary.Warn++ }
         }
         elseif ($Check)  { Write-Step INFO 'git config core.hooksPath .githooks (faltando/atualizar)' }
         elseif ($DryRun) { Write-Step DRY  'git config core.hooksPath .githooks' }

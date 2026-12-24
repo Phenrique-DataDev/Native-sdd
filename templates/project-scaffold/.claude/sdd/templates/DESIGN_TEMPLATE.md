@@ -114,6 +114,7 @@ confiável — diga onde cada um é validado antes do sink}
 ## Localização e infra
 - **Onde o código mora:** {caminho}
 - **Mudanças de infra/IaC:** {recursos novos/alterados ou N/A}
+- **Volta atrás:** {só com migração de dados, contrato público ou deploy, senão apague a linha: como desfazer, até quando dá e o que se perde}
 
 ---
 

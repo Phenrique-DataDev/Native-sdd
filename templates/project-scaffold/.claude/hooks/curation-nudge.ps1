@@ -137,10 +137,13 @@ function Get-StalenessSignals {
         # bastou: ele fala de CURADORIA, nao de "nao trabalhe ainda". A alternativa menor -- mover a
         # frase para o topo do AGENTS.md -- ja esta descartada por leitura: ela ja e a primeira
         # secao de la.
+        #
+        # 2026-12-23 (mantenedor): o que se cobra e o AVISO, nao a parada. Parar para o /setup custava a
+        # sessao inteira em tarefa que nao depende do contexto; a stack sai do repositorio.
         if ($null -ne (Get-PropOrNull $cs 'ProjectInitialized') -and -not [bool](Get-PropOrNull $cs 'ProjectInitialized')) {
             $signals += [pscustomobject]@{
                 Signal  = 'nao-inicializado'
-                Detail  = 'PROJETO NAO INICIALIZADO (project-context.md em status: template). Sessao nao interativa (`claude -p`, sem AskUserQuestion): o /setup nao pode rodar aqui, entao NAO PARE: faca a tarefa pedida e avise do /setup na primeira linha e ao final. So em sessao interativa: avise o usuario ANTES de executar qualquer trabalho, inclusive tarefa pequena'
+                Detail  = 'PROJETO NAO INICIALIZADO (project-context.md em status: template). NAO PARE: faca a tarefa pedida, com a stack deduzida do repositorio, e avise do /setup na primeira linha e ao final, inclusive em tarefa pequena. So /audit-agents e /train-kb exigem o /setup antes'
                 Command = '/setup'
             }
         }

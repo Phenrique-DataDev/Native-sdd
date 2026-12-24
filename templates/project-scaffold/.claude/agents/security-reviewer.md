@@ -33,6 +33,7 @@ Cubra, em profundidade, os eixos do **OWASP Top 10** (2021 estável; **2025** re
    - **Agência excessiva** — tool além do necessário, permissão ampla, ação irreversível (envio, pagamento, exclusão) sem humano no laço. Correção: allowlist mínima e portão por efeito, como na tabela de tools do DESIGN.
    - **Vazamento de system prompt** e de contexto oculto — segredo, regra de negócio ou dado de outro usuário no prompt é exposto por quem pede; o prompt não é fronteira de autorização.
    - **Modelo sem versão pinada** — alias que troca o modelo por baixo muda o comportamento validado sem commit; achado 🟢, sobe se a validação de saída depender do modelo.
+9. **Dado pessoal (se houver)** — o DEFINE marca `Dado pessoal` = sim, ou o diff coleta ou guarda um (LGPD/GDPR): campo que a feature não usa, sem prazo de retenção nem caminho de exclusão, copiado em log, analytics ou serviço de terceiro.
 
 ## Onde procurar além do diff
 

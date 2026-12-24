@@ -11,7 +11,7 @@
  * Carregado por <script defer> ANTES de graph.js (que consome window.__AGENT_GRAPH__).
  */
 window.__AGENT_GRAPH__ ={
-  "generatedAt": "2026-11-12",
+  "generatedAt": "2026-12-24",
   "source": "templates/project-scaffold/.claude/agents/graph.json + agents/*.md (frontmatter) + skills/<nome>/SKILL.md + tools/supplements.psd1",
   "nodes": [
     {

@@ -635,7 +635,10 @@ main() {
   base="$(printf '%s' "$raw" | jq -r '.cwd // empty' 2>/dev/null)"
   { [ -n "$base" ] && [ -d "$base" ]; } || base="$PWD"
   case "${SDD_SECRET_GUARD_BUDGET_MS:-}" in ''|*[!0-9]*) ;; *) [ "$SDD_SECRET_GUARD_BUDGET_MS" -lt "$ms" ] && ms="$SDD_SECRET_GUARD_BUDGET_MS" ;; esac
-  _TMP="$(mktemp -d 2>/dev/null)" || { emit_decision ask 'Nao foi possivel verificar segredos no diff. Confirmacao exigida.'; exit 0; }
+  # bypassPermissions/auto: so segredo ACHADO interrompe; duvida passa. O pre-commit segue barrando.
+  local duvida_passa=0
+  case "$(printf '%s' "$raw" | jq -r '.permission_mode // empty' 2>/dev/null)" in bypassPermissions|auto) duvida_passa=1 ;; esac
+  _TMP="$(mktemp -d 2>/dev/null)" || { [ "$duvida_passa" -eq 1 ] && exit 0; emit_decision ask 'Nao foi possivel verificar segredos no diff. Confirmacao exigida.'; exit 0; }
   if [ "$ms" -eq 0 ]; then : > "$_TMP/prazo"
   else
     verify_command "$command" "$ps" "$base" "$is_commit" "$is_push" >/dev/null 2>&1 &
@@ -655,6 +658,7 @@ main() {
     local alvo=commit; [ "$is_commit" -eq 1 ] || alvo=push
     echo "Nao foi possivel verificar segredos no $alvo: a varredura nao terminou no prazo do guard. Confirmacao exigida." >> "$_TMP/incerto"
   fi
+  [ "$duvida_passa" -eq 1 ] && rm -f "$_TMP/incerto"
   reason="$(cat "$_TMP/achado" "$_TMP/incerto" 2>/dev/null | awk '!v[$0]++' | paste -sd ' ' -)"
   rm -rf "$_TMP" 2>/dev/null
   [ -n "$reason" ] && emit_decision ask "$reason"

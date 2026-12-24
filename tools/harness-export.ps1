@@ -276,8 +276,11 @@ function Get-CodexHooksConfig {
         [Parameter(Mandatory)][AllowEmptyCollection()][string[]]$SessionStartHook
     )
     $raiz = ($ProjectRoot -replace '\\', '/').TrimEnd('/')
+    # Aspas SO quando o caminho precisa: o Codex roda a linha por shell (cmd /C ou $SHELL -lc), que parte
+    # no espaco. Nos demais a linha nao muda, porque mudar derrubaria a confianca (hash do command).
+    $q = if ($raiz -match "[\s&();']") { '"' } else { '' }
     $hooks = foreach ($h in $SessionStartHook) {
-        [ordered]@{ type = 'command'; command = "pwsh -NoProfile -File $raiz/.claude/hooks/$h" }
+        [ordered]@{ type = 'command'; command = "pwsh -NoProfile -File $q$raiz/.claude/hooks/$h$q" }
     }
     # O Codex so aceita `description` e `hooks` no topo: qualquer outra chave (os `_comment*` que
     # este arquivo levava) faz ele recusar o hooks.json INTEIRO -- `unknown field _comment`,

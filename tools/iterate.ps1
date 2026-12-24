@@ -34,21 +34,80 @@ if (-not (Test-Path -LiteralPath $script:IterateOrchestratePath -PathType Leaf))
 # Comandos que o projeto DECLAROU (project-context.md, `## Verificação`) vêm antes do detector de sinais.
 . (Join-Path $PSScriptRoot 'verification.ps1')
 
+# Lista de arquivos do projeto e evidência de teste por linguagem: a mesma do /adapt.
+. (Join-Path $PSScriptRoot 'adapt.ps1')
+
 # Classes PROIBIDAS no auto-loop (D-005): sinais (regex, case-insensitive) por classe. Dados, não lógica.
 # Guarda COARSE e honesta: a defesa real é em camadas (guarda + humano confirma + sandbox em worktree).
+# ITERATE_BARRA_META_LEGITIMA (2026-12-23): casa a AÇÃO com o ALVO, não a palavra solta. "migra", "browser",
+# "produção" e "push" sozinhos barravam "migrar o player para state machine" e "colisão do browser game".
+# O que o worktree não desfaz (banco, dado, cloud) segue barrado até na forma curta.
 $script:ForbiddenClasses = [ordered]@{
-    schema  = @('\bschema\b', 'migra', 'alter\s+table', 'drop\s+table', '/migrations?/')
-    iac     = @('\bterraform\b', '\.tf\b', 'cloudformation', '\bhelm\b', '\bkubernetes\b', '\bk8s\b', '\bpulumi\b')
-    data    = @('delete\s+from', '\btruncate\b', '\bbq\b', '\bclickhouse\b', 'aws\s+s3\s+rm', 'produ[cç][aã]o')
-    outward = @('\bpush\b', 'pull\s+request', '\bPR\b', '\brelease\b', '\bdeploy\b', '\bpublish\b', '\bbrowser\b', 'deep-research')
+    schema  = @(
+        '/migrations?/'
+        '\b(alter|drop|create)\s+(table|schema|database)\b'
+        '\b(alter\w*|mud\w+|change|modify)\s+(o\s+|the\s+|de\s+|do\s+)?schema\b'
+        '\bschema\b.{0,30}\b(tabelas?|tables?|banco|database|db|warehouse|sql|postgres\w*|mysql|bigquery)\b'
+        '\b(tabelas?|tables?|banco|database|db|warehouse)\b.{0,30}\bschema\b'
+        '\bmigra\w*\b.{0,30}\b(schema|dados|data|tabelas?|tables?|banco|database|db|colunas?|columns?)\b'
+        '\b(rodar|rode|aplicar|aplique|executar|execute|run|apply)\b.{0,20}\bmigra(tions?|[cç][aãoõ]\w*)\b(?!.{0,40}\bcompil)'
+        'db:migrate|\bprisma\s+migrate\b|\balembic\s+upgrade\b|\bflyway\b|\bliquibase\b'
+    )
+    iac     = @('\bterraform\b', '\.tf\b', 'cloudformation', '\bhelm\b', '\bkubernetes\b', '\bk8s\b', '\bkubectl\b', '\bpulumi\b', '\b(open)?tofu\b', '\bcdk\s+deploy\b', '\bansible\b')
+    data    = @(
+        'delete\s+from', '\btruncate\b', '\bbq\b', '\bclickhouse\b', 'aws\s+s3\s+rm'
+        # "produção de madeira" é regra de jogo; "em produção" e "banco de produção" são o ambiente.
+        '\b(em|na|no|para|pra)\s+(a\s+)?produ[cç][aã]o\b(?!\s+d[aeo]s?\b)'
+        '\b(bancos?|dados|ambientes?|servidor(es)?|tabelas?|clusters?|bases?)\s+(de|em)\s+produ[cç][aã]o\b'
+    )
+    outward = @(
+        '\bgit\s+push\b'
+        '\b(fazer|faz|faça|dar|dê|commit\w*\s+(e|and)|then|e)\s+(o\s+|um\s+|a\s+)?push\b'
+        '\bpush\b.{0,20}\b(branch|main|master|origin|remot\w+|commits?|tags?|repo\w*|github|gitlab)\b'
+        'pull\s+request'
+        '\b(abr\w+|open|cri\w+|create|merg\w+|submit)\b.{0,15}\bPR\b'
+        '\b(abr\w+|cort\w+|public\w+|cri\w+|create|cut|publish|ship|fazer|gerar)\b.{0,15}\brelease\b'
+        '\bdeploy\b', '\bpublicar\b'
+        '\bpublish\b(?!\W{0,3}(e\s+|and\s+)?subscribe)'
+        '\b(abr\w+|open|launch|naveg\w+|control\w+|us\w+)\b.{0,15}\bbrowser\b'
+        'deep-research'
+    )
 }
 
 # Sinais de "há verificador" (D-003): ordem; para no 1º que existir. Manifesto → comando + critérios.
+# Glob casa em qualquer pasta; Manifest só na raiz, porque o comando roda de lá. Tests = linguagem do
+# Get-TestEvidence que precisa ter teste: `cargo test`, `go test` e `mvn test` saem com 0 sem teste nenhum,
+# e o laço fecharia no verde sem ter verificado nada (medido no cargo, 2026-12-23).
+$green = @('TestsGreen')
 $script:VerifierSignals = @(
-    [pscustomobject]@{ Glob = '*.Tests.ps1';   Cmd = 'Invoke-Pester -CI'; Required = @('TestsGreen') }
-    [pscustomobject]@{ Glob = 'pytest.ini';     Cmd = 'pytest -q';         Required = @('TestsGreen') }
-    [pscustomobject]@{ Glob = 'package.json';   Cmd = 'npm test';          Required = @('TestsGreen') }
-    [pscustomobject]@{ Glob = '*.csproj';       Cmd = 'dotnet test';       Required = @('TestsGreen') }
+    [pscustomobject]@{ Glob = '*.Tests.ps1';    Cmd = 'Invoke-Pester -CI'; Required = $green }
+    [pscustomobject]@{ Glob = 'pytest.ini';     Cmd = 'pytest -q';         Required = $green }
+    # O pytest também se configura no pyproject.toml; só conta com a seção dele.
+    [pscustomobject]@{ Glob = 'pyproject.toml'; Cmd = 'pytest -q';         Required = $green; Content = '(?m)^\s*\[tool\.pytest(\.ini_options)?\]' }
+    [pscustomobject]@{ Manifest = 'package.json'; Cmd = 'npm test';        Required = $green; Content = '"test"\s*:' }
+    [pscustomobject]@{ Glob = '*.csproj';       Cmd = 'dotnet test';       Required = $green }
+    [pscustomobject]@{ Manifest = 'go.mod';     Cmd = 'go test ./...';     Required = $green; Tests = 'go' }
+    [pscustomobject]@{ Manifest = 'Cargo.toml'; Cmd = 'cargo test';        Required = $green; Tests = 'rust' }
+    # Wrapper antes do binário global: é a versão que o projeto fixou. No Windows o pwsh resolve o .bat/.cmd.
+    [pscustomobject]@{ Manifest = 'gradlew';    Cmd = './gradlew test';    Required = $green; Tests = 'jvm' }
+    [pscustomobject]@{ Manifest = 'build.gradle';     Cmd = 'gradle test'; Required = $green; Tests = 'jvm' }
+    [pscustomobject]@{ Manifest = 'build.gradle.kts'; Cmd = 'gradle test'; Required = $green; Tests = 'jvm' }
+    [pscustomobject]@{ Manifest = 'mvnw';       Cmd = './mvnw test';       Required = $green; Tests = 'jvm' }
+    [pscustomobject]@{ Manifest = 'pom.xml';    Cmd = 'mvn test';          Required = $green; Tests = 'jvm' }
+    [pscustomobject]@{ Manifest = 'phpunit.xml';      Cmd = 'php vendor/bin/phpunit'; Required = $green; Tests = 'php' }
+    [pscustomobject]@{ Manifest = 'phpunit.xml.dist'; Cmd = 'php vendor/bin/phpunit'; Required = $green; Tests = 'php' }
+    [pscustomobject]@{ Manifest = 'composer.json';    Cmd = 'composer test'; Required = $green; Tests = 'php'; Content = '"test"\s*:' }
+    [pscustomobject]@{ Manifest = 'Gemfile';    Cmd = 'bundle exec rspec';     Required = $green; Tests = 'rspec' }
+    [pscustomobject]@{ Manifest = 'Rakefile';   Cmd = 'bundle exec rake test'; Required = $green; Tests = 'minitest' }
+    [pscustomobject]@{ Manifest = 'Package.swift'; Cmd = 'swift test';     Required = $green; Tests = 'swift' }
+    [pscustomobject]@{ Manifest = 'pubspec.yaml';  Cmd = 'flutter test';   Required = $green; Tests = 'dart'; Content = '(?m)^\s+sdk:\s*flutter\b' }
+    [pscustomobject]@{ Manifest = 'pubspec.yaml';  Cmd = 'dart test';      Required = $green; Tests = 'dart' }
+    [pscustomobject]@{ Manifest = 'mix.exs';    Cmd = 'mix test';          Required = $green; Tests = 'elixir' }
+    [pscustomobject]@{ Manifest = 'deno.json';  Cmd = 'deno test';         Required = $green; Tests = 'deno' }
+    [pscustomobject]@{ Manifest = 'deno.jsonc'; Cmd = 'deno test';         Required = $green; Tests = 'deno' }
+    # O ctest lê a pasta de build da raiz, então o enable_testing() precisa estar no CMakeLists da raiz.
+    [pscustomobject]@{ Manifest = 'CMakeLists.txt'; Required = $green; Content = '(?im)^\s*(?:enable_testing\s*\(|include\s*\(\s*CTest\b)'
+        Cmd = 'cmake -S . -B build && cmake --build build --config Debug && ctest --test-dir build -C Debug --no-tests=error --output-on-failure' }
 )
 
 # --- PURA: a meta é elegível ao auto-loop? (rejeita por CLASSE proibida) ------------------------
@@ -92,17 +151,22 @@ function Test-IterateVerifiable {
     }
 
     # Fallback: sinais de arquivo (projeto antigo, ou /setup que não registrou a seção).
+    $list = Get-ProjectFileList -Root $ProjectRoot
     foreach ($sig in $script:VerifierSignals) {
-        $hit = Get-ChildItem -LiteralPath $ProjectRoot -Filter $sig.Glob -File -Recurse -ErrorAction SilentlyContinue |
-            Select-Object -First 1
-        if ($hit) {
-            if ($sig.Glob -eq 'package.json') {
-                # package.json só conta como verificador se declarar um script "test".
-                $content = Get-Content -LiteralPath $hit.FullName -Raw -ErrorAction SilentlyContinue
-                if ($content -notmatch '"test"\s*:') { continue }
-            }
-            return [pscustomobject]@{ Verifiable = $true; Verifier = [string]$sig.Cmd; Required = @($sig.Required) }
+        $prop = $sig.PSObject.Properties
+        $hit = if ($prop['Manifest']) {
+            $p = Join-Path $ProjectRoot $sig.Manifest
+            if (Test-Path -LiteralPath $p -PathType Leaf) { $p }
         }
+        else {
+            # O mais raso primeiro: é o da raiz, não o de um exemplo aninhado.
+            Get-FilesMatching -Root $ProjectRoot -Pattern $sig.Glob -FileList $list |
+                Sort-Object { ($_ -split '/').Count } | Select-Object -First 1 | ForEach-Object { Join-Path $ProjectRoot $_ }
+        }
+        if (-not $hit) { continue }
+        if ($prop['Content'] -and (Get-Content -LiteralPath $hit -Raw -ErrorAction SilentlyContinue) -notmatch $sig.Content) { continue }
+        if ($prop['Tests'] -and @(Get-TestEvidence -Root $ProjectRoot -FileList $list -Tech $sig.Tests).Count -eq 0) { continue }
+        return [pscustomobject]@{ Verifiable = $true; Verifier = [string]$sig.Cmd; Required = @($sig.Required) }
     }
     return [pscustomobject]@{ Verifiable = $false; Verifier = ''; Required = @() }
 }

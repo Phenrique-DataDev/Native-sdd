@@ -12,16 +12,27 @@
     Permissão é escolha explícita de quem chama, com default `read-only`. Não há modo "yolo" por
     default: `all` libera shell e paths sem perguntar, e só deve ser passado quando o usuário pediu.
 
-      | Permission | agy                              | copilot                                | opencode        |
-      |------------|----------------------------------|----------------------------------------|-----------------|
-      | read-only  | --mode plan                      | (nada: só o que ele reconhece read-only)| --agent plan    |
-      | edits      | --mode accept-edits              | --allow-tool=write                     | --auto          |
-      | all        | --dangerously-skip-permissions   | --allow-all-tools --allow-all-paths    | --auto          |
+      | Permission | agy                                        | copilot                             | opencode |
+      |------------|--------------------------------------------|-------------------------------------|----------|
+      | read-only  | --mode plan + deny de escrita, shell e MCP | (nada: o que pede aprovação é negado)| recusado |
+      | edits      | --mode accept-edits + deny de shell        | --allow-tool=write                  | recusado |
+      | auto       | --mode auto                                | --assisted-approval --no-ask-user   | recusado |
+      | all        | --dangerously-skip-permissions             | --allow-all-tools --allow-all-paths | --auto   |
 
-    Flags conferidas no `--help` de agy 1.5.14, GitHub Copilot CLI 1.0.114 e opencode v2.4.1
-    (2026-11-24). No opencode, `edits` e `all` são o mesmo `--auto`: ele aprova tudo que o
-    `opencode.json` do usuário não negar. No copilot, `read-only` não passa flag nenhuma: em `-p`,
-    o pedido que exigiria aprovação não tem quem aprove.
+    `auto` = a própria CLI revisa cada ação: roda o que julga seguro e nega o resto. É o nível para task
+    que precisa de shell (rodar testes) sem liberar tudo. A revisão erra: não é fronteira de segurança.
+
+    agy: `--settings` vale só para a chamada e cobre a config do usuário. Sem ele, um `toolPermission:
+    always-proceed` no settings.json global vence o `--mode`, e `plan` sozinho só prefixa `/plan` no
+    prompt. As regras `deny` valem em qualquer modo.
+
+    opencode: só `all`. O agente `plan` nega edição mas não shell, e `--auto` aprova tudo que o
+    `opencode.json` não negar. Não há permissão por chamada, então os outros níveis são RECUSADOS.
+
+    Medido em 2026-12-23 (copilot 1.0.129, um pedido de gravar por shell, por edição e fora da pasta):
+    `read-only` negou os três; `edits` negou o shell, mas gravou FORA da pasta; `auto` gravou os dois de
+    dentro e negou o de fora. Os três saíram com 0: ação negada NÃO muda o ExitCode. No agy 1.6.1 só a
+    aceitação das flags foi conferida; no opencode 2.4.1, só o código-fonte e a doc.
 
     OpenBot (`-Kind openbot -Agent <nome ou id>`) é diferente dos três, e quem usa assume isto:
       - Não há permissão por chamada: o acesso é o configurado no agente, dentro do app, e a CLI não
@@ -61,7 +72,7 @@ function Get-ExternalAgentCommand {
     param(
         [Parameter(Mandatory)][ValidateSet('agy', 'copilot', 'opencode', 'openbot')][string]$Kind,
         [Parameter(Mandatory)][ValidateNotNullOrEmpty()][string]$Prompt,
-        [ValidateSet('read-only', 'edits', 'all')][string]$Permission = 'read-only',
+        [ValidateSet('read-only', 'edits', 'auto', 'all')][string]$Permission = 'read-only',
         [string]$Model,
         [string]$Agent,
         [ValidateRange(1, 86400)][int]$WaitSec = 570
@@ -78,13 +89,26 @@ function Get-ExternalAgentCommand {
         throw "-Agent e -WaitSec só valem para openbot, não para $Kind."
     }
 
+    if ($Kind -eq 'opencode' -and $Permission -ne 'all') {
+        throw "opencode não garante o nível '$Permission': ele não tem permissão por chamada (o agente plan ainda roda shell). Use -Permission all, se o usuário aceitar, ou outra CLI."
+    }
+
+    # Só para esta chamada; a regra deny vence qualquer modo e a config global do usuário.
+    $agySettings = {
+        param([string[]]$Deny)
+        $s = [ordered]@{ toolPermission = 'request-review'; allowNonWorkspaceAccess = $false }
+        if ($Deny) { $s.permissions = @{ deny = @($Deny) } }
+        $s | ConvertTo-Json -Compress -Depth 4
+    }
+
     $argv = [System.Collections.Generic.List[string]]::new()
     switch ($Kind) {
         'agy' {
             $argv.Add('-p'); $argv.Add($Prompt)
             switch ($Permission) {
-                'read-only' { $argv.Add('--mode'); $argv.Add('plan') }
-                'edits'     { $argv.Add('--mode'); $argv.Add('accept-edits') }
+                'read-only' { foreach ($a in '--mode', 'plan', '--settings', (& $agySettings 'write_file(*)', 'command(*)', 'mcp(*)')) { $argv.Add($a) } }
+                'edits'     { foreach ($a in '--mode', 'accept-edits', '--settings', (& $agySettings 'command(*)')) { $argv.Add($a) } }
+                'auto'      { foreach ($a in '--mode', 'auto', '--settings', (& $agySettings)) { $argv.Add($a) } }
                 'all'       { $argv.Add('--dangerously-skip-permissions') }
             }
             if ($Model) { $argv.Add('--model'); $argv.Add($Model) }
@@ -94,16 +118,13 @@ function Get-ExternalAgentCommand {
             switch ($Permission) {
                 'read-only' { }
                 'edits'     { $argv.Add('--allow-tool=write') }
+                'auto'      { $argv.Add('--assisted-approval'); $argv.Add('--no-ask-user') }
                 'all'       { $argv.Add('--allow-all-tools'); $argv.Add('--allow-all-paths') }
             }
             if ($Model) { $argv.Add('--model'); $argv.Add($Model) }
         }
         'opencode' {
-            $argv.Add('run')
-            switch ($Permission) {
-                'read-only' { $argv.Add('--agent'); $argv.Add('plan') }
-                default     { $argv.Add('--auto') }
-            }
+            $argv.Add('run'); $argv.Add('--auto')
             if ($Model) { $argv.Add('--model'); $argv.Add($Model) }
             # O prompt vai por último: `opencode run [flags] [<message...>]`.
             $argv.Add($Prompt)

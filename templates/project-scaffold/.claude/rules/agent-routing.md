@@ -5,19 +5,14 @@
 
 ## Princípio
 
-Use a ferramenta `Agent` (subagents) quando uma tarefa for **independente e focada** o
-suficiente para se beneficiar de um contexto próprio — investigações paralelas, geração de
-testes, exploração de codebase desconhecida. Tarefas independentes podem rodar em paralelo
-(várias chamadas `Agent` na mesma mensagem).
-Quando **não** há subagent dedicado, o slash command da fase é **auto-contido**: carrega a
-própria lógica e gera o artefato diretamente. Por isso as 5 fases SDD **não** têm um agente
-por fase — evita duplicar o que o command já faz.
+Use a ferramenta `Agent` quando a tarefa for **independente e focada** e se beneficiar de contexto
+próprio (investigação, testes, codebase desconhecida); as independentes rodam em paralelo, na mesma
+mensagem. As 5 fases SDD não têm agente: o slash command de cada uma é auto-contido.
 
 ## Catálogo genérico (experts de papel)
 
-Subagents de **papel/disciplina** — universais (agnósticos de stack). Stack/domínio é gerado pelo
-`/audit-agents` em `.claude/agents/domain/`, **não** entra aqui. O papel `simulation` é o único
-**instanciado no domínio** (simulador gerado pela curadoria); os demais são universais do base.
+Experts universais, agnósticos de stack. Os de domínio saem do `/audit-agents`, em
+`.claude/agents/domain/`, inclusive o simulador (papel `simulation`).
 
 | Subagent | `role` | Quando usar | Modo |
 |----------|--------|-------------|------|
@@ -39,49 +34,35 @@ Subagents de **papel/disciplina** — universais (agnósticos de stack). Stack/d
 
 ## Seleção de executor
 
-O líder escolhe o expert (ou a cadeia) pelo **tipo de tarefa**, reusando o `Agent` nativo (e
-`/orchestrate` quando há encadeamento) — **sem motor próprio**. Os agentes declaram `connects_to` no
-frontmatter — grafo consultável em `agents/graph.json` (mantido pelo `/sync-context`). Quem escolhe
-o encadeamento é o **líder**, com esta tabela: o subagente não recebe o `connects_to` dele por
-mecanismo nenhum. Grafo unificado, contrato de hub e `ultracode` não estão aqui: o `/max` e o
-`/orchestrate` os carregam quando precisam.
+O líder escolhe o expert (ou a cadeia) pelo **tipo de tarefa**, com esta tabela, e usa o
+`/orchestrate` quando há encadeamento. O `connects_to` do frontmatter vira grafo em
+`agents/graph.json` (mantido pelo `/sync-context`); o subagente não recebe o dele. Hub e `ultracode`:
+o `/max` e o `/orchestrate` os carregam quando precisam.
 
-### Refino de pedido (opt-in) — afiar o pedido e mapear o arsenal antes de agir
+### Refino de pedido (opt-in)
 
-Ao receber um pedido **vago, curto ou informal**, vale **afiá-lo** antes de executar, em vez de
-adivinhar. É **postura opt-in** — o usuário pede ("refina/melhora isto antes de fazer") **ou** você
-julga que a ambiguidade custa retrabalho — **não** um passo obrigatório em todo turno:
+Se o usuário pediu para refinar, ou se o pedido é vago a ponto de custar retrabalho, antes de executar:
 
-1. **Devolva sua leitura técnica** do pedido (o que entendeu, em termos concretos) e exponha as premissas.
-2. **Consulte o `agents/graph.json`** e liste o **arsenal aplicável** — agentes/skills/KB/MCP que encaixam.
-3. **Espere o OK** do usuário antes de agir (ou ele corrige a sua leitura).
+1. **Devolva sua leitura técnica** do pedido, com as premissas expostas.
+2. **Liste o arsenal aplicável** do `agents/graph.json`: agentes, skills, KB, MCP.
+3. **Espere o OK** do usuário.
 
-**Distinto** do [`/doubt`](../commands/doubt.md) (decisão **já formada**) e do `/brainstorm` (explorar
-uma **feature**): aqui só se **clarifica o pedido** e se **mapeia o arsenal** antes de começar.
-
-> **Não** reescreva o pedido **no lugar do** usuário, nem rode isto em todo turno — é opt-in, sob sinal
-> de ambiguidade. Pedido trivial/claro → siga direto.
+Pedido claro: siga direto. Não reescreva o pedido no lugar do usuário.
 
 ### Reagindo a review recebida
 
-Distinto do [`/doubt`](../commands/doubt.md) (dúvida sobre decisão **própria ainda aberta**): aqui
-a decisão **já foi tomada** e um revisor (`code-reviewer`, humano, ou terceiro) **já devolveu** um
-veredito/sugestão. O ponto é como o líder **reage**, antes de implementar.
+Vale para veredito ou sugestão de `code-reviewer`, humano ou terceiro:
 
-| Não faça | Faça |
-|----------|------|
-| Concordância performática ("Você está certo!", "Ótimo ponto!") antes de verificar | Verifique a sugestão contra o código real primeiro; só então aja |
-| Implementar tudo de uma vez quando parte do feedback ficou ambígua | Esclareça os itens ambíguos **antes** de implementar qualquer um — itens podem estar relacionados |
-| Aceitar "implementar isso direito" sem checar se é usado | `grep` por uso real primeiro — sem uso, é candidato a **não** implementar (YAGNI), não a "fazer certo" |
+- **Verifique contra o código real antes** de concordar ou implementar; sem concordância performática
+  ("Você está certo!").
+- **Item ambíguo: esclareça antes de implementar qualquer um**, porque podem estar relacionados.
+- **"Implementar isso direito": confira o uso real antes** (`grep`). Sem uso, recomende **não**
+  implementar (YAGNI) em vez de propor como fazer.
+- **Responda antes:** quebra algo que funciona? O revisor tem o contexto (motivo do código, compat
+  legada)?
 
-**Antes de implementar uma sugestão de revisor, responda:**
-1. Isso quebra algo que já funciona?
-2. O revisor tem o contexto completo (motivo do código atual, compat legada)?
-3. É YAGNI — o trecho sinalizado tem uso real no projeto?
-
-Se a resposta apontar problema, **discorde com razão técnica** (não implemente cego, não ignore
-silenciosamente). Se a sugestão estava certa, só **corrija e diga o que mudou** — sem agradecimento
-performático; a ação já demonstra que o feedback foi ouvido.
+Se houver problema, **discorde com razão técnica**: nem implemente cego, nem ignore em silêncio. Se a
+sugestão procede, corrija e diga o que mudou.
 
 ### Política de modelo
 

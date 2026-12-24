@@ -32,7 +32,8 @@ Implementar o que o DESIGN especifica e registrar o resultado.
 5. **Prove o teste por mutação** — a suíte verde não prova cobertura, só ausência de falha:
    1. **Desligue o fix** (reintroduza o defeito: reverta a linha, inverta a condição, remova a chamada).
    2. **Rode a suíte e anote qual teste reprova — pelo nome.** Nenhum reprovou? O teste não cobre o
-      comportamento: **conserte o teste antes de seguir**, não o registre como coberto.
+      comportamento: **conserte o teste antes de seguir**, não o registre como coberto. Confira também
+      a contagem: parametrização mal formada gera **zero** casos e passa verde.
    3. **Restaure o fix** e confirme a suíte verde de novo.
    4. Registre as três coisas na seção **Verificação por mutação** do BUILD_REPORT.
 
@@ -52,44 +53,21 @@ Implementar o que o DESIGN especifica e registrar o resultado.
 
 ## Delegar trabalho mecânico a uma sessão headless (`claude -p`) — opt-in
 
-Parte do BUILD é **mecânica e verificável por máquina**: ler o log de uma suíte que reprovou por
-ambiente, varrer o repositório atrás de todos os call-sites de algo, diagnosticar uma matriz de
-plataformas. Fazer isso na sessão interativa **gasta o contexto que o DESIGN precisa** — e o
-resultado é conferível sozinho (o teste volta verde ou não). Nesses casos, delegue a uma sessão
-**headless**:
+Trabalho **mecânico e conferível por máquina** (diagnosticar suíte que reprovou por ambiente, varrer
+call-sites, fix guiado por erro) pode ir para uma sessão headless e poupar o contexto do DESIGN:
 
 ```bash
-# o prompt entra por stdin; --tools restringe a superfície, --allowedTools pré-aprova a mesma lista
 "<prompt do diagnóstico>" | claude -p --tools 'Bash,Read,Edit,Grep' --allowedTools 'Bash,Read,Edit,Grep'
 ```
 
-**Sempre com toolset restrito, e pela flag certa.** São duas camadas diferentes:
+- **`--tools` restringe**: a tool fora da lista não existe na sessão. **`--allowedTools` só pré-aprova**
+  e, sozinha, não restringe nada. Dê só o que a tarefa exige; o `Bash` ainda escreve arquivo.
+- **Anuncie ao usuário antes**: consome tokens numa sessão que ninguém vê, e ela **edita arquivos**.
+- **Só trabalho local, reversível e verificável.** Decisão que o DESIGN não fixou, veredito de
+  julgamento, a mutação do passo 5 e ação **outward** (`git push`, PR, release, deploy) ficam com você.
+- Registre no BUILD_REPORT o que foi delegado e a **saída real**, nunca "o agente disse que passou".
 
-- **`--tools`** decide o que **existe** na sessão. A tool fora da lista some do contexto e não pode
-  ser chamada. É ela que separa *delegar um diagnóstico* de *abrir uma sessão sem guarda*.
-- **`--allowedTools`** só **pré-aprova**: a tool listada roda sem pedir permissão, e a que ficou fora
-  **continua disponível** e cai no modo de permissão da sessão (no `auto`, o classificador decide).
-  Sozinha, ela não restringe nada.
-
-Dê só o que a tarefa exige. O exemplo acima (`Bash,Read,Edit,Grep`) é o de uma correção de scripts
-existentes: **sem `Write`** (não é para criar arquivo novo) e **sem `WebFetch`** (o diagnóstico é do
-repositório, não da internet). Outra tarefa, outro toolset. Note que o `Bash` ainda escreve arquivo:
-`--tools` limita as tools, não o que o shell faz.
-
-**É opt-in, e o trade-off é explícito:** consome tokens numa sessão que você não vê acontecer, e o
-agente headless **edita arquivos** — só delegue trabalho reversível, dentro do repositório, com o
-resultado verificável depois (suíte, lint, `git diff`). Anuncie ao usuário antes de disparar.
-
-| Delegue | Não delegue |
-|---------|-------------|
-| Diagnóstico de falha de suíte/ambiente, varredura ampla, fix mecânico guiado por erro | Decisão de design, escolha de arquitetura, qualquer coisa que o DESIGN não fixou |
-| Trabalho cujo sucesso uma máquina confere (teste, lint, type-check) | Trabalho cujo veredito é julgamento — e a fase de mutação, que é sua |
-| Mudança local e reversível | **Outward**: `git push`, PR, release, deploy |
-
-> Distinto do [`/iterate`](iterate.md): lá o laço é **bounded, em sandbox**, martelando uma meta até
-> o verde; aqui é **uma** sessão não-interativa, disparada por você, para um trabalho pontual.
-> Registre no BUILD_REPORT o que foi delegado e o que voltou — resultado de sessão headless entra
-> como qualquer outro: com a saída real, nunca como "o agente disse que passou".
+Meta que pede várias tentativas até o verde é do [`/iterate`](iterate.md), em sandbox.
 
 ## Saída
 Gere `.claude/sdd/reports/BUILD_REPORT_<FEATURE>.md` com:
@@ -107,20 +85,8 @@ Gere `.claude/sdd/reports/BUILD_REPORT_<FEATURE>.md` com:
 ## Regras
 - Relate falhas honestamente (mostre a saída). Não fabrique resultados de teste.
 - **Teste que passa com o defeito reintroduzido não conta** — é decoração, não cobertura.
-- Commits seguem Conventional Commits; push livre na branch de trabalho.
-
-## Racionalizações comuns
-
-| Desculpa | Realidade |
-|----------|-----------|
-| "Os testes estão quase passando, marco como ✅" | "Quase" é ❌. O status reflete a saída real do lint/teste, não a expectativa. |
-| "Escrevo os testes depois de entregar" | Sem teste, o Acceptance Test do DEFINE não foi coberto — a fase não fechou. |
-| "Esse desvio do DESIGN é óbvio, não preciso registrar" | O BUILD_REPORT registra desvio + porquê para quem vier depois. Óbvio hoje ≠ óbvio em 3 meses. |
-| "Declarar o que não exercitei parece confissão de trabalho malfeito" | É o oposto: é a peça mais barata do ciclo e a que mais dirige a revisão. Nas rodadas 5 e 6, **todo** defeito que a revisão comprou estava numa superfície declarada ali — quem não declara não esconde o buraco, só o deixa sem quem procure. |
-| "A suíte está verde, o teste obviamente cobre" | Verde prova que nada falhou, **não** que algo foi exercitado. Um `-ForEach` mal formado gera **zero** casos e passa igual. Só a mutação distingue. |
-| "Escrevi o teste olhando o fix, então ele cobre" | Teste escrito a partir do fix tende a afirmar o que o código faz, não o que ele **deve** fazer — inclusive quando o contrato está errado. Desligue e veja reprovar. |
-| "Desligar o fix pra testar é perda de tempo" | São segundos. As duas mordidas conhecidas (teste com zero casos; teste que ratificava o default errado) passaram por revisão humana e só a mutação pegou. |
-| "Reprovou alguma coisa na suíte, deve ser esse teste" | Anote o **nome**. "Algo reprovou" não distingue o seu teste de um efeito colateral em outro arquivo. |
+- Commits seguem Conventional Commits. Na branch de trabalho, faça push sem perguntar, salvo se o
+  `CLAUDE.md` global ou o do projeto pedir confirmação.
 
 ## O que NÃO fazer
 

@@ -86,6 +86,23 @@ function Test-CommandExists {
     return [bool](Get-Command $Name -ErrorAction SilentlyContinue)
 }
 
+function Test-PythonStoreStub {
+    # No Windows sem Python, `python` no PATH é o atalho da Microsoft Store (WindowsApps): resolve no
+    # Get-Command, mas só imprime "Python was not found" e sai 9009. Sem isto o A1 dava "já instalado".
+    # Só executa o que mora em WindowsApps; a env var impede o Python Install Manager, que usa a mesma
+    # pasta, de baixar um runtime durante a checagem.
+    $cmd = Get-Command python -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
+    if (-not $cmd -or $cmd.Source -notlike '*\WindowsApps\*') { return $false }
+    $ErrorActionPreference = 'Continue'   # no 5.1, stderr de nativo sob 'Stop' vira exceção
+    $prev = $env:PYTHON_MANAGER_AUTOMATIC_INSTALL
+    try {
+        $env:PYTHON_MANAGER_AUTOMATIC_INSTALL = 'false'
+        & $cmd.Source --version 2>&1 | Out-Null
+        return ($LASTEXITCODE -eq 9009)
+    }
+    finally { $env:PYTHON_MANAGER_AUTOMATIC_INSTALL = $prev }
+}
+
 function Test-WingetInstalled {
     param([Parameter(Mandatory)][string]$Id)
     if (-not (Test-CommandExists 'winget')) { return $false }
@@ -781,7 +798,8 @@ function Install-WingetPackage {
         [switch]$DryRun
     )
     # Idempotência robusta: comando no PATH OU pacote conhecido pelo winget.
-    if (($Cmd -and (Test-CommandExists $Cmd)) -or (Test-WingetInstalled -Id $Id)) {
+    $noPath = $Cmd -and (Test-CommandExists $Cmd) -and -not ($Cmd -eq 'python' -and (Test-PythonStoreStub))
+    if ($noPath -or (Test-WingetInstalled -Id $Id)) {
         Write-Step SKIP "$Name já instalado"
         $Summary.Skipped++
         return
@@ -1314,7 +1332,7 @@ function Read-ScaffoldVersion {
 }
 
 # --- Perfil do scaffold: 'full' (default) × 'mvp' (enxuto) ---------------
-# POR QUE: o scaffold cheio entrega ~21k tokens de rules always-on + 3 hooks de processo — desenhado
+# POR QUE: o scaffold cheio entrega ~19k tokens de rules always-on + 3 hooks de processo — desenhado
 # para um projeto que vai viver anos sob SDD. Num MVP/protótipo isso é imposto pago em toda sessão
 # por regra que não se aplica ainda. O perfil 'mvp' entrega o NÚCLEO e nada mais.
 #
@@ -1399,8 +1417,8 @@ function Test-ScaffoldRelInProfile {
 
     $r = $Rel -replace '\\', '/'
 
-    # Rules: só o núcleo. É o grosso da economia: ~12k chars (~6k tokens always-on), medido com
-    # tools/rules-budget.ps1 — 20.837 tok no full contra 14.732 no mvp, sem o ~/.claude de quem mede (2026-10-17; eram 25.623 e 16.465 antes da seção 3 da auditoria de 2026-10-14). O número que estava aqui até
+    # Rules: só o núcleo. É o grosso da economia: ~10k chars (~5k tokens always-on), medido com
+    # tools/rules-budget.ps1 — 19.300 tok no full contra 14.046 no mvp, sem o ~/.claude de quem mede (2026-12-24; eram 25.623 e 16.465 antes da seção 3 da auditoria de 2026-10-14). O número que estava aqui até
     # 2026-09-19 (45 mil chars, 20 mil tokens) era anterior às rules condicionais de 2026-08-10 e
     # errava ~40% a favor do produto; ele é guardado agora por tools/tests/perfil-claims.Tests.ps1.
     # Os ~24k chars de antes de 2026-10-09 contavam docs-first e kb-taxonomy, que têm `paths:` e nunca
@@ -2196,7 +2214,8 @@ function Get-NativeSddVersionMarkerContent {
     # Pura: recebe a versão e o stamp já resolvidos (sem tocar disco/relógio).
     param(
         [Parameter(Mandatory)][string]$Version,
-        [string]$Stamp
+        [string]$Stamp,
+        [switch]$ClisSkipped
     )
     if (-not $Stamp) {
         $Stamp = (Get-Date).ToString('o', [System.Globalization.CultureInfo]::InvariantCulture)
@@ -2206,6 +2225,7 @@ function Get-NativeSddVersionMarkerContent {
         '# Identifica a versão instalada nesta máquina (idempotência do instalador).'
         "installed_version: $Version"
         "installed_at: $Stamp"
+        if ($ClisSkipped) { 'clis: skipped' }
     ) -join "`r`n"
 }
 
@@ -2218,16 +2238,18 @@ function Read-NativeSddVersionMarker {
     $file = Join-Path $Path '.native-sdd-version'
     if (-not (Test-Path -LiteralPath $file -PathType Leaf)) { return $null }
 
-    $version = $null; $installedAt = $null
+    $version = $null; $installedAt = $null; $clisSkipped = $false
     foreach ($line in (Get-Content -LiteralPath $file -ErrorAction SilentlyContinue)) {
         if ($line -match '^\s*installed_version\s*:\s*(.+?)\s*$') { $version = $Matches[1].Trim() }
         elseif ($line -match '^\s*installed_at\s*:\s*(.+?)\s*$')  { $installedAt = $Matches[1].Trim() }
+        elseif ($line -match '^\s*clis\s*:\s*skipped\s*$')        { $clisSkipped = $true }
     }
     if (-not $version) { return $null }
 
     return [pscustomobject]@{
         InstalledVersion = $version
         InstalledAt      = $installedAt
+        ClisSkipped      = $clisSkipped
     }
 }
 
@@ -2253,14 +2275,15 @@ function Write-NativeSddVersionMarker {
     param(
         [Parameter(Mandatory)][string]$Path,
         [Parameter(Mandatory)][string]$Version,
-        [hashtable]$Summary
+        [hashtable]$Summary,
+        [switch]$ClisSkipped
     )
     if (-not (Test-Path -LiteralPath $Path -PathType Container)) {
         New-Item -ItemType Directory -Path $Path -Force | Out-Null
     }
     $file = Join-Path $Path '.native-sdd-version'
     try {
-        Set-Content -LiteralPath $file -Value (Get-NativeSddVersionMarkerContent -Version $Version) -NoNewline
+        Set-Content -LiteralPath $file -Value (Get-NativeSddVersionMarkerContent -Version $Version -ClisSkipped:$ClisSkipped) -NoNewline
         Write-Step OK "marcador de versão atualizado (v$Version)"
     }
     catch {
@@ -2554,6 +2577,55 @@ function Invoke-BaselineRetirement {
             default { }   # 'skip': nada a fazer, e nada a relatar
         }
     }
+}
+
+function Get-ForeignGitHook {
+    # Os ganchos de git que o projeto JÁ usa e que parariam se o core.hooksPath virasse .githooks
+    # (HOOKSPATH_SOBRESCREVE_HUSKY, 2026-12-23): o git lê uma pasta só. Três sinais, do mais forte ao
+    # mais fraco: hooksPath de outro dono (Husky usa .husky/_), gancho solto em .git/hooks (Lefthook,
+    # pre-commit, Git LFS) e config de gerenciador num clone em que ele ainda não foi instalado.
+    # Devolve $null quando não há nada a preservar; senão { Source; Edit; HasScan; OnlyLfs }.
+    param([Parameter(Mandatory)][string]$Root)
+
+    $configs = @('lefthook.yml', 'lefthook.yaml', '.lefthook.yml', '.lefthook.yaml', '.pre-commit-config.yaml') |
+        Where-Object { Test-Path -LiteralPath (Join-Path $Root $_) -PathType Leaf }
+    $husky = Test-Path -LiteralPath (Join-Path $Root '.husky') -PathType Container
+
+    # Sem --local: um hooksPath global também deixaria de valer.
+    $path = "$(git -C $Root config --get core.hooksPath 2>$null)".Trim()
+    $names = @(); $dir = ''
+    if (-not $path) {
+        $common = "$(git -C $Root rev-parse --git-common-dir 2>$null)".Trim()
+        if ($common) {
+            if (-not [System.IO.Path]::IsPathRooted($common)) { $common = Join-Path $Root $common }
+            $dir = Join-Path $common 'hooks'
+            if (Test-Path -LiteralPath $dir -PathType Container) {
+                # Gancho de git não tem extensão: fora os .sample e os .old que as ferramentas deixam.
+                $names = @(Get-ChildItem -LiteralPath $dir -File | Where-Object { $_.Name -match '^[a-z0-9-]+$' } | ForEach-Object { $_.Name })
+            }
+        }
+    }
+    if (-not $path -and $names.Count -eq 0 -and -not $husky -and @($configs).Count -eq 0) { return $null }
+
+    $source = if ($path) { "core.hooksPath = $path" }
+              elseif ($names.Count -gt 0) { ".git/hooks ($($names -join ', '))" }
+              elseif ($husky) { '.husky/' }
+              else { @($configs)[0] }
+    # O arquivo que a pessoa edita, não o que a ferramenta gera.
+    $edit = if ($husky) { '.husky/pre-commit' }
+            elseif (@($configs).Count -gt 0) { @($configs)[0] }
+            elseif ($path) { "$($path.TrimEnd('/', '\'))/pre-commit" }
+            else { '.git/hooks/pre-commit' }
+
+    $file = if ($edit -eq '.git/hooks/pre-commit') { Join-Path $dir 'pre-commit' }
+            elseif ([System.IO.Path]::IsPathRooted($edit)) { $edit }
+            else { Join-Path $Root $edit }
+    $hasScan = (Test-Path -LiteralPath $file -PathType Leaf) -and
+        [bool](Select-String -LiteralPath $file -Pattern '^[^#]*\.githooks/(?:pre-commit|secret-scan)' -Quiet)
+
+    $onlyLfs = $names.Count -gt 0 -and $edit -eq '.git/hooks/pre-commit' -and
+        @($names | Where-Object { -not (Select-String -LiteralPath (Join-Path $dir $_) -Pattern 'git lfs' -SimpleMatch -Quiet) }).Count -eq 0
+    return [pscustomobject]@{ Source = $source; Edit = $edit; HasScan = $hasScan; OnlyLfs = $onlyLfs }
 }
 
 function Get-PlannedStepCount {

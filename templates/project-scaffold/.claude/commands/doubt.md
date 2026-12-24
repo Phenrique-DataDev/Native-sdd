@@ -73,15 +73,6 @@ Se o `Agent` não estiver disponível (ou você preferir não usá-lo), **não q
 - Que alternativa eu descartei rápido demais — e por quê, de fato?
 - O que eu gostaria que **não** fosse perguntado sobre esta decisão?
 
-## Racionalizações comuns
-
-| Desculpa | Realidade |
-|----------|-----------|
-| "Passo minha conclusão junto pra agilizar" | É exatamente o que anula o método — o revisor passa a confirmar. **Omita a conclusão.** |
-| "A decisão é óbvia, não preciso duvidar" | "Óbvia" é onde o viés mais esconde furo. Se é cara de reverter, uma rodada custa minutos. |
-| "Vou rodar de novo até as dúvidas sumirem" | Rodada extra atrás de aprovação vira a confirmação que se queria evitar. Uma rodada e **STOP**. |
-| "As dúvidas não procedem, sigo com a decisão" | Sem **RECONCILE**, o ciclo não fez nada. Confronte cada dúvida ou **registre por que não procede** — pular é rodar o método para nada. |
-
 ## O que NÃO fazer
 
 - Passar a sua conclusão/recomendação ao revisor — o valor inteiro está em omiti-la.

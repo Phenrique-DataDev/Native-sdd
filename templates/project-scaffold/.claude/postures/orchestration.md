@@ -96,7 +96,9 @@ estado, e por isso **não** puxa STATE, gate por task nem decomposição em N ta
 
 Como o líder opera: crie o worktree por task antes de despachar (`git worktree add`), passe o
 caminho no pacote de contexto do subagente, e faça o merge você mesmo ao coletar — **um por vez**,
-lendo o resultado de cada um. Se dois agentes tocaram a mesma região, o conflito é seu para
+lendo o resultado de cada um. O worktree só tem o que está **commitado**: crie-o a partir da branch atual
+(`git worktree add <dir> -b <task> HEAD`), instale as dependências nele e copie os ignorados de que a task
+precisa (o `.worktreeinclude` só vale para o worktree que o Claude Code cria). Se dois agentes tocaram a mesma região, o conflito é seu para
 resolver: ele é a razão de existir do isolamento, não um imprevisto.
 
 > **Por que isto não é o ciclo `completo`.** Até a rodada 4 (2026-08-11), escrita concorrente
@@ -451,9 +453,12 @@ estão **todas** `passed`. Tasks independentes prontas → **várias chamadas `A
   $r   = Invoke-ExternalAgent -Command $cmd -OutFile '.claude/sdd/orchestration/out/<task>.txt' -TimeoutSec 600
   ```
 
-  - **Permissão é sua decisão, com default `read-only`.** `edits` deixa editar arquivo; `all` libera
-    shell e paths sem perguntar e **só** entra quando o usuário pediu. Nunca suba o nível para
-    "destravar" uma task que falhou.
+  - **Permissão é sua decisão, com default `read-only`.** `edits` deixa editar arquivo; `auto`
+    deixa a própria CLI revisar cada ação, e serve para task que roda testes; `all` libera shell e paths
+    sem perguntar e **só** entra quando o usuário pediu. Nunca suba o nível para "destravar" uma task que
+    falhou. O `opencode` só aceita `all`: ele não tem permissão por chamada.
+  - **Ação negada não muda o `ExitCode`** (o Copilot saiu com 0 tendo negado tudo), e `edits` e `auto` não
+    prendem a CLI na pasta: confira se o arquivo esperado existe e se o diff só toca o escopo.
   - **A saída é alegação** (`Claim = $true`). O gate é o mesmo da task `agent`: leia o arquivo, rode
     você a verificação e confira o diff. `ExitCode` ≠ 0 ou `TimedOut` é `failed`, sem reler a conversa
     (exceção: `openbot`, abaixo).

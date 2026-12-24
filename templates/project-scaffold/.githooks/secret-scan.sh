@@ -26,18 +26,33 @@ for _lib in "$HERE/secret-patterns.sh" "${HOME:-/nonexistent}/.claude/hooks/lib/
 done
 unset _lib
 
+# Mesma lista do secret-scan.ps1.
+TEXT_EXTENSION='txt md csv tsv log json jsonc yaml yml toml ini cfg conf config properties xml sql ps1 psm1 psd1 bat cmd vbs reg rc inf strings cs py js ts sh tf tfvars ipynb html'
+
 # Avaliacao: 1 problema por linha no stdout; NAO decide o exit (o teste chama esta funcao direto).
 # rc: 0 = varreu (com ou sem achado) · 2 = nao conseguiu verificar.
 secret_scan_problems() {
   printf 'x\n' | grep -qE 'x' 2>/dev/null || return 2
-  local files diff added names f
-  files="$(git diff --cached --name-only --diff-filter=ACM 2>/dev/null)" || return 2
+  local files diff added names f e
+  local -a opts spec
+  # -z: sem ele o git devolve "pasta\303\247/.env" entre aspas e o nome nao casa. R: renomear para .env.
+  files="$(set -o pipefail; git diff --cached --name-only -z --diff-filter=ACMR 2>/dev/null | LC_ALL=C tr '\0' '\n')" || return 2
   while IFS= read -r f; do
     [ -n "$f" ] || continue
     if is_secret_file_path "$f"; then printf 'arquivo de segredo no commit: %s\n' "$f"; fi
   done <<< "$files"
-  diff="$(git diff --cached --unified=0 2>/dev/null)" || return 2
-  added="$(printf '%s\n' "$diff" | grep '^+' | grep -v '^+++' | sed 's/^+//')"
+  # As tres flags neutralizam config do usuario (color.ui=always, diff.external) que esconderia o '+'.
+  # LC_ALL=C no tr: o do macOS recusa byte fora de UTF-8 ("Illegal byte sequence").
+  opts=(diff --cached --unified=0 --no-color --no-ext-diff --no-textconv)
+  diff="$(set -o pipefail; git "${opts[@]}" 2>/dev/null | LC_ALL=C tr -d '\0')" || return 2
+  # Texto em UTF-16 (o `>` do Windows PowerShell grava assim) sai como "Binary files ... differ".
+  # Reler como texto so' as extensoes de texto: imagem e audio ficam de fora.
+  if printf '%s\n' "$diff" | LC_ALL=C grep -a '^Binary files .* differ$' >/dev/null; then
+    spec=(); for e in $TEXT_EXTENSION; do spec+=(":(top,icase)*.$e"); done
+    diff="$diff
+$(set -o pipefail; git "${opts[@]}" --text -- "${spec[@]}" 2>/dev/null | LC_ALL=C tr -d '\0')" || return 2
+  fi
+  added="$(printf '%s\n' "$diff" | LC_ALL=C grep -a '^+' | LC_ALL=C grep -av '^+++' | LC_ALL=C sed 's/^+//')"
   names="$(find_secret_match "$added")" || return 2
   if [ -n "$names" ]; then printf '%s\n' "$names" | sort -u | sed 's/$/ detectado/'; fi
   return 0

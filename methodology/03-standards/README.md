@@ -51,12 +51,11 @@ que for público antes de cada commit.
 
 ### Anti-racionalização nos artefatos com gate (D4)
 
-Um gate só vale se for **difícil de racionalizar para fora**. Todo artefato SDD com gate
-(a regra [`workflow-sdd.md`](../../templates/project-scaffold/.claude/rules/workflow-sdd.md)
-e os commands `/define`, `/build`, `/sdd-ship`, `/review-diff`) documenta, junto da lógica:
+Um gate só vale se for **difícil de racionalizar para fora**. Os commands SDD com gate documentam,
+junto da lógica:
 
-- **`## Racionalizações comuns`** — tabela `| Desculpa | Realidade |` com as desculpas
-  frequentes para pular um passo e a refutação direta de cada uma.
+- **`## Racionalizações comuns`** — tabela `| Desculpa | Realidade |`, só quando a refutação diz algo
+  que o passo não diz. Linha que repete a regra sai: a `workflow-sdd.md` não tem a tabela.
 - **`## O que NÃO fazer`** (ou `## Red flags`) — os anti-padrões/sinais de que algo saiu do
   trilho.
 
@@ -98,7 +97,7 @@ retrato a cada run (visibilidade no PR) **fora do veredito** (exit 0; nunca bloq
 | Revisão | severidade priorizada | `/review-diff`, `code-reviewer` |
 | CLI-first | CLI antes de reimplementar | `.claude/rules/cli-first.md` |
 | Segredos | nunca versionar | `~/.claude/CLAUDE.md` |
-| Anti-racionalização | tabela desculpa→realidade + red flags nos gates | `workflow-sdd.md`, `/define`/`/build`/`/sdd-ship`/`/review-diff` |
+| Anti-racionalização | proibições nos gates; tabela desculpa→realidade só se acrescentar algo | `/define`/`/build`/`/sdd-ship`/`/review-diff` |
 
 ## Veja também
 
