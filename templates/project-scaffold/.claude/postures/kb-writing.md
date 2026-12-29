@@ -61,8 +61,8 @@ enforced_by: none                    # o que REPROVA sem esta prática: lista de
 
   > **`none` não é derrota.** Recusar a promoção sem mecanismo transformaria um command
   > nunca-destrutivo em gate — e faria o curador **inventar** um mecanismo para passar. Um `none`
-  > honesto vale mais que um teste fabricado (mesma lógica do **`N/A` declarado** da seção
-  > `Verificação por mutação` do `BUILD_REPORT_TEMPLATE`).
+  > honesto vale mais que um teste fabricado (mesma lógica do `Nenhuma — <o que sustenta>` da
+  > seção `Não exercitado` do `BUILD_REPORT_TEMPLATE`).
 
 ## Orçamento de tamanho (advisory)
 

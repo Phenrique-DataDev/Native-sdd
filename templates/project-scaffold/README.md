@@ -33,12 +33,13 @@ docs/                        documentação do projeto (fora da KB) — _ABOUT.m
 │   ├── agent-routing · orchestration                                                roteamento + gatilho da orquestração
 │   ├── artifact-first · semantic-search · documentation                             porta do Artifact · busca por significado · docs fora da KB
 │   └── docs-first · kb-taxonomy                                                     de área (`paths:`) — entram ao ler, gravar ou editar arquivo da área
-├── postures/                8, NÃO carregadas automaticamente — 0 token até um command ou rule lê-las
+├── postures/                10, NÃO carregadas automaticamente — 0 token até um command ou rule lê-las
 │   ├── max-mode · orchestration · agent-routing-advanced   lidas pelo /max e /orchestrate (fora do mvp)
-│   └── complementary-repos · kb-writing · path-rules · semantic-search · tooling   detalhe das rules homônimas
+│   └── complementary-repos · documentation · kb-writing · path-rules · semantic-search · tooling   detalhe das rules homônimas
+│   └── llm-systems                                        lida pelo /spec quando há componente LLM
 ├── commands/                29 slash commands auto-contidos (tabela completa no CLAUDE.md)
 │   ├── setup · adapt · curate · audit-agents · train-kb · sync-context · update-skills · skill-gap · supplements   onboarding + curadoria
-│   ├── brainstorm · define · spec · build · ship               (5 fases SDD)
+│   ├── brainstorm · define · spec · build · sdd-ship           (fases SDD)
 │   ├── dev · review-diff · doubt · iterate · orchestrate · max · peers   execução + revisão + orquestração
 │   ├── reflect · learn · document · simulate · status · check · guards-check   KB + docs + observabilidade
 │   └── complementary-repos                                     repos complementares de referência (add/list/remove)
@@ -59,7 +60,7 @@ docs/                        documentação do projeto (fora da KB) — _ABOUT.m
 │   ├── _ABOUT.md · _TEMPLATE.md · _index.yaml
 │   └── business/ · tools/ · implementation/ · operations/
 └── sdd/
-    ├── templates/           templates das 5 fases
+    ├── templates/           templates das fases
     ├── features/            BRAINSTORM/DEFINE/DESIGN gerados
     ├── reports/             BUILD_REPORT gerados
     └── archive/             features encerradas via /sdd-ship

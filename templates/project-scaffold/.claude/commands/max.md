@@ -58,12 +58,8 @@ só com a postura (sem o bootstrap determinístico).
 
 **Passo 2 — AVISAR e então ligar o flag (nesta ordem).**
 
-**O aviso vem primeiro, e a ordem é o conserto.** Ele era emitido a partir do estado recém-gravado,
-então quem decidisse **não** gravar — por pedido do usuário, por permissão negada, por prudência —
-perdia o aviso junto. Medido em sessão real: o `/max` leu as posturas, pagou +32%, não ligou o flag
-(*"isso grava em `.claude/.cache` e você pediu só leitura"*) e **não emitiu a lista de `GUARDAS
-ATIVOS`** — o usuário pagou a postura e não recebeu o contrato. `Format-MaxNotice` aceita `-State`
-nulo: o aviso **nunca** dependeu da gravação; quem o amarrou a ela foi este passo.
+**O aviso vem primeiro** e não depende da gravação: quem não puder ou não quiser gravar o flag ainda recebe a
+lista de guardas ativos. `Format-MaxNotice` aceita `-State` nulo.
 
 ```powershell
 . "$toolsRoot/max.ps1"
@@ -82,9 +78,7 @@ v2 — **workflows de escala autorizados**, **outward confirma a cada uso**, **b
 
 > **Se o flag não puder ser gravado** (permissão negada, sessão read-only, disco): **anuncie a
 > degradação** — *"modo MAX ligado só nesta conversa; o flag não pôde ser gravado, então ele não
-> sobrevive a um `resume` e o `/max status` não vai vê-lo"* — e **siga**. O que não pode acontecer é
-> o silêncio: o `/max` é o comando que mais promete ("mantendo todos os guardas") e o aviso é a única
-> superfície em que essa promessa aparece para o usuário.
+> sobrevive a um `resume` e o `/max status` não vai vê-lo"* — e **siga**, sem silêncio.
 
 **Passo 3 — operar no máximo (postura `max-mode.md`).**
 - **Potência:** para tasks densas, **recomende** modelo maior + `effort` alto — **não troque o modelo à
@@ -128,7 +122,7 @@ Get-MaxDispatches -StateDir '.claude/.cache'   # o que o MAX disparou na sessão
 ## Regras
 
 - **Nunca** use `bypassPermissions`/`--dangerously-skip-permissions`, nem edite `hooks`/settings/
-  `permissions` — carregam no boot (sem efeito em runtime) e mexeriam nos guardas.
+  `permissions`: isso mexeria nos guardas.
 - **Nunca** relaxe um guarda de segurança nem pule um gate de qualidade ou **fase SDD** — o MAX acelera,
   não baixa a régua.
 - **Nunca** auto-emita Workflow **mutador/outward** em background (fica no loop principal); **nunca**

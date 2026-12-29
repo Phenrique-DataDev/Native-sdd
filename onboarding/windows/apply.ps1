@@ -216,7 +216,8 @@ else {
     Write-Step INFO 'Shim de shell (atalhos nsp / sddcheck)'
     # bash sempre; zsh só se o usuário usa zsh (evita criar ~/.zshrc à toa).
     Install-BashShim -RcPath (Join-Path $userHome '.bashrc') -RepoRoot $RepoRoot -Summary $summary -Check:$Check -DryRun:$DryRun
-    $zshrc = Join-Path $userHome '.zshrc'
+    $zshDir = Get-ZshRcDir -UserHome $userHome
+    $zshrc = Join-Path $zshDir '.zshrc'
     if ((Test-Path -LiteralPath $zshrc -PathType Leaf) -or (Test-CommandExists 'zsh')) {
         Install-BashShim -RcPath $zshrc -RepoRoot $RepoRoot -Summary $summary -Check:$Check -DryRun:$DryRun
     }
@@ -228,9 +229,17 @@ else {
     # macOS: o shim acima chama pwsh e o claude mora em ~/.local/bin, mas o brew não entra no PATH de
     # shell novo sem `brew shellenv`. Bloco próprio no ~/.zprofile (ver Get-BrewShellenvBlock).
     if ($os -eq 'macOS') {
-        Install-BashShim -RcPath (Join-Path $userHome '.zprofile') -RepoRoot $RepoRoot -Block (Get-BrewShellenvBlock) `
+        Install-BashShim -RcPath (Join-Path $zshDir '.zprofile') -RepoRoot $RepoRoot -Block (Get-BrewShellenvBlock) `
             -MarkerStart $script:BrewMarkerStart -MarkerEnd $script:BrewMarkerEnd -Label 'Homebrew/PATH' `
             -Summary $summary -Check:$Check -DryRun:$DryRun
+        # Quem trocou o shell padrão para bash: o Terminal abre bash de login, que não lê o ~/.bashrc.
+        if (($env:SHELL -split '/')[-1] -eq 'bash') {
+            $loginRc = Get-BashLoginRc -UserHome $userHome
+            Install-BashShim -RcPath $loginRc -RepoRoot $RepoRoot -Summary $summary -Check:$Check -DryRun:$DryRun
+            Install-BashShim -RcPath $loginRc -RepoRoot $RepoRoot -Block (Get-BrewShellenvBlock) `
+                -MarkerStart $script:BrewMarkerStart -MarkerEnd $script:BrewMarkerEnd -Label 'Homebrew/PATH' `
+                -Summary $summary -Check:$Check -DryRun:$DryRun
+        }
     }
 }
 
@@ -239,7 +248,7 @@ else {
 # nunca quebra A1/A2. Runtime degrada via docs-first (entrada 'unverified').
 Write-Host ''
 if ($upToDate) {
-    Write-Step SKIP 'A2c (context7) pulado — já atualizado'
+    Write-Step SKIP 'A2c (context7) pulado — já atualizado (se ele parou de subir, rode com --force)'
     $summary.Skipped++
 }
 elseif ($ProjectOnly) {

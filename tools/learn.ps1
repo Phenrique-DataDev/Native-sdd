@@ -368,8 +368,8 @@ function Test-LessonEnforcement {
 
         `none` é resposta LEGÍTIMA e não é derrota: recusar promover sem mecanismo transformaria um
         command nunca-destrutivo em gate, e faria o curador INVENTAR um mecanismo para passar. Um
-        `none` honesto vale mais que um teste fabricado (mesma lógica do "N/A declarado" da seção
-        `Verificação por mutação` do BUILD_REPORT).
+        `none` honesto vale mais que um teste fabricado (mesma lógica do "Nenhuma — <o que sustenta>"
+        da seção `Não exercitado` do BUILD_REPORT).
 
     .PARAMETER Ids
         Os `id` das entradas que o passo 5 ACABOU de gravar. O escopo é ESTE conjunto, nunca a KB

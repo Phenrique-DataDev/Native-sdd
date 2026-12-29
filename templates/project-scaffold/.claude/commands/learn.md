@@ -53,12 +53,8 @@ $status = Test-LessonsReady -ArchiveDir .claude/sdd/archive -KbDir .claude/kb
 `$status.Ready` **falso** → **no-op**: avise *"acervo sem lições recorrentes suficientes (pendentes
 $($status.PendingCount)/$($status.Threshold)) — nada a promover"* e **encerre**. Verdadeiro → siga.
 
-> **"Tem trabalho?" ≠ "devo avisar?"** — `Test-LessonsReady` (usada **aqui**) responde ao **estado**:
-> quem digita `/learn` quer ver o **backlog inteiro**. O hook `curation-nudge` usa outra função
-> (`Get-LessonsNudgeDecision`, com **histerese**) para decidir se **avisa** — só quando há candidatas
-> **novas** desde o último aviso. Fundir as duas produz um **nudge eterno**, e isso já aconteceu: o
-> acervo de `SHIPPED` só **cresce**, então um limiar absoluto fica verdadeiro **para sempre**.
-> **Silenciar o aviso nunca esconde o backlog de quem digita `/learn` de propósito.**
+> O hook `curation-nudge` só avisa de candidatas **novas**; aqui aparece o **backlog inteiro**, mesmo depois de o
+> aviso silenciar.
 
 ---
 

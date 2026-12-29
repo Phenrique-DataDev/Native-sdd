@@ -18,13 +18,13 @@ Verifique [`.claude/rules/project-context.md`](.claude/rules/project-context.md)
 
 ## O que é este repositório
 
-Projeto que usa **Spec-Driven Development (SDD)**: features maiores passam por 5 fases
-sequenciais; tarefas pequenas usam o atalho **Dev Loop**.
+Projeto que usa **Spec-Driven Development (SDD)**: a feature passa pelas fases que faltam
+decidir; o que já está decidido vai direto pelo **Dev Loop**.
 
 ## Workflow SDD (sempre aplicado)
 
-Cinco fases sequenciais; cada uma consome o artefato da anterior. O BRAINSTORM sai quando o pedido
-já traz os requisitos; as outras não se pulam. Detalhes em
+Cada fase consome o artefato da anterior. O BRAINSTORM sai quando o pedido já traz os requisitos, e o DESIGN,
+quando não há decisão de arquitetura. Detalhes em
 [`.claude/rules/workflow-sdd.md`](.claude/rules/workflow-sdd.md).
 
 Brainstorm → Define → Design → Build → Ship; os artefatos de cada fase estão no mapa de `workflow-sdd.md`.
@@ -36,7 +36,7 @@ Brainstorm → Define → Design → Build → Ship; os artefatos de cada fase e
 ## Regras sempre aplicadas (`.claude/rules/`)
 
 <!-- sync-context:start:rules -->
-- [`workflow-sdd.md`](.claude/rules/workflow-sdd.md) — as 5 fases SDD e quando entrar em cada uma
+- [`workflow-sdd.md`](.claude/rules/workflow-sdd.md) — as fases SDD e quando entrar em cada uma
 - [`cli-first.md`](.claude/rules/cli-first.md) — verificar CLIs antes de implementar na mão
 - [`docs-first.md`](.claude/rules/docs-first.md) — doc atual (context7) antes da memória ao escrever na KB; condicional, carrega ao ler `.claude/kb/`
 - [`tooling.md`](.claude/rules/tooling.md) — resolver a camada `tools/` (`$toolsRoot`) antes de dot-source

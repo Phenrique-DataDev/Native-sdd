@@ -155,6 +155,84 @@ function Get-NodeCommandPath {
     return ''
 }
 
+function Get-Context7BrokenPath {
+    <#
+    .SYNOPSIS
+        Lê a saída do `claude mcp get context7` e devolve o caminho registrado que não existe mais em
+        disco ('' = nada quebrado, ou não dá para afirmar).
+    .DESCRIPTION
+        O registro guarda caminho absoluto do node e do entrypoint. Com mise, asdf ou nvm os dois ficam
+        dentro da pasta de UMA versão do node; removida a versão, o MCP para de subir, e o
+        `claude mcp get` segue com rc=0. Sem esta conferência o instalador via "já registrado" e nunca
+        consertava. Só olha o escopo de usuário, que é o que este script escreve; comando sem caminho
+        absoluto (npx) não é da conta dele.
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][AllowEmptyString()][AllowEmptyCollection()][string[]]$GetOutput)
+
+    $txt = $GetOutput -join "`n"
+    if ($txt -notmatch '(?m)^\s*Scope:\s*User\b') { return '' }
+    $alvos = @()
+    if ($txt -match '(?m)^\s*Command:\s*(\S.*?)\s*$') { $alvos += $Matches[1] }
+    if ($txt -match '(?m)^\s*Args:\s*(\S.*?\.js)(?:\s|$)') { $alvos += $Matches[1] }
+    foreach ($a in $alvos) {
+        if ([System.IO.Path]::IsPathRooted($a) -and -not (Test-Path -LiteralPath $a -PathType Leaf)) { return $a }
+    }
+    return ''
+}
+
+function Repair-Context7Registration {
+    <#
+    .SYNOPSIS
+        Troca o registro quebrado do context7 por um que funciona. O antigo só sai depois que o novo
+        está pronto para entrar, e volta se o `add` falhar: ele pode ser o único lugar da API key.
+    #>
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)][string]$Registro,
+        [AllowEmptyString()][string]$ApiKey = '',
+        [Parameter(Mandatory)][bool]$NpxPresent,
+        [Parameter(Mandatory)][hashtable]$Summary
+    )
+    # Variável de ambiente no registro: o `mcp get` a mostra como [REDACTED], então não há como levá-la.
+    if ($Registro -match '(?m)^\s*Environment:\s*\n\s+\S+=') {
+        Write-Step WARN 'context7: o registro tem variáveis de ambiente que eu não consigo copiar — mantido; refaça com: claude mcp remove --scope user context7, e rode o instalador de novo'
+        $Summary.Warn++; return
+    }
+    $antigo = @()
+    if ($Registro -match '(?m)^\s*Command:\s*(\S.*?)\s*$') { $antigo += $Matches[1] }
+    if ($Registro -match '(?m)^\s*Args:\s*(\S.*?\.js)(?:\s+--api-key\s+(\S+))?\s*$') {
+        $antigo += $Matches[1]
+        if ($Matches[2]) { $antigo += @('--api-key', $Matches[2]); if (-not $ApiKey) { $ApiKey = $Matches[2] } }
+    }
+    elseif ($Registro -match '(?m)^\s*Args:\s*\S') {
+        Write-Step WARN 'context7: o registro tem argumentos que eu não reconheço — mantido; refaça à mão'
+        $Summary.Warn++; return
+    }
+    $entry = Get-Context7Entrypoint -Install
+    $plan = Get-Context7Plan -ClaudePresent $true -NpxPresent $NpxPresent -AlreadyRegistered $false `
+        -ApiKey $ApiKey -NodeCommand (Get-NodeCommandPath) -Entrypoint $entry
+    if ($plan.Action -ne 'add') {
+        Write-Step WARN "context7: $($plan.Reason) — mantive o registro atual"
+        $Summary.Warn++; return
+    }
+    claude mcp remove --scope user context7 2>&1 | Out-Null
+    if ($LASTEXITCODE -ne 0) {
+        Write-Step WARN "context7: 'claude mcp remove' retornou $LASTEXITCODE — o registro quebrado continua lá"
+        $Summary.Warn++; return
+    }
+    claude @($plan.Args) 2>&1 | Out-Null
+    if ($LASTEXITCODE -eq 0) {
+        Write-Step OK "context7 registrado de novo (claude $(Get-MaskedArgs -ArgList $plan.Args))"
+        $Summary.Installed++; return
+    }
+    $volta = @('mcp', 'add', '--scope', 'user', 'context7', '--') + $antigo
+    claude @($volta) 2>&1 | Out-Null
+    if ($LASTEXITCODE -eq 0) { Write-Step WARN 'context7: o registro novo falhou — recoloquei o antigo; rode o instalador de novo' }
+    else { Write-Step WARN 'context7: o registro novo falhou e o antigo não voltou — rode de novo, com a chave em CONTEXT7_API_KEY se você usa uma' }
+    $Summary.Warn++
+}
+
 function Invoke-Context7Setup {
     <#
     .SYNOPSIS
@@ -172,15 +250,24 @@ function Invoke-Context7Setup {
 
     # "Já registrado?" só faz sentido se o claude existe; read-only via exit code.
     $already = $false
+    $registro = @()
     if ($claudePresent) {
         try {
-            claude mcp get context7 2>&1 | Out-Null
+            $registro = @(claude mcp get context7 2>&1 | ForEach-Object { "$_" })
             $already = ($LASTEXITCODE -eq 0)
         }
         catch { $already = $false }
     }
 
     $apiKey = if ($env:CONTEXT7_API_KEY) { $env:CONTEXT7_API_KEY } else { '' }
+
+    $quebrado = if ($already) { Get-Context7BrokenPath -GetOutput $registro } else { '' }
+    if ($quebrado) {
+        Write-Step INFO "context7: o registro aponta para um arquivo que não existe mais ($quebrado)"
+        if ($Check -or $DryRun) { Write-Step INFO 'context7: seria registrado de novo'; return }
+        Repair-Context7Registration -Registro ($registro -join "`n") -ApiKey $apiKey -NpxPresent $npxPresent -Summary $Summary
+        return
+    }
 
     # Resolve o transporte rapido ANTES de planejar. -Check/-DryRun nao instalam nada: so olham
     # o que ja existe, senao um "mostre o que aconteceria" mexeria na maquina.

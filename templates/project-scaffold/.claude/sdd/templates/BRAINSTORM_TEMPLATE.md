@@ -83,8 +83,7 @@
 ## Rascunho de requisitos para o /define
 
 - **Problema (rascunho):** {uma frase}
-- **Usuários-alvo:** {…}
-- **Success criteria (rascunho):** {mensuráveis}
+- **Critérios de aceite (rascunho):** {observáveis, com número onde houver medida}
 - **Out of scope confirmado:** {…}
 
 ---

@@ -19,8 +19,9 @@ projeto, feita no `/curate`). Você vai passar pelas três camadas nesta ordem �
 explícito.
 
 ## Antes de começar
-- [ ] Windows 10/11 (com `winget`), Linux (Ubuntu/Fedora/Arch/Kali) **ou** macOS 14+ (Apple Silicon ou
-      Intel; o instalador põe o Homebrew se faltar e pede a senha de admin uma vez).
+- [ ] Windows 10/11 (com `winget`), Linux (Ubuntu/Fedora/Arch/Kali) **ou** macOS 15+ (no Apple
+      Silicon o instalador põe o Homebrew se faltar e pede a senha de admin uma vez; no Intel, não usa
+      nenhum dos dois).
 - [ ] `git` instalado (o instalador cuida disso se faltar, no Windows).
 - [ ] Claude Code (CLI ou desktop) — o instalador também garante isso.
 
@@ -36,11 +37,16 @@ explícito.
    bash ./onboarding/install.sh
    ```
    Resultado esperado: uma lista de passos `OK`/`SKIP` no terminal (CLIs, `~/.claude`, statusline);
-   ao final, **feche e reabra o terminal** — é o que carrega o `New-SddProject`/`nsp` no seu `$PROFILE`.
+   ao final, **feche e reabra o terminal** — é o que carrega o atalho `nsp`.
 
 2. **Crie o primeiro projeto**
    ```powershell
-   New-SddProject C:\dev\meu-primeiro-projeto -Git -Open
+   # Windows
+   nsp C:\dev\meu-primeiro-projeto -Git -Open
+   ```
+   ```bash
+   # Linux e macOS
+   nsp ~/dev/meu-primeiro-projeto -Git -Open
    ```
    Resultado esperado: a pasta nasce com `AGENTS.md`/`CLAUDE.md` na raiz e `.claude/` (rules,
    commands, agents, kb, sdd) dentro; o VS Code abre nela sozinho (por causa do `-Open`, se você tiver o VS Code instalado).
@@ -57,8 +63,8 @@ explícito.
    ```text
    /curate
    ```
-   Resultado esperado: a curadoria roda em etapas com sua aprovação (`/audit-agents` →
-   `/train-kb` → `/sync-context`); ao final, `.claude/agents/domain/` pode ter agentes novos e
+   Resultado esperado: a curadoria pede uma aprovação no começo e roda `/audit-agents` →
+   `/train-kb` → `/sync-context` (com `--step`, ela para a cada etapa); ao final, `.claude/agents/domain/` pode ter agentes novos e
    `.claude/kb/` deixa de estar vazia.
 
 5. **Confira o estado**
@@ -79,13 +85,14 @@ explícito.
    ```text
    /brainstorm <sua ideia real>
    ```
-   Resultado esperado: `.claude/sdd/features/BRAINSTORM_<FEATURE>.md` é criado — o 1º dos 5
-   artefatos do ciclo SDD (`/brainstorm → /define → /spec → /build → /sdd-ship`).
+   Resultado esperado: `.claude/sdd/features/BRAINSTORM_<FEATURE>.md` é criado — o 1º
+   artefato do ciclo SDD (`/brainstorm → /define → /spec → /build → /sdd-ship`).
 
 ## Resumo
 Você preparou a máquina uma única vez, criou um projeto que nasceu genérico e **se especializou**
 sozinho no `/curate`, e já viu os dois modos de trabalho do dia a dia: o **Dev Loop** (`/dev`, direto
-ao código) e o **ciclo SDD completo** (5 fases, uma por vez, cada uma com seu artefato).
+ao código) e o **ciclo SDD** (as fases rodam em sequência, cada uma com seu artefato; o Brainstorm e o Design
+saem quando não há o que decidir neles).
 
 ## Próximos passos
 - [`USO.md`](USO.md) — referência completa: flags (`-Check`/`-DryRun`/`-SkipClis`), brownfield

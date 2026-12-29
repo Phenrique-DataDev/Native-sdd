@@ -1,6 +1,6 @@
 ﻿<#
 .SYNOPSIS
-    Lint de conformidade dos commands à camada tools/ (B11): nenhum command faz dot-source
+    Lint de conformidade dos commands à camada tools/: nenhum command faz dot-source
     CRU de `tools/*.ps1` — deve resolver pela cascata `$toolsRoot` (rules/tooling.md).
 
 .DESCRIPTION
@@ -8,12 +8,9 @@
     diretórios de commands e de **rules**. Espelha tools/config-lint.ps1 / tools/agent-lint.ps1
     (sem módulo externo).
 
-    ESCOPO DAS RULES (2026-08-10): a regra `raw-tools-dotsource` nasceu mirando só commands, e
-    `rules/orchestration.md` — a rule mais pesada do always-on — trazia `. tools/orchestrate.ps1`
-    num bloco executável, passando incólume. Medido num projeto recém-criado: o snippet falha com
-    "The term 'tools/orchestrate.ps1' is not recognized". Nas rules a varredura é `-FencedOnly`
-    (só dentro de ```/~~~): uma rule legitimamente CITA o antipadrão em prosa — `tooling.md`
-    §"O que NÃO fazer" faz exatamente isso. `missing-description` NÃO se aplica a rules.
+    ESCOPO DAS RULES: a varredura é `-FencedOnly` (só dentro de ```/~~~), porque uma rule
+    legitimamente CITA o antipadrão em prosa (`tooling.md` §"O que NÃO fazer").
+    `missing-description` NÃO se aplica a rules.
 
     Motivação: no projeto-alvo o `cwd` é o projeto e `tools/` não está por path relativo. Um
     `. tools/X.ps1` cru não resolve → curadoria degrada em silêncio. A cascata (rules/tooling.md)
@@ -99,9 +96,7 @@ function Get-RawDotSourceFindings {
     $inFence = $false
     foreach ($line in ($Text -split "\r?\n")) {
         $lineNo++
-        # -FencedOnly: só linhas dentro de ```/~~~ contam. Uma RULE legitimamente CITA o
-        # antipadrão em prosa — `rules/tooling.md` §"O que NÃO fazer" escreve `. tools/<script>.ps1`
-        # como exemplo do que evitar. Punir isso puniria a regra por documentar a si mesma.
+        # -FencedOnly: só linhas dentro de ```/~~~ contam; em prosa, a rule pode citar o antipadrão.
         if ($line.TrimStart() -match '^(```|~~~)') { $inFence = -not $inFence; continue }
         if ($FencedOnly -and -not $inFence) { continue }
 
@@ -187,12 +182,9 @@ function Get-ReadOnlyContractFindings {
         Command que se declara read-only (`metadata.contract: read-only`) precisa do contrato
         EXECUTAVEL, nao so da prosa: `disallowed-tools` cobrindo Edit/Write/NotebookEdit.
     .DESCRIPTION
-        POR QUE `metadata.contract` E NAO A PROSA (medido nos 30 commands, 2026-08-16): o predicado
-        "a description diz read-only" erra nos dois sentidos. `/peers` diz "read-only por padrao" e
-        ESCREVE (poda stale, marca recado como lido, envia mensagem) -- seria falso-positivo;
-        `/guards-check` e read-only integral e NAO tem a palavra na description -- seria
-        falso-negativos. Declaracao explicita nao tem essa ambiguidade, e `metadata` e o campo que a
-        plataforma reserva para "your own tooling" (o harness nao age sobre o conteudo dele).
+        POR QUE `metadata.contract` E NAO A PROSA: "a description diz read-only" erra nos dois sentidos.
+        `/peers` diz "read-only por padrao" e escreve; `/guards-check` e read-only integral e nao diz.
+        `metadata` e o campo que a plataforma reserva para "your own tooling".
 
         POR QUE `disallowed-tools` E NAO `allowed-tools`: a doc e explicita -- `allowed-tools` "does
         not restrict which tools are available: every tool remains callable". Ele CONCEDE (roda sem
@@ -244,23 +236,13 @@ function Get-MachineEffectFindings {
         Command que se declara de efeito na MAQUINA (`metadata.effect: machine`) nao pode ficar
         model-invocable: precisa de `disable-model-invocation: true`, para que so o humano dispare.
     .DESCRIPTION
-        O CRITERIO, e ele vem da propria casa, nao de fora. `commands/build.md` e `commands/iterate.md`
-        ja definem **outward** numa tabela de "nao delegue": `git push`/PR/release/deploy. A doc da
-        plataforma diz a mesma coisa do campo -- "Use this for workflows with side effects or that
-        you want to control timing, like /commit, /deploy [...] You don't want Claude deciding to
-        deploy because your code looks ready." E o `AGENTS.md` deste repositorio ja aplica a regra ao
-        instalador: "Nao rode -ExtraPlugins/-WithHerdr sem perguntar antes -- opt-in e opt-in".
+        E o mesmo criterio de **outward** de `commands/build.md`, e o uso que a doc da plataforma da ao
+        campo: "workflows with side effects or that you want to control timing, like /commit, /deploy".
+        Hoje sao `/supplements` e `/update-skills`, que escrevem em `~/.claude`; os demais escrevem
+        dentro do repo, onde `git diff` reverte.
 
-        ESCOPO MEDIDO (2026-08-16, nos 30 commands): so DOIS escrevem fora do repo do projeto --
-        `/supplements` (instala em `~/.claude`, escopo `user` e o PADRAO, baixando de marketplace de
-        terceiro) e `/update-skills` (escreve em `~/.claude/skills/`). Os demais escrevem dentro do
-        repo, onde `git diff` reverte. `/guards-check` LE `~/.claude` e nao escreve; `/skill-gap` gera em
-        `.claude/skills/` (escopo projeto).
-
-        POR QUE ISTO NAO CEGA O AGENTE: o `CLAUDE.md` do scaffold lista os **30** commands numa
-        tabela always-on (bloco `sync-context:start:commands`). Com `disable-model-invocation`, o
-        agente continua sabendo que o command existe e para que serve -- o que sai e a capacidade de
-        dispara-lo sozinho, mais o custo do descriptor. Sem essa tabela o campo seria bem mais caro.
+        O agente continua sabendo que o command existe: o `CLAUDE.md` do scaffold lista todos numa
+        tabela always-on. O que sai e a capacidade de dispara-lo sozinho.
     .OUTPUTS  [pscustomobject[]] (vazio = conforme, ou command sem efeito de maquina declarado)
     #>
     [CmdletBinding()]
@@ -352,9 +334,8 @@ function Get-OrphanPostureFindings {
     #              padrão das rules condicionais (predicado na rule, disciplina na postura).
     # Um link em AGENTS.md NÃO conta: lá é referência para humano, não instrução carregada.
     #
-    # O casamento é pelo PATH `postures/<nome>` — não pelo nome solto do arquivo. Casar só o nome
-    # dava FALSO NEGATIVO: os commands citam `../rules/semantic-search.md` (a rule), e isso
-    # satisfazia a busca por "semantic-search.md" como se a POSTURA tivesse porta.
+    # O casamento é pelo PATH `postures/<nome>`, não pelo nome solto: `../rules/semantic-search.md` (a
+    # rule) satisfaria a busca por "semantic-search.md" como se a POSTURA tivesse porta.
     $portalText = ''
     foreach ($dir in @($CommandsDir, $RulesDir)) {
         if (-not $dir -or -not (Test-Path -LiteralPath $dir -PathType Container)) { continue }
@@ -378,8 +359,8 @@ function Get-DanglingPostureFindings {
         aponta para `postures/x.md` inexistente promete uma disciplina que ninguém vai carregar —
         e falha em silêncio, porque o leitor só descobre ao tentar o `Read`.
 
-        Virou risco real com as rules CONDICIONAIS (2026-08-10): a rule guarda o predicado e delega
-        o conteúdo à postura. Renomear ou apagar a postura esvazia a regra sem que nada acuse.
+        A rule condicional guarda o predicado e delega o conteúdo à postura: renomear ou apagar a
+        postura esvazia a regra sem que nada acuse.
     .OUTPUTS
         [pscustomobject[]] (vazio = todo ponteiro resolve)
     #>
@@ -474,10 +455,7 @@ function Invoke-CommandLint {
         $all += Get-CommandLintFindings -Text $text -Source $file.Name
     }
 
-    # RULES: mesma regra de dot-source cru, escopo que faltava. `orchestration.md` trazia
-    # `. tools/orchestrate.ps1` num bloco executável e passava porque este lint só varria
-    # commands — no projeto scaffolded aquilo falha com "is not recognized" (medido).
-    # Só `raw-tools-dotsource`: rules não têm `description:` no frontmatter.
+    # RULES: só `raw-tools-dotsource`, porque rules não têm `description:` no frontmatter.
     if (Test-Path -LiteralPath $RulesDir -PathType Container) {
         foreach ($rule in @(Get-ChildItem -LiteralPath $RulesDir -Filter '*.md' -File -ErrorAction SilentlyContinue)) {
             try { $ruleText = Get-Content -LiteralPath $rule.FullName -Raw -ErrorAction Stop }

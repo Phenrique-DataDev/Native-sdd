@@ -16,16 +16,24 @@ HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=/dev/null
 [ -f "$HERE/lib/destructive-patterns.sh" ] && . "$HERE/lib/destructive-patterns.sh"
 
-# PURA: extrai os 5 campos canonicos do payload em $1 (contrato H5/HARNESS-CONTRACT.md). Seta as
-# variaveis globais NORM_HOOK_EVENT_NAME/NORM_TOOL_NAME/NORM_COMMAND/NORM_FILE_PATH/NORM_CWD.
+# PURA: extrai os 5 campos canonicos do payload em $1 (contrato H5/HARNESS-CONTRACT.md) e o
+# permission_mode. Seta as variaveis globais NORM_HOOK_EVENT_NAME/NORM_TOOL_NAME/NORM_COMMAND/
+# NORM_FILE_PATH/NORM_CWD/NORM_PERMISSION_MODE.
 # Espelha Read-NormalizedEvent (.ps1) -- ponto unico de acesso aos campos.
+# Um jq so, campos separados por \x1f (como o statusline.sh). O comando vai por ULTIMO e fica com o resto
+# inteiro: um \x1f dentro dele nao desloca os outros campos nem esconde o que vem depois.
 read_normalized_event() {
   local raw="$1"
-  NORM_HOOK_EVENT_NAME="$(printf '%s' "$raw" | jq -r '.hook_event_name // empty' 2>/dev/null)"
-  NORM_TOOL_NAME="$(printf '%s' "$raw" | jq -r '.tool_name // empty' 2>/dev/null)"
-  NORM_COMMAND="$(printf '%s' "$raw" | jq -r '.tool_input.command // empty' 2>/dev/null)"
-  NORM_FILE_PATH="$(printf '%s' "$raw" | jq -r '.tool_input.file_path // empty' 2>/dev/null)"
-  NORM_CWD="$(printf '%s' "$raw" | jq -r '.cwd // empty' 2>/dev/null)"
+  local us=$'\037' v
+  raw="$(printf '%s' "$raw" | jq -r '[.hook_event_name, .tool_name, .permission_mode, .cwd,
+      (.tool_input.file_path? // ""), (.tool_input.command? // "")]
+    | map(. // "" | tostring) | join("\u001f")' 2>/dev/null)"
+  # O jq do Windows grava CRLF, e `\` + CR + LF nao casa com a continuacao de linha dos detectores.
+  case "$raw" in *$'\r\n'*) raw="${raw//$'\r\n'/$'\n'}" ;; esac
+  for v in NORM_HOOK_EVENT_NAME NORM_TOOL_NAME NORM_PERMISSION_MODE NORM_CWD NORM_FILE_PATH; do
+    printf -v "$v" '%s' "${raw%%"$us"*}"; raw="${raw#*"$us"}"
+  done
+  NORM_COMMAND="$raw"
 }
 
 # PURA: monta o JSON da decisao. Espelha New-HookDecisionJson.
@@ -67,6 +75,15 @@ destructive_guard_context() {
     l="$(cygpath -m -l "$m" 2>/dev/null)"
     [ -n "$l" ] && [ "$l" != "$m" ] && CTX_TEMPS+=("$l")
   fi
+  # macOS: o TMPDIR e' /var/folders/…, mas /tmp segue sendo temp; e /tmp e /var sao symlinks para
+  # /private/…, a grafia que `pwd -P` e realpath devolvem. O APFS padrao nao diferencia caixa.
+  GUARD_SEM_CAIXA=0
+  case "${OSTYPE-}" in
+    darwin*)
+      GUARD_SEM_CAIXA=1
+      case "$t" in /var/*) CTX_TEMPS+=("/private$t") ;; esac
+      CTX_TEMPS+=(/tmp /private/tmp) ;;
+  esac
 }
 
 main() {
@@ -75,14 +92,14 @@ main() {
   # Sem `grep -E` funcional toda deteccao daria "pass" — avisa em vez de fingir que verificou.
   printf 'x\n' | grep -qE 'x' 2>/dev/null || { _sdd_ask_degraded 'grep -E'; exit 0; }
   local raw; raw="$(cat)" || exit 0
-  [ -z "${raw//[[:space:]]/}" ] && exit 0
+  [[ $raw != *[![:space:]]* ]] && exit 0
   local reason
   read_normalized_event "$raw"
   case "$NORM_TOOL_NAME" in Bash|PowerShell) ;; *) exit 0 ;; esac   # PowerShell: tool nativa do Windows
-  [ -z "${NORM_COMMAND//[[:space:]]/}" ] && exit 0
+  [[ $NORM_COMMAND != *[![:space:]]* ]] && exit 0
 
   GUARD_CONFIRMED_ONLY=0
-  case "$(printf '%s' "$raw" | jq -r '.permission_mode // empty' 2>/dev/null)" in bypassPermissions|auto) GUARD_CONFIRMED_ONLY=1 ;; esac
+  case "$NORM_PERMISSION_MODE" in bypassPermissions|auto) GUARD_CONFIRMED_ONLY=1 ;; esac
   destructive_guard_context
   if reason="$(get_destructive_decision "$NORM_COMMAND" "$NORM_CWD" "${HOME-}" "$CTX_ENVVARS" "${CTX_TEMPS[@]}")"; then
     emit_decision ask "$reason"

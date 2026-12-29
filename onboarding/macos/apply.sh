@@ -1,12 +1,15 @@
 #!/usr/bin/env bash
-# apply.sh (macOS) — orquestrador. Executa A1 (deps via Homebrew: install-clis.sh) e delega A2+
+# apply.sh (macOS) — orquestrador. Executa A1 (dependências: install-clis.sh) e delega A2+
 # (baseline ~/.claude, shim, MCP, suplementos, managed policy) ao miolo pwsh — o mesmo do Linux e do
 # Windows (onboarding/windows/apply.ps1). Parse e repasse de flags: onboarding/posix/apply-common.sh.
 #
 # Uso:
-#   ./apply.sh [--check] [--dry-run] [--skip-clis] [--non-interactive] [--force]
+#   ./apply.sh [--check] [--dry-run] [--skip-clis] [--upgrade-clis] [--non-interactive] [--force]
 #              [--extra-plugins] [--themes "design reporting"] [--managed-policy Ask|Yes|No]
 #              [--with-herdr] [--with-mods] [--keep-retired] [--overwrite-custom] [--project-only]
+#
+# --upgrade-clis atualiza as ferramentas que este instalador pôs em ~/.local (as do Mac Intel e o
+# PowerShell). As que vieram do Homebrew, do mise ou do sistema ficam como estão.
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"

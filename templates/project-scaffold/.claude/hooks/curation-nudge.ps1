@@ -14,13 +14,11 @@
     `find -mmin -30` do settings.json usa para não subir o pwsh no próximo prompt.
 
     Sinais (reusa inventários existentes, NÃO reimplementa varredura):
-      - nao-inicializado  : Get-CurationStatus.ProjectInitialized — `status: template`. É o único
-                            com texto imperativo: a rule equivalente do AGENTS.md foi medida em
-                            3/9 nos dois perfis (auditoria externa da v0.10.61), porque só dispara
-                            quando o gate de FASE já protegeria. Trocar prosa por mecanismo.
-      - framework-version : ~/.claude/.native-sdd-version × $env:SDD_WORKFLOW_HOME/VERSION — a
-                            camada 1 envelhece em silêncio (medido: 38 versões de defasagem na
-                            máquina do autor), e o `-Update` do projeto não a atualiza.
+      - nao-inicializado  : Get-CurationStatus.ProjectInitialized — `status: template`. É o único com
+                            texto imperativo: a regra em prosa do AGENTS.md não é cumprida em tarefa
+                            pequena.
+      - framework-version : ~/.claude/.native-sdd-version × $env:SDD_WORKFLOW_HOME/VERSION — o
+                            `-Update` do projeto não atualiza a camada 1, que envelhece em silêncio.
       - curation          : Get-CurationStatus (init.ps1) — NextStep ≠ done
       - skills            : Get-SkillInventory+Get-SkillHealth (update-skills.ps1) — orphan/malformed
       - index             : Build-KbIndex/Build-AgentMap (sync-context.ps1) — gerado ≠ em disco
@@ -32,7 +30,7 @@
     NUNCA altera .claude/kb|agents|rules. O único arquivo escrito é o marcador de cooldown
     .claude/.cache/nudge-state.json (transitório; .gitignore cobre .cache/).
 
-    Schema dos hooks verificado via context7 (/anthropics/claude-code, 2026-06-06):
+    Schema dos hooks:
       saída informativa = { hookSpecificOutput: { hookEventName, additionalContext } }
       silêncio          = exit 0 sem stdout
       stdin             = { hook_event_name, cwd, tool_input:{ file_path }, ... }
@@ -75,8 +73,8 @@ function Resolve-ToolsRoot {
     $none = [pscustomobject]@{ Path = $null; Source = 'none'; Degraded = $true }
     if ([string]::IsNullOrWhiteSpace($StartDir)) { return $none }
 
-    # So aceita a tools/ relativa com o sentinela do framework: sem ele, e a tools/ do PROJETO, e
-    # dot-source dela executaria codigo do projeto (TOOLSROOT_PEGA_TOOLS_DO_PROJETO, 2026-12-19).
+    # Só aceita a tools/ relativa com o sentinela do framework: sem ele, é a tools/ do PROJETO, e o
+    # dot-source dela executaria código do projeto.
     $rel = Join-Path $StartDir 'tools'
     if (Test-Path -LiteralPath (Join-Path $rel 'native-sdd-tools.txt') -PathType Leaf) {
         return [pscustomobject]@{ Path = $rel; Source = 'relative'; Degraded = $false }
@@ -123,23 +121,9 @@ function Get-StalenessSignals {
 
     $cs = Get-PropOrNull $Snapshot 'CurationStatus'
     if ($cs) {
-        # SINAL 0 — projeto NAO INICIALIZADO. Vem primeiro e tem texto proprio, imperativo.
-        #
-        # POR QUE (auditoria externa da v0.10.61, Anexo B.3): o AGENTS.md manda "status: template ->
-        # instrua o usuario a rodar /setup ANTES DE EXECUTAR TRABALHO", e em 18 sessoes medidas a
-        # regra foi cumprida 3/9 nos DOIS perfis -- os mesmos 3 casos, os tres pedidos de feature.
-        # Em tarefa pequena (".gitignore para Python", "extraia os endpoints") o agente escreveu o
-        # arquivo e nunca mencionou o estado do projeto. O gate de "nao inicializado" nao dispara
-        # sozinho: pega carona no gate de FASE, e como a maior parte do trabalho real e pequena, na
-        # pratica a rule existia para o caso em que ja haveria protecao de outro jeito.
-        #
-        # O aviso generico de curadoria ("curadoria incompleta (proximo: setup)") ja saia aqui e nao
-        # bastou: ele fala de CURADORIA, nao de "nao trabalhe ainda". A alternativa menor -- mover a
-        # frase para o topo do AGENTS.md -- ja esta descartada por leitura: ela ja e a primeira
-        # secao de la.
-        #
-        # 2026-12-23 (mantenedor): o que se cobra e o AVISO, nao a parada. Parar para o /setup custava a
-        # sessao inteira em tarefa que nao depende do contexto; a stack sai do repositorio.
+        # SINAL 0: projeto NÃO INICIALIZADO. Vem primeiro e tem texto próprio, imperativo: o aviso genérico de
+        # curadoria fala de curadoria, e a regra do AGENTS.md não é cumprida em tarefa pequena. O que se cobra é
+        # o AVISO, não a parada: parar para o /setup custaria a sessão em tarefa que não depende do contexto.
         if ($null -ne (Get-PropOrNull $cs 'ProjectInitialized') -and -not [bool](Get-PropOrNull $cs 'ProjectInitialized')) {
             $signals += [pscustomobject]@{
                 Signal  = 'nao-inicializado'
@@ -166,7 +150,7 @@ function Get-StalenessSignals {
         $signals += [pscustomobject]@{
             Signal  = 'framework-version'
             Detail  = ("camada 1 desatualizada: ~/.claude tem v{0}, o framework tem v{1} -- o -Update do projeto NAO atualiza o ~/.claude" -f $fd.Installed, $fd.Current)
-            Command = 'pwsh $env:SDD_WORKFLOW_HOME/onboarding/install.ps1'
+            Command = Get-FrameworkUpdateCommand -FrameworkHome ([string](Get-PropOrNull $fd 'FrameworkHome'))
         }
     }
 
@@ -204,40 +188,45 @@ function Get-StalenessSignals {
     return @($signals)
 }
 
+# --- PURA: comando que atualiza a camada 1, pronto para colar -----------------------------------
+function Get-FrameworkUpdateCommand {
+    # Caminho resolvido, não a variável: `$env:X` só expande no PowerShell, e quem roda o comando está
+    # num bash ou zsh (no Windows, o Git Bash do agente). Fora do Windows o entrypoint é o install.sh;
+    # o install.ps1 recusa macOS e Linux.
+    param(
+        [Parameter(Mandatory)][AllowEmptyString()][string]$FrameworkHome,
+        [bool]$OnWindows = ($env:OS -eq 'Windows_NT')
+    )
+    if ($OnWindows) { return ('pwsh -NoProfile -File "{0}/onboarding/install.ps1"' -f $FrameworkHome.Replace('\', '/').TrimEnd('/')) }
+    return ('bash "{0}/onboarding/install.sh"' -f $FrameworkHome.TrimEnd('/'))
+}
+
 # --- PURA: cooldown decorreu? -----------------------------------------------------------------
 function Get-FrameworkVersionDrift {
     <#
     .SYNOPSIS
         PURA. A camada 1 (o ~/.claude instalado) está atrás do checkout do framework?
-        Devolve { Drifted; Installed; Current } — Drifted só quando AS DUAS versões são conhecidas
+        Devolve { Drifted; Installed; Current; FrameworkHome } — Drifted só quando AS DUAS versões são conhecidas
         e diferentes.
 
     .DESCRIPTION
-        POR QUE EXISTE (auditoria externa da v0.10.61, 2026-09-19). O produto tem DUAS camadas: o
-        `~/.claude` (instalado por `install.ps1`) e o scaffold do projeto (`-Update`). Atualizar a
-        segunda sem a primeira é o caso comum, e nada no dia a dia avisa: a statusline não mostra, o
-        `/status` não checa, e a divergência só aparece se a pessoa rodar o instalador — que é
-        justamente o que ela não faz, por achar que está em dia. Medido na máquina do AUTOR:
-        `0.9.23` instalado contra `0.10.61` no checkout, 40 dias e 38 versões de defasagem, numa
-        máquina que roda o framework todo dia. O melhor indício de que dói é que doeu nele.
-        O README reconhece o problema em prosa e responde com documentação, não com mecanismo.
+        O produto tem DUAS camadas: o `~/.claude` (instalado por `install.ps1`) e o scaffold do projeto
+        (`-Update`). Atualizar a segunda sem a primeira é o caso comum, e nada mais no dia a dia avisa.
 
-        NÃO COMPARA ORDEM, só igualdade. Dizer "você está ATRÁS" exigiria parsear SemVer e acertar
-        pré-release/build; dizer "as duas não batem" é verdade com qualquer esquema de versão, e é o
-        que o usuário precisa para agir. Divergência com o checkout mais VELHO (dev trocando de
-        branch) também merece o aviso.
+        NÃO COMPARA ORDEM, só igualdade: "as duas não batem" é verdade com qualquer esquema de versão, e
+        checkout mais VELHO que o instalado também merece o aviso.
 
         SILÊNCIO quando qualquer um dos dois lados falta: sem `$env:SDD_WORKFLOW_HOME` ou sem
         marcador, não sabemos — e "não sei" nunca pode virar aviso, que é como um nudge read-only
         vira ruído.
     .OUTPUTS
-        [pscustomobject] { Drifted; Installed; Current }
+        [pscustomobject] { Drifted; Installed; Current; FrameworkHome }
     #>
     param(
         [AllowNull()][string]$HomeDir,
         [AllowNull()][string]$FrameworkHome
     )
-    $out = [pscustomobject]@{ Drifted = $false; Installed = ''; Current = '' }
+    $out = [pscustomobject]@{ Drifted = $false; Installed = ''; Current = ''; FrameworkHome = $FrameworkHome }
     if ([string]::IsNullOrWhiteSpace($HomeDir) -or [string]::IsNullOrWhiteSpace($FrameworkHome)) { return $out }
 
     $marker = Join-Path $HomeDir '.native-sdd-version'
@@ -270,11 +259,8 @@ function Get-UserOnlyCommands {
         Nomes (sem `/` e sem `.md`) dos commands de -CommandsDir que declaram
         `disable-model-invocation: true`. Read-only; pasta ausente -> lista vazia.
     .DESCRIPTION
-        POR QUE EXISTE (auditoria da distribuição de 2026-10-14, NEW-01 + CMD-05). O nudge vai ao
-        MODELO como additionalContext e dizia "-> rode /update-skills" -- command com dmi=true, cujo
-        `Skill` o harness recusa (medido 2026-08-28). O mesmo valia para `/reflect` e `/learn`, que
-        são pull-only. O verbo agora vem do frontmatter, fonte única: quem mudar o campo muda o
-        aviso junto, sem lista paralela aqui.
+        O nudge vai ao MODELO, e o harness recusa `Skill` de command com dmi=true: mandar o modelo rodar
+        um deles não funciona. O verbo vem do frontmatter, então quem mudar o campo muda o aviso junto.
     #>
     param([AllowNull()][string]$CommandsDir)
     if ([string]::IsNullOrWhiteSpace($CommandsDir) -or -not (Test-Path -LiteralPath $CommandsDir -PathType Container)) { return @() }
@@ -333,11 +319,8 @@ function Get-NudgeDecision {
     .DESCRIPTION
         Gatilho RECORRENTE (UserPromptSubmit/PostToolUse) só avisa se houver ao menos um sinal cuja
         chave não estava no último estado: o aviso anterior já está no contexto da sessão, e repeti-lo
-        a cada 30 min ensina a ignorá-lo (auditoria 2026-09-30: `LastSignals` era gravado e nunca
-        comparado). SessionStart avisa sempre — sessão nova não tem o aviso. EXCEÇÃO: `compact` DENTRO do
-        cooldown com as mesmas chaves vira recorrente (silêncio): medido ao vivo em 2026-11-10, uma sessão
-        `-p` com 1 /compact injetou 2x o mesmo aviso (startup + compact) — o ruído do item
-        NUDGE_RUIDOSO_EM_SESSAO_HEADLESS. Fora do cooldown (>30 min) o compact reavisa.
+        ensina a ignorá-lo. SessionStart avisa sempre: sessão nova não tem o aviso. EXCEÇÃO: `compact`
+        DENTRO do cooldown com as mesmas chaves vira silêncio; fora do cooldown (>30 min) reavisa.
         Quando avisa, manda a lista INTEIRA, não só o novo: o texto é um retrato, não um diff.
     .OUTPUTS
         [pscustomobject] { Emit = [bool]; Keys = [string[]] }  — Keys vai para `last_signals`.
@@ -374,8 +357,6 @@ function New-NudgeHookJson {
     return ($obj | ConvertTo-Json -Depth 6 -Compress)
 }
 
-# (ConvertTo-NormalizedText saiu em 2026-07-13: existia só para a comparação de drift feita à mão,
-#  que agora delega a Invoke-Resync -Check — o qual normaliza por conta própria. Órfão = removido.)
 
 # --- I/O: marcador de cooldown (único arquivo escrito) ----------------------------------------
 function Get-NudgeStatePath {
@@ -473,23 +454,13 @@ function Get-CurationSnapshot {
     }
     catch { Write-Verbose "sinal skills indisponível: $($_.Exception.Message)" }
 
-    # 3) drift de índice — DELEGA à fonte única (resync.ps1 `Invoke-Resync -Check`, read-only, 0 bytes).
+    # 3) drift de índice: DELEGA à fonte única (resync.ps1 `Invoke-Resync -Check`, read-only, 0 bytes). Não
+    #    reimplemente a comparação "gerado × disco" aqui: qualquer diferença de parâmetro vira aviso eterno.
     #
-    #    Este bloco REIMPLEMENTAVA a comparação "gerado × disco" à mão, e derivou da fonte única de um
-    #    jeito que nunca falhava alto: chamava `Build-AgentMap` SEM `-Connections` (parâmetro opcional,
-    #    default `@{}`), então o mapa "gerado" saía sem as arestas `connects_to` que o /sync-context de
-    #    fato escreve. Gerado != disco SEMPRE — o nudge pedia /sync-context em TODA sessão, inclusive
-    #    num projeto perfeitamente sincronizado, e rodar o comando não calava nada. Medido no IAIMG:
-    #    o predicado caseiro dizia drift; `Invoke-Resync -Check` dizia InSync=True nos 3 artefatos.
-    #    (Mesma classe do nudge eterno do /learn: um predicado que não tem como ser satisfeito.)
-    #
-    #    De quebra, o código à mão só olhava 2 dos 4 artefatos derivados (ignorava graph.json/.cypher).
-    #
-    #    Cache: o `Invoke-Resync -Check` é o sinal mais caro do SessionStart (~0,45 s de ~1,4 s,
-    #    medido em 2026-12-10) e quase sempre recalcula a mesma resposta. A chave é a impressão
-    #    digital (caminho, tamanho, mtime) de tudo que ele lê e gera (agents, kb, commands, skills,
-    #    sdd/archive, docs) e dos `tools/*.ps1` que o implementam. Mudou qualquer um, recalcula.
-    #    Cache ilegível ou falha ao gravar = caminho de sempre.
+    #    Cache: é o sinal mais caro do SessionStart e quase sempre recalcula a mesma resposta. A chave é a
+    #    impressão digital (caminho, tamanho, mtime) de tudo que ele lê e gera (agents, kb, commands, skills,
+    #    sdd/archive, docs) e dos `tools/*.ps1` que o implementam. Cache ilegível ou falha ao gravar =
+    #    caminho de sempre.
     try {
         $claudeDir = Join-Path $Root '.claude'
         $fpSb = [System.Text.StringBuilder]::new()
@@ -573,7 +544,7 @@ function Get-CurationSnapshot {
     }
     catch { Write-Verbose "sinal learn indisponível: $($_.Exception.Message)" }
 
-    # 6) CI que ficou para depois (CI_NAO_REOFERECIDO_APOS_O_PUSH, 2026-10-19): o /setup roda antes do
+    # 6) CI que ficou para depois: o /setup roda antes do
     #    remote existir e recusa por "sem remote". Aqui só o predicado BARATO (sem varrer a árvore);
     #    o passo 6 do /setup mede o resto antes de perguntar, e o "não" vira .claude/ci-offer-declined.
     try {
@@ -590,14 +561,9 @@ function Invoke-CurationNudge {
     # -InputJson existe para teste (Pester não alimenta [Console]::In); o hook real lê o stdin.
     param([AllowNull()][string]$InputJson = $null)
 
-    # 0) Forca stdout em UTF-8 sem BOM: o texto emitido tem acentuacao (pt-BR) e o console do
-    #    pwsh no Windows NAO escreve UTF-8 em stdout redirecionado -- sem isto o JSON sai na
-    #    codepage OEM e chega corrompido ao modelo (medido byte a byte). Molde repetido em
-    #    todos os hooks que emitem texto -- auto-suficiente de proposito, sem apontar para um
-    #    arquivo vizinho: ate 2026-09-01 este comentario citava o agent-graph-context.ps1, que
-    #    foi REMOVIDO do scaffold, e o ponteiro teria sobrevivido ao alvo. Falha aqui NAO aborta
-    #    o hook: encoding ruim e' melhor que
-    #    hook desativado (num guard, o `return` viraria passthrough silencioso).
+    # 0) Força stdout em UTF-8 sem BOM: o texto emitido tem acentos e o pwsh no Windows não escreve UTF-8
+    #    em stdout redirecionado; sem isto o JSON chega corrompido ao modelo. Falha aqui NÃO aborta o hook:
+    #    encoding ruim é melhor que hook desativado.
     try { [Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false) } catch { }
 
     # 1) Ler payload (falha -> silêncio)
@@ -634,10 +600,9 @@ function Invoke-CurationNudge {
         if (-not (Test-CooldownElapsed -LastEpoch $state.LastEpoch -NowEpoch $now -WindowSeconds $script:CooldownSeconds)) { return }
     }
 
-    # O MARCADOR MARCA A AVALIAÇÃO, NÃO O AVISO. O gate `find -mmin -30` do settings.json só barra
-    # o pwsh quando este arquivo é recente; até 2026-09-30 ele só era gravado quando havia sinal, e
-    # num projeto EM DIA todo prompt pagava pwsh + snapshot (~1,1 s contra ~0,16 s barrado). Toda
-    # saída que concluiu a avaliação grava — inclusive a degradada, que avaliou "não há tools/".
+    # O MARCADOR MARCA A AVALIAÇÃO, NÃO O AVISO. O gate `find -mmin -30` do settings.json só barra o pwsh
+    # quando este arquivo é recente: gravar só quando há sinal faria todo prompt de um projeto EM DIA pagar o
+    # pwsh. Toda saída que concluiu a avaliação grava, inclusive a degradada ("não há tools/").
 
     # 4) Resolve a camada tools/ pela cascata (rules/tooling.md): relativo -> SDD_WORKFLOW_HOME ->
     #    degradação. Degradada (nenhuma via) -> fail-safe silêncio. Reativa o nudge no projeto-alvo.

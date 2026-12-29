@@ -78,16 +78,23 @@ function New-HookDecisionJson {
     return ($obj | ConvertTo-Json -Depth 6 -Compress)
 }
 
-# --- PURA: file_path cai dentro de algum path protegido? (mesma logica de tools/complementary-repos.ps1)
+# --- PURA: barra unica, minusculo, sem barra final. No macOS, /tmp, /var e /etc sao links para
+#     /private/...: as duas grafias sao o mesmo lugar. Espelho de normalize_path do .sh.
+function ConvertTo-ComparablePath {
+    param([string]$Path)
+    return $Path.Replace('\', '/').TrimEnd('/').ToLowerInvariant() -replace '^/private/(tmp|var|etc)(?=/|$)', '/$1'
+}
+
+# --- PURA: file_path cai dentro de algum path protegido?
 function Test-PathUnderProtected {
     param([string]$FilePath, [string[]]$ProtectedPaths)
     if ([string]::IsNullOrWhiteSpace($FilePath) -or -not $ProtectedPaths -or $ProtectedPaths.Count -eq 0) {
         return $false
     }
-    $norm = $FilePath.Replace('\', '/').TrimEnd('/').ToLowerInvariant()
+    $norm = ConvertTo-ComparablePath $FilePath
     foreach ($p in $ProtectedPaths) {
         if ([string]::IsNullOrWhiteSpace($p)) { continue }
-        $pn = $p.Replace('\', '/').TrimEnd('/').ToLowerInvariant()
+        $pn = ConvertTo-ComparablePath $p
         if ($norm -eq $pn -or $norm.StartsWith("$pn/")) { return $true }
     }
     return $false
@@ -318,7 +325,10 @@ function Invoke-ComplementaryRepoGuard {
         return
     }
 
-    if (Test-PathUnderProtected -FilePath $evt.FilePath -ProtectedPaths $protectedPaths) {
+    # Resolve `..` como o ramo do shell faz; o que nao resolve (tem `$`) segue como veio.
+    $destino = Resolve-CommandPathToken -Token $evt.FilePath -BaseDir $cwd -HomeDir $HOME
+    if (-not $destino) { $destino = $evt.FilePath }
+    if (Test-PathUnderProtected -FilePath $destino -ProtectedPaths $protectedPaths) {
         Write-Output (New-HookDecisionJson -Decision 'ask' `
                 -Reason "O caminho '$($evt.FilePath)' pertence a um repositorio complementar registrado (leitura-only). Confirme que quer mesmo escrever fora do projeto atual.")
     }

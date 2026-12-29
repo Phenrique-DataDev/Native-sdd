@@ -89,7 +89,7 @@ wave: 02-tools-sql           # = nome do arquivo sem extensão
 target_layer: tools          # business | tools | implementation | operations
 domain: sql                  # pasta de domínio
 status: pending              # pending | running | done
-subagent: explorer           # subagente que executa a onda
+subagent: general-purpose    # quem executa a onda; precisa poder gravar (o explorer é read-only)
 libs:                        # OBRIGATÓRIO só quando target_layer == tools
   - name: dbt
     versionable: true        # true → docs-first aplica context7

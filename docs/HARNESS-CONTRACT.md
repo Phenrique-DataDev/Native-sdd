@@ -1,48 +1,20 @@
-# Harness Contract — contrato de I/O dos hooks (base multi-harness)
+# Harness Contract — contrato de I/O dos hooks (multi-harness)
 
-> **Base do H5** (adapter multi-harness). Define a **forma canônica** de evento que os
-> *scripts compartilhados* (hooks) deste projeto consomem e produzem **hoje** (dialeto nativo do
-> Claude Code), para que um **adapter** possa traduzir o JSON de outro harness
-> (Cursor/Codex/OpenCode) ↔ esta forma **sem reescrever a lógica** dos scripts.
+> Define a **forma canônica** de evento que os *scripts compartilhados* (hooks) consomem e produzem: o dialeto
+> nativo do Claude Code. Um **adapter** traduz o JSON de outro harness ↔ esta forma **sem reescrever a lógica**.
+> Estende até os hooks o contrato de agentes do [`AGENTS.md`](../templates/project-scaffold/AGENTS.md).
 >
-> Estende o contrato canônico de agentes do [`AGENTS.md`](../templates/project-scaffold/AGENTS.md)
-> (H1) descendo até a camada de **hooks**.
+> **O que existe:** adapters de Cursor, Codex, OpenCode e Antigravity em
+> `templates/global-claude/hooks/adapters/`, cobrindo o `destructive-guard`. São opt-in: ficam no disco como
+> referência e não são ligados pelo instalador. As colunas por-harness vêm da doc oficial de cada um
+> (§Procedência); o que foi medido ao vivo está dito em cada seção.
 >
-> **Status (atualizado 2026-07-06):** a coluna **canônica** é real (extraída do código dos hooks).
-> As colunas **por-harness** foram **verificadas via doc oficial** (WebFetch, não inventadas — ver
-> §Procedência): **Cursor** (`cursor.com/docs/hooks`), **Codex** (`developers.openai.com/codex/hooks`)
-> e **OpenCode** (`opencode.ai/docs/plugins`). **Decisão explícita de escopo (2026-07-06):** reabrir
-> o H5 **sem** esperar uso real recorrente — preparar a base para os **3 harnesses do mercado já**,
-> não só 1. Isso desvia do gatilho original do brainstorm (que condicionava a uso real); ver
-> `DEFINE_ADAPTER.md` (camada dev/meta) para o registro explícito dessa decisão.
+> **Codex: copiar o `hooks.json`/`config.toml` não ativa o hook.** Hook não gerenciado nasce `Untrusted` e **não
+> roda, em silêncio**, com o comando executando normalmente. Veja §Instalação no Codex.
 >
-> **H5 shipado em 2026-07-06:** os 3 adapters (Cursor/Codex/OpenCode) existem e estão testados —
-> `templates/global-claude/hooks/adapters/` (`cursor/`, `codex/`, `opencode/`), cobrindo
-> `destructive-guard`. Não instalados por padrão (referência opt-in). Detalhe completo
-> em `.claude/sdd/archive/adapter/SHIPPED_2026-07-06.md` (repositório de desenvolvimento).
->
-> **Atualização 2026-08-04 — o adapter Codex tem e2e ao vivo, e a limitação de 2026-07-06 caiu.**
-> *"Verificação via doc + fixtures sintéticas, não e2e ao vivo (nenhum dos 3 harnesses está
-> instalado)"* valeu por ~1 mês; hoje **`codex-cli 0.146.0` está instalado**. Rodado ponta a ponta
-> com o Codex dirigindo: `chmod -R 777 ./alvo` → **`hook: PreToolUse Blocked`** (desde 2026-10-17 o e2e usa `../alvo`: alvo dentro do cwd passou a passar), com a razão do
-> guard chegando ao modelo; controle (`echo`) passa. **A tabela por-harness abaixo estava certa** —
-> o payload real trouxe `hook_event_name: "PreToolUse"`, `tool_name: "Bash"`, `tool_input.command`
-> e `cwd`, exatamente como a coluna Codex previu **por doc**, um mês antes.
->
-> **O que só o e2e pegou — gate de CONFIANÇA (§Instalação no Codex, abaixo):** copiar o
-> `hooks.json`/`config.toml` **não ativa o hook**. Hook não-gerenciado nasce `Untrusted` e **não
-> roda, em silêncio**, com o comando executando normalmente — medido: a primeira rodada, seguindo
-> os `.example` ao pé da letra, não invocou o hook e o comando passou. **Guard que não dispara é
-> pior que guard ausente: a instalação parece feita.** Os dois `.example` foram corrigidos.
-
-> **Atualização 2026-08-04 (2) — a camada de *workflow* também tem caminho para o Codex, e ela não
-> passa por hook.** O Codex **não tem slash command definido por usuário** — o `SlashCommand` é enum
-> fechado (`codex-rs/tui/src/slash_command.rs`); o ponto de extensão é **skill**:
-> `.agents/skills/<nome>/SKILL.md`, descoberto por walk do cwd até a raiz do projeto
-> (`codex-rs/core-skills/src/loader.rs`). **`tools/harness-export.ps1` gera** `.agents/skills/` a
-> partir de `.claude/commands/` — gerador, não cópia: os 30 SKILL.md não são commitados no scaffold,
-> senão viram duplicação a sincronizar à mão. **Medido ao vivo:** as 30 skills aparecem na sessão
-> do Codex. **Ver §Exportar o workflow para o Codex.**
+> **O workflow não passa por hook.** O Codex não tem slash command definido por usuário; o ponto de extensão é
+> **skill** (`.agents/skills/<nome>/SKILL.md`). O `tools/harness-export.ps1` gera uma skill por command, a partir
+> de `.claude/commands/`; elas não são commitadas no scaffold, para não virar cópia a sincronizar.
 
 ## Exportar o workflow para o Codex — `tools/harness-export.ps1`
 
@@ -91,11 +63,7 @@ Codex já serve a ele. Faltavam as rules. **Medido no Hermes 0.19.0 (`agent/prom
 
 ## Agent roles — `-InstallAgentRole` (opt-in, escreve FORA do projeto)
 
-> **Atualização 2026-08-05 — os agentes têm porte, e as três afirmações que este documento fazia
-> sobre eles caíram na medição.** Eram **11**, não 12 (o 12º arquivo é o `AGENT_MAP.md`, gerado); o
-> parser de markdown (`external-agent-migration/src/subagents.rs`) é o formato **legado** — a
-> feature flag `external_migration` está `removed` no 0.146.0; e o porte **não** era "quase de
-> graça", porque o formato atual é **TOML** e o namespace é **global**.
+O formato atual do Codex é **TOML**, e o namespace dos roles é **global**.
 
 `Export-CodexHarness -InstallAgentRole` (ou `Export-CodexAgentRole` direto) gera um
 `<CODEX_HOME>/agents/<slug-do-projeto>/<agente>.toml` por agente. **Medido no codex-cli 0.146.0:**
@@ -104,7 +72,7 @@ Codex já serve a ele. Faltavam as rules. **Medido no Hermes 0.19.0 (`agent/prom
 |---|---|---|
 | **Descoberta é global, não por projeto** | `.toml` com campo inválido em `$CODEX_HOME/agents/` → `warning: Ignoring malformed agent role definition` nomeando o arquivo; o **mesmo** arquivo em `<projeto>/.agents/` ou `<projeto>/.codex/agents/` → **silêncio**, inclusive com repo git e `trust_level = "trusted"` | Escreve no `CODEX_HOME`. Gerar dentro do projeto entregaria arquivo **inerte** — o defeito dos `.example` de hook, de novo |
 | **Colisão de `name` é silenciosa** | dois roles com `name = "code-reviewer"` em subpastas distintas → o Codex expõe **um só**, sem aviso | `name` sai **prefixado** com o slug do projeto. Sem isso, o 2º projeto scaffolded apagaria os agentes do 1º — e o nosso `explorer` colidiria com o **built-in** `explorer` do próprio Codex |
-| **O prefixo só protege se o slug preservar o nome** | `Ação/` e `Aço/` geravam **ambos** `a-o-` até a v0.10.32: o filtro `[^a-z0-9]+` tratava todo diacrítico como separador, e dois projetos distintos do mesmo dono se sobrescreviam — em silêncio, exatamente o que a linha acima existe para impedir | O slug **translitera** antes de filtrar (decomposição Unicode, sem code page). Nome que não folda para ASCII (CJK, cirílico) recebe sufixo do SHA-256 do nome original: ilegível, porém **único** — no namespace global, unicidade é o que não pode faltar |
+| **O prefixo só protege se o slug preservar o nome** | só com o filtro `[^a-z0-9]+`, `Ação/` e `Aço/` gerariam **ambos** `a-o-`, e um projeto sobrescreveria o outro em silêncio | O slug **translitera** antes de filtrar (decomposição Unicode, sem code page). Nome que não folda para ASCII (CJK, cirílico) recebe sufixo do SHA-256 do nome original: ilegível, porém **único** — no namespace global, unicidade é o que não pode faltar |
 | **`deny_unknown_fields`** | um campo desconhecido descarta o **role inteiro** | Só `name`, `description`, `sandbox_mode`, `developer_instructions` são emitidos (travado em teste) |
 | **`sandbox_mode` ∈ `read-only`/`workspace-write`/`danger-full-access`** | a lista veio da mensagem de erro do Codex ao recusar valor inválido | Agente sem `Edit`/`Write` vira `read-only`; **`tools:` ausente vira `workspace-write`**, porque rebaixar quem escreve o faria falhar em silêncio |
 | **Não há equivalente do `tools:`** | `tools = "Read, Grep"` → `invalid type: string [...] expected struct ToolsToml`; o `[tools]` do Codex liga/desliga ferramenta **nativa** (shell, apply_patch, view_image, plan) | O allowlist vira **texto** nas instruções do role, com a degradação declarada |
@@ -140,12 +108,11 @@ exemplo, faça **uma** das duas:
 A lógica de decisão dos hooks já é **pura e agnóstica** de harness (`Test-IsGitPush`,
 `Get-PushDecision`, `Get-StalenessSignals`, `Format-Nudge`…). O **único** acoplamento ao Claude Code
 está na **borda de I/O**: o *shape* do JSON lido do `stdin` e o *shape* do JSON escrito no `stdout`.
-Documentar essa borda é o pré-requisito barato de qualquer adapter — e é tudo que falta para o H5
-ficar destravável por uma fatia fina.
+Este documento fixa essa borda.
 
 ```
         ┌──────────────┐     stdin JSON nativo      ┌───────────────┐
-        │   Harness    │ ─────────────────────────▶ │    ADAPTER    │  (futuro; H5)
+        │   Harness    │ ─────────────────────────▶ │    ADAPTER    │
         │ (CC/Cursor/…)│ ◀───────────────────────── │  traduz borda │
         └──────────────┘     stdout JSON nativo      └───────┬───────┘
                                                              │ contrato canônico (este doc)
@@ -158,25 +125,22 @@ ficar destravável por uma fatia fina.
                                               └───────────────────────────┘
 ```
 
-Hoje o Claude Code já fala o contrato canônico nativamente → **não há adapter**: o harness liga
-direto no script. Para outro harness, o adapter mapeia `harness ↔ canônico` nas duas pontas.
+O Claude Code fala o contrato canônico nativamente e liga direto no script, sem adapter. Para outro
+harness, o adapter mapeia `harness ↔ canônico` nas duas pontas.
 
 ---
 
 ## Scripts compartilhados cobertos
 
-| Script | Evento(s) | Lê do payload | Escreve | Feature |
+| Script | Evento(s) | Lê do payload | Escreve | Observação |
 |--------|-----------|---------------|---------|---------|
-| `templates/global-claude/hooks/secret-guard.{ps1,sh}` | `PreToolUse` (matcher `Bash`) | `tool_name`, `tool_input.command`, `cwd` (opcional; sem ele, a pasta do processo) | `permissionDecision` (`ask`) ou **silêncio** | par `.sh` por J4 |
-| `templates/global-claude/hooks/destructive-guard.{ps1,sh}` | `PreToolUse` (matcher `Bash`) | `tool_name`, `tool_input.command` | `permissionDecision` (`ask`) ou **silêncio** | J5 · destrutivo não-git sob `auto`; par `.sh` por J4 |
-| `templates/project-scaffold/.claude/hooks/curation-nudge.ps1` (`.sh` degradado) | `SessionStart` (`startup\|clear\|compact\|fork`), `UserPromptSubmit` | `hook_event_name`, `cwd`, `tool_input.file_path` | `additionalContext` ou **silêncio** | J3 · `.sh` = degradação consciente (J4) |
+| `templates/global-claude/hooks/secret-guard.{ps1,sh}` | `PreToolUse` (matcher `Bash`) | `tool_name`, `tool_input.command`, `cwd` (opcional; sem ele, a pasta do processo) | `permissionDecision` (`ask`) ou **silêncio** | par `.sh` |
+| `templates/global-claude/hooks/destructive-guard.{ps1,sh}` | `PreToolUse` (matcher `Bash`) | `tool_name`, `tool_input.command` | `permissionDecision` (`ask`) ou **silêncio** | par `.sh` |
+| `templates/project-scaffold/.claude/hooks/curation-nudge.ps1` (`.sh` degradado) | `SessionStart` (`startup\|clear\|compact\|fork`), `UserPromptSubmit` | `hook_event_name`, `cwd`, `tool_input.file_path` | `additionalContext` ou **silêncio** | `.sh` = degradação consciente |
 
-> **J4 (hooks-portable):** os guards de segurança ganharam um **par `.sh`** (espelho fiel da lógica
-> pura), registrado por uma **dispatch-line** que escolhe `pwsh` (→`.ps1`, zero regressão) ou `bash`
-> (→`.sh`). A paridade de decisão `.ps1`↔`.sh` é travada por `tools/tests/hooks-portable.Tests.ps1`.
-> Confirma na prática o que este contrato previu: a borda de I/O é o único acoplamento — a lógica
-> reusa a forma canônica. O `curation-nudge.sh` é **degradação consciente** (não porta os sinais, que
-> dependem da camada `tools/`).
+> Os guards têm um **par `.sh`** (espelho fiel da lógica pura), e uma **dispatch-line** escolhe `pwsh`
+> (→`.ps1`) ou `bash` (→`.sh`). O `curation-nudge.sh` é **degradação consciente**: não porta os sinais, que
+> dependem da camada `tools/`.
 
 ---
 
@@ -187,7 +151,7 @@ ausente ⇒ tratado como nulo (`Get-PropOrNull`) e o script cai no seu fail-safe
 
 | Campo canônico | Tipo | Usado por | Significado |
 |----------------|------|-----------|-------------|
-| `hook_event_name` | string | curation-nudge | Evento: `PreToolUse` \| `PostToolUse` \| `SessionStart` |
+| `hook_event_name` | string | curation-nudge | Evento: `SessionStart` \| `UserPromptSubmit` (`PostToolUse` só por compatibilidade) |
 | `tool_name` | string | destructive-guard | Ferramenta interceptada: `Bash` \| `Write` \| `Edit` \| … |
 | `tool_input.command` | string | destructive-guard | Linha de comando (quando `tool_name = Bash`) |
 | `tool_input.file_path` | string | curation-nudge | Caminho do arquivo escrito/editado (`Write`/`Edit`) |
@@ -200,11 +164,10 @@ Exemplo canônico (`PreToolUse`/Bash):
   "tool_input": { "command": "git push origin main" }, "cwd": "/repo" }
 ```
 
-Exemplo canônico (`PostToolUse`/Edit):
+Exemplo canônico (`UserPromptSubmit`):
 
 ```json
-{ "hook_event_name": "PostToolUse", "tool_name": "Edit",
-  "tool_input": { "file_path": ".claude/kb/business/x.md" }, "cwd": "/repo" }
+{ "hook_event_name": "UserPromptSubmit", "prompt": "rode os testes", "cwd": "/repo" }
 ```
 
 ---
@@ -315,17 +278,15 @@ Não medido: Copilot e Antigravity no Linux e no macOS, e o `force_ask` com as p
 
 ### Seam `Read-NormalizedEvent`
 
-A primeira tarefa do `/build` (Abordagem B do brainstorm) foi extrair, em cada script, uma
-`Read-NormalizedEvent` pura — ponto único onde o adapter injeta o payload já no formato canônico —
-sem mexer nas funções de decisão. Ver `DESIGN_ADAPTER.md` para o detalhe da extração.
+Cada script tem uma `Read-NormalizedEvent` pura: ponto único onde o adapter injeta o payload já no formato
+canônico, sem mexer nas funções de decisão.
 
 ---
 
 ## Procedência
 
-- Coluna canônica: extraída do código de `destructive-guard.ps1` (J5) e `curation-nudge.ps1`
-  (J3); schema de hook do Claude Code verificado via context7 (`/anthropics/claude-code`) nos
-  ships dessas features.
+- Coluna canônica: extraída do código de `destructive-guard.ps1` e `curation-nudge.ps1`; schema de hook do
+  Claude Code verificado via context7 (`/anthropics/claude-code`).
 - Coluna **Cursor**: [`cursor.com/docs/hooks`](https://cursor.com/docs/hooks) (WebFetch, 2026-07-06)
   — eventos `beforeShellExecution`/`afterShellExecution`/`beforeMCPExecution`/`afterFileEdit`/
   `preToolUse`/`postToolUse`/`sessionStart`/`stop`/etc., formato `hooks.json`, exit-code fail-open.
@@ -336,8 +297,3 @@ sem mexer nas funções de decisão. Ver `DESIGN_ADAPTER.md` para o detalhe da e
   2026-07-06) + gist de referência da comunidade (`tool.execute.before`/`.after`, `input.tool`/
   `input.args.command`/`input.args.filePath`/`input.sessionID`) — modelo **in-process** (plugin
   JS/TS), não stdin/stdout de processo; bloqueio via `throw`, não via campo de decisão.
-- Origem da ideia de adapter: padrão externo de operador *harness-native* (projeto MIT) —
-  aproveitada só a **lógica** (`stdin JSON → adapter → script`), não o runtime.
-- Brainstorm: `.claude/sdd/archive/adapter/BRAINSTORM_ADAPTER.md`.
-- Define/Design/Build/Ship: `.claude/sdd/archive/adapter/`
-  (`DEFINE_ADAPTER.md`/`DESIGN_ADAPTER.md`/`BUILD_REPORT_ADAPTER.md`/`SHIPPED_2026-07-06.md`).

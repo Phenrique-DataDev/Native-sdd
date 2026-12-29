@@ -11,6 +11,9 @@
 - **Acontecimentos:** o que mudou/ocorreu — entradas **datadas, append-only** (histórico imutável).
 - **Runbook / onboarding:** como rodar, operar e retomar o projeto.
 - **Referência / notas:** material humano×LLM longo que não cabe na KB.
+- **Combinados (`combinados.md`):** as regras que o usuário disse valerem para os próximos pedidos, uma
+  linha cada. O `/dev` e o `/define` leem e gravam; nasce no primeiro combinado, e a linha da regra que
+  muda é corrigida (não é registro append-only).
 
 ## O que NÃO é
 

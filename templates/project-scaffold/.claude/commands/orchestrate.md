@@ -8,9 +8,8 @@ Dado um **objetivo** (ou um **plano aprovado**), o líder o decompõe em tasks, 
 subagentes via **`Agent` nativo**, **valida** cada resultado contra um gate e encadeia/paraleliza —
 com estado **resumível**. Sem engine: `invocar/aguardar/paralelizar/resume` é o nativo.
 
-> Feature **H2** (EPIC H — multi-agente & orquestração). O protocolo do líder vive na regra
-> sempre-ativa [`orchestration.md`](../rules/orchestration.md); este comando o **aciona**. O gate e o
-> estado são funções puras em `tools/orchestrate.ps1` (molde do `/curate`, G1).
+> O gatilho vive na regra sempre-ativa [`orchestration.md`](../rules/orchestration.md) e o protocolo, na
+> postura; este comando os **aciona**. O gate e o estado são funções puras em `tools/orchestrate.ps1`.
 
 ---
 
@@ -47,26 +46,18 @@ Add-OrchestrationModeCall -StateDir '.claude/sdd/orchestration' -Mode $mode `
     -Disciplines @('code','data') -FitsSingleContext $false -ReductionAttempted $false
 ```
 
-> **Por que registrar.** A função é determinística; a entrada dela **não é**. Medido em sessão real:
-> o líder chamou o predicado com `-FitsSingleContext $false`, recebeu `completo`, chamou **de novo**
-> com `$true`, recebeu `solo` — e foi o `solo` que chegou ao usuário, sem que nada registrasse as
-> duas respostas opostas. O ledger não impede a re-invocação: impede que ela passe despercebida, que
-> é o que faltava. Se você precisar mesmo mudar um sinal, mude — e o relatório vai dizer que mudou.
+> **Por que registrar.** A função é determinística; a entrada dela não é. Se precisar mudar um sinal, mude: o
+> registro mostra que mudou.
 
 Os sinais são seus de observar, não de supor: `-Disciplines` sobre domínios distintos,
 `-IsolationRequired` sobre escrita concorrente, `-OutwardAction` sobre publicar/enviar/deploy.
 **Se você não consegue afirmar um sinal, não o invente — pergunte.**
 
-> **`-FitsSingleContext` não é sobre volume — é sobre irredutibilidade.** Antes de informar `$false`,
-> pergunte: **um script resolveria?** Material com estrutura (mesmo formato, vocabulário fechado,
-> campo parseável) é **redutível**, e redutível cabe numa **ferramenta**, não num contexto — foi
-> medido três vezes e as três vezes o braço solo venceu escrevendo um parser. Marcar `$false` por
-> tamanho é o jeito mais caro de errar aqui: é o único sinal que ainda leva ao ciclo `completo`.
->
-> **E ele sozinho não basta mais.** `-FitsSingleContext $false` é auto-relato; o `completo` exige
-> `-ReductionAttempted $true` — a ferramenta que resolveria o material foi escrita e falhou. Se você
-> alegar a fronteira sem o fato, a função devolve o modo barato e a `Reason` diz o que fazer. Não
-> reinforme `$false` com mais convicção: escreva o parser.
+> **`-FitsSingleContext` não é sobre volume, é sobre irredutibilidade.** Antes de informar `$false`, pergunte:
+> **um script resolveria?** Material com estrutura (mesmo formato, vocabulário fechado, campo parseável) cabe
+> numa ferramenta, não num contexto. **E ele sozinho não basta:** é auto-relato, e o `completo` exige
+> `-ReductionAttempted $true`, a ferramenta escrita que falhou. Sem isso, a função devolve o modo barato e a
+> `Reason` diz o que fazer: escreva o parser.
 
 ## Passo 1 — Carregar o protocolo (só se o regime pedir)
 
@@ -100,11 +91,8 @@ Quebre o objetivo/plano aprovado em **tasks** (`id`, `title`, `dod`, `deps`, `mo
 `method`) e grave o **STATE** em `.claude/sdd/orchestration/STATE_<slug>.yaml` (schema na
 `orchestration.md`).
 
-> **Se o `Write` do STATE for NEGADO, não pare: caia no fallback e anuncie.** `.claude/` é caminho
-> protegido do harness, e fora de sessão interativa a escrita ali é recusada — medido, com a
-> allowlist do `settings.json` sendo **ignorada** em projeto não-confiado e sem efeito mesmo depois
-> do trust. Antes desta saída, a cadeia morria exatamente aqui: US$ 0,42 gastos, **zero arquivo
-> entregue**, contra os quatro do mesmo objetivo sem comando nenhum.
+> **Se o `Write` do STATE for NEGADO, não pare: caia no fallback e anuncie.** `.claude/` é caminho protegido, e
+> fora de sessão interativa a escrita ali é recusada mesmo com allowlist no `settings.json`.
 >
 > ```powershell
 > . "$toolsRoot/orchestrate.ps1"
@@ -112,18 +100,13 @@ Quebre o objetivo/plano aprovado em **tasks** (`id`, `title`, `dod`, `deps`, `mo
 > # -> .sdd-orchestration/ na raiz do projeto
 > ```
 >
-> **Diga ao usuário que caiu no fallback e por quê** — estado do SDD fora de `.claude/` é desvio da
-> organização do projeto, e desvio silencioso é pior que o problema. O mesmo vale para o
-> `orchestration/out/` do Passo 3.3 e para o ledger do Passo 0: use o **mesmo** diretório.
-> **Não contorne a negação por `Bash`** — o líder que fez isso certo na medição estava certo.
+> **Diga ao usuário que caiu no fallback e por quê.** O `orchestration/out/` do Passo 3.3 e o ledger do Passo 0
+> usam o **mesmo** diretório. **Não contorne a negação por `Bash`.**
 
-**`method` é o campo que este command não tinha, e ele não é sobre topologia.** Decidir quantos
-agentes você já fez no Passo 0, por predicado. `method` diz **como atacar** — e quando a task é
-**achar defeito**, prescreva um ataque **executável** (oráculo diferencial, invariante + fuzz,
-round-trip), não *"revise com atenção"*: nas medições, todo braço que auditou **por leitura** achou
-zero, e os dois únicos acertos vieram de quem construiu um segundo motor. Derivação, limites da
-evidência (`n=2`) e o que fazer quando o método exige escrever arquivo: §*Pacote de contexto* da
-postura. Task cujo ataque é óbvio pode omitir o campo — ele não tem gate.
+**`method` diz como atacar, e não é sobre topologia** (quantos agentes já saiu do Passo 0). Quando a task é
+**achar defeito**, prescreva um ataque **executável** (oráculo diferencial, invariante + fuzz, round-trip), não
+*"revise com atenção"*: nas medições, quem auditou **por leitura** achou zero. Task cujo ataque é óbvio omite o
+campo. Detalhe em §*Pacote de contexto* da postura.
 
 **Onde cortar vem antes de como atacar.** Cada task é um **tracer bullet**: caminho estreito e
 **completo** pelas camadas que a feature toca, verificável sozinha, cabendo num contexto fresco — não
@@ -181,10 +164,8 @@ Enquanto `NextTask` não for `done`/`blocked`, para cada **`ReadyTask`** (task `
    humano reexplicar de memória o que esta sessão já sabe.
 3. **Persistir — antes de julgar.** Grave o texto que voltou em
    `.claude/sdd/orchestration/out/<task-id>.md`, **bruto e inteiro**, e aponte o caminho no campo
-   `output:` da task no STATE. O texto final de um subagente **não está no transcript**: ele chega
-   pela notificação da task e morre com a sessão. Se você julgar primeiro e o gate reprovar, a
-   re-invocação apaga a única evidência do que o agente respondeu. O painel acusa
-   `ATENÇÃO: N task(s) aprovada(s) sem ``output``` — é aviso, não trava a cadeia.
+   `output:` da task no STATE. O texto final de um subagente chega pela notificação e some com a sessão. O
+   painel acusa `ATENÇÃO: N task(s) aprovada(s) sem ``output```; é aviso, não trava a cadeia.
 
 ---
 

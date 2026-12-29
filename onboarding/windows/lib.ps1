@@ -111,9 +111,8 @@ function Test-WingetInstalled {
 }
 
 # --- Relógio local contra a hora do servidor -------------------------------
-# POR QUE (medido em 2026-11-02): o Claude Code descarta a janela de rate limit cujo `resets_at` já
-# passou pelo relógio LOCAL. Com a máquina 10800 s adiantada, a janela de 5h sumia da statusline
-# embora o servidor a enviasse, e nada apontava a causa.
+# O Claude Code descarta a janela de rate limit cujo `resets_at` já passou pelo relógio LOCAL: com a
+# máquina adiantada, a janela de 5h some da statusline embora o servidor a envie.
 function Get-ClockSkewSeconds {
     # Pura: positivo = relógio local adiantado. Header ilegível devolve $null, nunca um desvio inventado.
     param(
@@ -162,15 +161,9 @@ function Invoke-ClockCheck {
 }
 
 # --- Relaunch em pwsh quando o script roda sob Windows PowerShell 5.1 ----
-# POR QUE (verificado em uso real, 2026-07-16): o new-project.ps1 NÃO roda no 5.1. Duas causas
-# independentes, e a segunda só apareceu depois de corrigir a primeira:
-#   1. o arquivo não tinha BOM UTF-8 -> o 5.1 lê .ps1 sem BOM como ANSI, os acentos viram lixo e o
-#      PARSER morre. Nenhuma linha executa — por isso o BOM é pré-requisito até para este guard.
-#   2. `[string[]]@($null)` devolve $null no 5.1 (array no 7) -> o manifest não gravava.
-# Consertar (2) fez a CRIAÇÃO passar no 5.1, mas o -Update nunca foi exercitado lá e não há CI em
-# 5.1: prometer compatibilidade total seria "regra sem mecanismo" — apodrece na primeira mudança que
-# ninguém testar. Então a decisão é honesta: o 5.1 é uma PORTA DE ENTRADA (o usuário digitou nsp num
-# terminal 5.1), não um runtime suportado. Detecta, relança em pwsh e segue.
+# O 5.1 é uma PORTA DE ENTRADA (o usuário digitou nsp num terminal 5.1), não um runtime suportado: sem
+# BOM ele lê o .ps1 como ANSI e o PARSER morre, `[string[]]@($null)` devolve $null só nele, e nenhum CI
+# o cobre. Por isso o script detecta, relança em pwsh e segue.
 function Get-RelaunchArgList {
     # PURA. Traduz o $PSBoundParameters do script em uma lista de args para `pwsh -File <script>`.
     # Switches viram '-Nome' (só quando presentes); o resto vira '-Nome' + valor. O valor NÃO é
@@ -223,15 +216,12 @@ function Backup-File {
 }
 
 # --- Lixo de ferramenta que NUNCA deve entrar no espelho -----------------
-# POR QUE EXISTE: o espelho copia o DISCO (Get-ChildItem), não exporta o git. O .gitignore impede o
-# COMMIT, não a CÓPIA — então cache de plugin, venv e afins vazam para TODO projeto novo e o
-# -Update os entrega aos existentes como arquivo "novo". Mordeu 2x com o mesmo arquivo: 2026-07-13
-# (v0.8.23, 4 diretórios, 1 chegou a ser commitado) e 2026-08-04.
+# O espelho copia o DISCO (Get-ChildItem), não exporta o git. O .gitignore impede o COMMIT, não a CÓPIA:
+# cache de plugin, venv e afins vazariam para TODO projeto novo, e o -Update os entregaria aos existentes.
 #
-# LIMITAÇÃO DECLARADA (direção (b) do BASELINE_COPIA_NAO_VERSIONADO, escolhida em 2026-08-04): esta
-# lista é gato-e-rato — cobre o que já mordeu, não o próximo plugin. A rede que pega o desconhecido
-# continua sendo onboarding/tests/scaffold-higiene.Tests.ps1, que compara o disco com `git ls-files`
-# e NÃO deve ser afrouxado. Item novo aqui = acrescente à lista E confira por que o teste não bastou.
+# A lista cobre o que já apareceu, não o próximo plugin. A rede que pega o desconhecido é
+# onboarding/tests/scaffold-higiene.Tests.ps1, que compara o disco com `git ls-files` e NÃO deve ser
+# afrouxado. Item novo aqui = acrescente à lista E confira por que o teste não bastou.
 $script:BaselineJunkPattern = @(
     '.impeccable/hook.cache.json'   # cache de sessão do plugin impeccable (o que mordeu 2x)
     'node_modules/'                 # dependências JS
@@ -282,10 +272,8 @@ function Get-BaselineMap {
     )
     if (-not (Test-Path -LiteralPath $SourceRoot -PathType Container)) { return @() }
     $root = (Resolve-Path -LiteralPath $SourceRoot).Path.TrimEnd('\', '/')
-    # -Force é obrigatório: no Linux/macOS o PowerShell trata nome começado por '.' como OCULTO, e sem
-    # ele o espelho pulava `.claude/`, `.githooks/`, `.gitignore`… — o `nsp` gerava projeto sem
-    # `.claude/` e o manifest saía com 6 entradas (medido no runner macos-15, 2026-09-10). No Windows
-    # nome com ponto não é oculto, por isso nunca apareceu. O lixo continua filtrado abaixo.
+    # -Force é obrigatório: no Linux/macOS o PowerShell trata nome começado por '.' como OCULTO, e sem ele o
+    # espelho pularia `.claude/`, `.githooks/`, `.gitignore`. O lixo continua filtrado abaixo.
     Get-ChildItem -LiteralPath $root -Recurse -File -Force |
         Where-Object { $_.Name -ne 'README.md' } |
         Where-Object { -not (Test-IsBaselineJunk -RelPath $_.FullName.Substring($root.Length)) } |
@@ -294,11 +282,9 @@ function Get-BaselineMap {
             [pscustomobject]@{
                 Src = $_.FullName
                 Dst = (Join-Path $DestRoot $rel)
-                # Rel é CHAVE (manifest, listas de gerados/retirados, -Skip), não caminho: forma
-                # canônica com '\' em todo SO. No Unix o FullName vem com '/', e as constantes de
-                # Get-ScaffoldGeneratedFile nunca casavam — o -Update tratava AGENT_MAP/graph.json
-                # como conflito (runner macos-15, 2026-09-10). Caminho de verdade é o Dst, e o
-                # Join-Path já normaliza '\' para '/' fora do Windows.
+                # Rel é CHAVE (manifest, listas de gerados/retirados, -Skip), não caminho: forma canônica com '\' em
+                # todo SO, senão as constantes de Get-ScaffoldGeneratedFile não casam no Unix. Caminho de verdade é o
+                # Dst, e o Join-Path já normaliza '\' para '/' fora do Windows.
                 Rel = ($rel -replace '/', '\')
             }
         }
@@ -313,11 +299,11 @@ function Test-FilesDiffer {
     return ($ha -ne $hb)
 }
 
-# --- Merge profundo de JSON, 3-way (DESIGN_MERGE_ARRAYS.md) --------------
+# --- Merge profundo de JSON, 3-way ----------------------------------------
 # Overlay vence escalares; objetos recursam; ARRAYS preservam o que o usuário adicionou/editou.
 # O 3º braço (Prev = overlay COMO ENTREGUE na rodada anterior) é o que distingue "o usuário
-# adicionou" (fica) de "o template retirou" (sai) — sem ele, substituir arrays apagava hook custom
-# do usuário a cada instalação (e foi o que apagou 855 linhas do graph.json no IAIMG, v0.8.20).
+# adicionou" (fica) de "o template retirou" (sai); sem ele, substituir arrays apagaria hook custom do
+# usuário a cada instalação.
 
 function ConvertTo-CanonicalJson {
     # Igualdade profunda barata: JSON compacto. -InputObject (não pipeline) p/ não desenrolar array.
@@ -501,15 +487,11 @@ function Write-JsonBaselineOverlay {
 # --- Substitui placeholders nos templates de baseline --------------------
 function Expand-BaselinePlaceholder {
     # {{HOME}} → caminho absoluto do perfil, com '\' escapado p/ embutir em JSON.
-    # -HomePath default = Get-UserHome (multiplataforma). ERA `$env:USERPROFILE`, que só existe no
-    # Windows: em Linux/macOS o default virava STRING VAZIA e {{HOME}} expandia p/ nada. Não chegou
-    # a quebrar porque apply.ps1 sempre passa -HomePath explícito — era armadilha latente, esperando
-    # o primeiro chamador que confiasse no default. Trocado na varredura de 2026-07-19, junto com o
-    # mesmo defeito (esse sim vivo) em Get-HerdrHostArch.
+    # -HomePath default = Get-UserHome (multiplataforma): `$env:USERPROFILE` só existe no Windows, e em
+    # Linux/macOS {{HOME}} expandiria p/ nada.
     #
-    # {{SDD_WORKFLOW_HOME}} → raiz do clone do framework (SDD_WORKFLOW_HOME_SO_EM_SHELL_INTERATIVO):
-    # o `env` do ~/.claude/settings.json leva a var ao Bash tool e aos hooks mesmo quando o Claude
-    # Code não nasce de um shell interativo — o $PROFILE/rc só a entregava nesse caso.
+    # {{SDD_WORKFLOW_HOME}} → raiz do clone do framework: o `env` do ~/.claude/settings.json leva a var ao
+    # Bash tool e aos hooks mesmo quando o Claude Code não nasce de um shell interativo.
     param(
         [string]$Text,
         [string]$HomePath = (Get-UserHome),
@@ -526,19 +508,14 @@ function Get-SddWorkflowRoot {
 }
 
 # --- Normaliza command de hook para o runtime nativo (Windows) -----------
-# A dispatch-line portável (J4) `sh -c '… pwsh -File "$1" … bash "$2" …' _ "<ps1>" "<sh>"`
-# depende de `sh` no PATH do Windows — que a instalação padrão do Git NÃO garante (só `usr\bin`
-# tem o sh.exe, e ele costuma ficar fora do PATH). Como o onboarding roda no Windows e SEMPRE
-# deixa `pwsh` instalado, aqui reescrevemos o command para a forma NATIVA `pwsh -File "<ps1>"`
-# (zero dependência de `sh`, zero regressão). A dispatch-line fica no template só p/ quem consome
-# sem passar por este instalador (ex.: sandbox Linux sem pwsh). Pura/testável.
+# A dispatch-line portável `sh -c '… pwsh -File "$1" … bash "$2" …' _ "<ps1>" "<sh>"` depende de `sh`
+# no PATH do Windows, que a instalação padrão do Git NÃO garante. Como o onboarding SEMPRE deixa `pwsh`
+# instalado, aqui reescrevemos o command para a forma NATIVA `pwsh -File "<ps1>"`. A dispatch-line fica
+# no template p/ quem consome sem passar por este instalador. Pura/testável.
 #
-# SÓ a dispatch-line SIMPLES é reescrita (corpo exato do Get-HookDispatchCommand sem gate). Linha
-# com gate POSIX fica `sh -c`: reescrevê-la apagaria o gate, que existe para NÃO subir o pwsh. Até
-# 2026-10-05 isso valia por acaso (a forma `-SkipIf` termina num 3º argumento); o gate `-GateCase`
-# do bash-guards termina no `.sh` e seria reescrito. E o `sh` fora do PATH não impede o hook: o
-# Claude Code roda hook pelo Git Bash dele (medido 2026-10-05 com PATH do registro, sem `sh`;
-# BASH_GUARDS_SOBE_EM_TODA_CHAMADA_DE_BASH no backlog).
+# SÓ a dispatch-line SIMPLES é reescrita (corpo exato do Get-HookDispatchCommand sem gate). Linha com
+# gate POSIX fica `sh -c`: reescrevê-la apagaria o gate, que existe para NÃO subir o pwsh. E o `sh` fora
+# do PATH não impede o hook: o Claude Code roda hook pelo Git Bash dele.
 function ConvertTo-NativeHookCommand {
     param([string]$Command)
     if ([string]::IsNullOrWhiteSpace($Command)) { return $Command }
@@ -584,18 +561,14 @@ function ConvertTo-NativeStatusLine {
     return $Settings
 }
 
-# -NativeHooks: o DEFAULT segue o SO (só Windows reescreve), não `$true`. Até 2026-11-09 era `$true`
-# e só o apply.ps1 passava o valor pelo SO: o new-project.ps1 e o Get-ScaffoldDeliveredBytes caíam no
-# default, e o projeto criado no Linux/macOS recebia o SessionStart como `pwsh -File`, sem o fallback
-# para o `.sh`. Sem pwsh o hook saía com rc 127 e o aviso de degradação dos stubs nunca era chamado
-# (medido em container, SESSIONSTART_DO_PROJETO_QUEBRA_SEM_PWSH no backlog).
+# -NativeHooks: o DEFAULT segue o SO (só Windows reescreve), não `$true`. Com `$true`, o projeto criado
+# no Linux/macOS receberia o hook como `pwsh -File`, sem o fallback para o `.sh`.
 # --- Instalação de um baseline .json (MERGE no destino; cria se faltar) ---
 function Get-JsonBaselineMerge {
     # O que o instalador JSON ESCREVERIA, sem escrever: expande placeholders, reescreve hooks para
     # o runtime nativo e faz o merge com o destino (-Dst $null = destino vazio, o caso da criação).
-    # Extraída do Install-JsonBaselineItem em 2026-09-25 para o plano do -Update poder hashear o
-    # settings.json COMO FOI ENTREGUE — comparado ao template bruto, ele ficava 'intacto' para
-    # sempre e era regravado (e, no mvp, com backup) a cada -Update.
+    # O plano do -Update hasheia o settings.json COMO FOI ENTREGUE por aqui; comparado ao template bruto,
+    # ele ficaria 'intacto' para sempre e seria regravado a cada -Update.
     param(
         [Parameter(Mandatory)][string]$Src,
         [AllowNull()][string]$Dst,
@@ -608,17 +581,14 @@ function Get-JsonBaselineMerge {
     $baseObj = if ($Dst) { (Get-Content -LiteralPath $Dst -Raw) | ConvertFrom-Json } else { [pscustomobject]@{} }
     $overObj = (Expand-BaselinePlaceholder (Get-Content -LiteralPath $Src -Raw) -HomePath $HomePath -WorkflowHome $WorkflowHome) | ConvertFrom-Json
     # Reescreve hooks + statusLine p/ runtime nativo (pwsh) — só no Windows (J4), onde `sh` não
-    # é garantido. ANTES do merge (ADR-4 do MERGE_ARRAYS): o 3-way compara entradas do destino
-    # (já nativas, gravadas por rodadas anteriores) com as do overlay — comparar dispatch-line
-    # com forma nativa nunca casaria e duplicaria o template inteiro na 1ª rodada sem
-    # proveniência. Entradas do usuário deixam de ser reescritas: config dele é dele.
+    # é garantido. ANTES do merge: o 3-way compara entradas do destino (já nativas) com as do overlay, e
+    # comparar dispatch-line com forma nativa nunca casaria e duplicaria o template inteiro. Entrada do
+    # usuário não é reescrita: config dele é dele.
     if ($NativeHooks) { $overObj = ConvertTo-NativeHooks $overObj; $overObj = ConvertTo-NativeStatusLine $overObj }
     $prevObj = if ($JsonBaselineDir) { Read-JsonBaselineOverlay -Dir $JsonBaselineDir -Rel $Rel } else { $null }
-    # INST-01 (decisão do mantenedor, 2026-10-17): destino que já existe e sem proveniência nossa
-    # (1º install sobre o settings.json de quem nunca rodou o Native-SDD, ou máquina de antes de
-    # 2026-07-18) = os escalares são do usuário. Prev vazio diz "nada aqui foi entregue por nós": o
-    # merge só acrescenta chave que falta, e arrays seguem a regra de união. Antes o template vencia
-    # defaultMode/enableWorkflows/statusLine. O legado perde, no máximo, o valor antigo que já era nosso.
+    # Destino que já existe e sem proveniência nossa (1º install sobre o settings.json de quem nunca rodou
+    # o Native-SDD) = os escalares são do usuário. Prev vazio diz "nada aqui foi entregue por nós": o merge
+    # só acrescenta chave que falta, e arrays seguem a regra de união.
     if ($JsonBaselineDir -and $Dst -and $null -eq $prevObj) { $prevObj = [pscustomobject]@{} }
     $merged  = Merge-JsonObject $baseObj $overObj $prevObj
     return [pscustomobject]@{ Json = ($merged | ConvertTo-Json -Depth 20); Overlay = $overObj }
@@ -633,9 +603,8 @@ function Install-JsonBaselineItem {
         [bool]$NativeHooks = ((Get-OnboardingOS) -eq 'Windows'),
         [string]$JsonBaselineDir,
         # -FastForward: o destino é exatamente o que entregamos (classe 'intacto' do -Update do
-        # scaffold), então o template novo o SUBSTITUI. Mesclar sem proveniência preservava a entrada
-        # que o template trocou: mudar a linha de um hook deixava a antiga e a nova, e o hook rodava 2x
-        # (medido 2026-10-15: SessionStart com os grupos "*" e "startup|clear|compact|fork").
+        # scaffold), então o template novo o SUBSTITUI. Mesclar sem proveniência preservaria a entrada que o
+        # template trocou, e o hook rodaria 2x.
         [switch]$FastForward,
         [switch]$Check,
         [switch]$DryRun
@@ -651,7 +620,7 @@ function Install-JsonBaselineItem {
             Write-Step SKIP "baseline: $($Item.Rel) (json idêntico)"
             $Summary.Skipped++
             # Mesmo em SKIP a proveniência é gravada (só em instalação real): uma máquina legada já
-            # em dia precisa dela p/ a PRÓXIMA retirada de entrada se autocorrigir (ADR-2/ADR-5).
+            # em dia precisa dela p/ a PRÓXIMA retirada de entrada se autocorrigir.
             if ($JsonBaselineDir -and -not $Check -and -not $DryRun) {
                 Write-JsonBaselineOverlay -Dir $JsonBaselineDir -Rel $Item.Rel -Overlay $overObj -Summary $Summary
             }
@@ -935,6 +904,9 @@ function Get-BashShimBlock {
         $script:ShimMarkerStart
         '# Gerado por onboarding/install.sh — não edite à mão (regenerado a cada install).'
         "export SDD_WORKFLOW_HOME='$rootEsc'"
+        # O pwsh do macOS e o claude moram em ~/.local/bin. O ~/.zprofile só vale em shell de login;
+        # sem esta linha o nsp falha num zsh interativo que não é de login.
+        'case ":$PATH:" in *":$HOME/.local/bin:"*) ;; *) export PATH="$HOME/.local/bin:$PATH" ;; esac'
         'nsp() { pwsh -NoProfile -File "$SDD_WORKFLOW_HOME/onboarding/new-project.ps1" "$@"; }'
         'sddcheck() { pwsh -NoProfile -File "$SDD_WORKFLOW_HOME/tools/check.ps1" "$@"; }'
         $script:ShimMarkerEnd
@@ -972,6 +944,32 @@ function Get-BrewShellenvBlock {
         'case ":$PATH:" in *":$HOME/.local/bin:"*) ;; *) export PATH="$HOME/.local/bin:$PATH" ;; esac'
         $script:BrewMarkerEnd
     ) -join "`n"
+}
+
+# Pasta dos rc do zsh: $ZDOTDIR quando definido, senão o HOME. Quem o define no ~/.zshenv sem exportar
+# não o passa ao pwsh, então a dúvida vai para o próprio zsh. Fora do HOME é ignorado: o instalador só
+# escreve dentro dele (e um HOME isolado de teste não pode alcançar o ZDOTDIR de verdade).
+function Get-ZshRcDir {
+    param([Parameter(Mandatory)][string]$UserHome, [string]$ZDotDir = $env:ZDOTDIR)
+    if (-not $ZDotDir -and (Test-CommandExists 'zsh')) {
+        try { $ZDotDir = [string](& zsh -c 'print -r -- $ZDOTDIR' 2>$null | Select-Object -Last 1) } catch { $ZDotDir = '' }
+    }
+    if (-not $ZDotDir) { return $UserHome }
+    $base = $UserHome.TrimEnd('/') + '/'
+    if (([System.IO.Path]::GetFullPath($ZDotDir).TrimEnd('/') + '/').StartsWith($base, [System.StringComparison]::Ordinal)) { return $ZDotDir }
+    return $UserHome
+}
+
+# Arquivo que o bash de LOGIN lê: o primeiro que existir, na ordem dele. O Terminal do macOS abre shell
+# de login, que não lê o ~/.bashrc. Só cria o .bash_profile se não houver nenhum: criá-lo ao lado de um
+# .profile faria o bash passar a ignorar o .profile do usuário.
+function Get-BashLoginRc {
+    param([Parameter(Mandatory)][string]$UserHome)
+    foreach ($n in '.bash_profile', '.bash_login', '.profile') {
+        $p = Join-Path $UserHome $n
+        if (Test-Path -LiteralPath $p -PathType Leaf) { return $p }
+    }
+    return (Join-Path $UserHome '.bash_profile')
 }
 
 function Install-BashShim {
@@ -1243,17 +1241,12 @@ function Get-ScaffoldVersionContent {
     # habilitando `new-project.ps1 -Update`. Recebe commit e versão já resolvidos
     # (mantém a função pura/testável, sem chamar git nem ler o VERSION do disco).
     #
-    # POR QUE template_version (2026-07-13): o marcador nasceu (A6) só com framework_commit — um SHA
-    # curto que NÃO serve de baseline comparável. Ele vira 'unknown' quando o framework foi baixado
-    # como zip (sem git), e o espelho publicado (Native-sdd) tem histórico git PRÓPRIO, então o SHA
-    # de lá não existe aqui. Resultado: dava para dizer "veio de a1b2c3d" e não dar para responder
-    # "está quantas versões atrás?". A versão semântica (VERSION) é a mesma nos dois repositórios e
-    # sobrevive ao zip. Os dois campos convivem: commit para rastrear, versão para comparar.
+    # template_version e framework_commit convivem: commit para rastrear, versão para comparar. O SHA vira
+    # 'unknown' quando o framework veio de zip, e o espelho publicado tem histórico git PRÓPRIO; a versão
+    # semântica (VERSION) é a mesma nos dois repositórios e responde "está quantas versões atrás?".
     #
-    # -Version é MANDATORY de propósito: um default silencioso ('unknown') faria o chamador que o
-    # esquece gravar um marcador ERRADO sem nenhum erro — a mesma armadilha que produziu o nudge
-    # eterno do /sync-context (Build-AgentMap -Connections, opcional, default @{}; v0.8.15). Quem não
-    # tem a versão passa 'unknown' EXPLICITAMENTE — e Get-FrameworkVersion já garante sempre um valor.
+    # -Version é MANDATORY de propósito: um default silencioso gravaria um marcador ERRADO sem erro. Quem não
+    # tem a versão passa 'unknown' EXPLICITAMENTE; Get-FrameworkVersion já garante sempre um valor.
     param(
         [Parameter(Mandatory)][string]$RepoRoot,
         [Parameter(Mandatory)][string]$Version,
@@ -1299,10 +1292,9 @@ function Read-ScaffoldVersion {
     # (FrameworkCommit/TemplateVersion/GeneratedAt/FrameworkRoot). Pura/read-only. Retorna $null se o
     # marcador estiver ausente ou sem framework_commit (não é um projeto scaffolded reconhecível).
     #
-    # RETROCOMPAT: template_version só passou a ser gravado em 2026-07-13 (v0.8.17). Projetos criados
-    # ANTES não têm o campo — TemplateVersion vem 'unknown', e isso NÃO os desqualifica como projeto
-    # scaffolded (o predicado de reconhecimento segue sendo framework_commit). Quem compara versões
-    # precisa tratar 'unknown' como "não sei", nunca como "desatualizado".
+    # RETROCOMPAT: projeto criado antes da v0.8.17 não tem template_version, e TemplateVersion vem
+    # 'unknown'. Isso NÃO o desqualifica como projeto scaffolded (o predicado é framework_commit). Quem
+    # compara versões trata 'unknown' como "não sei", nunca como "desatualizado".
     param([Parameter(Mandatory)][string]$Path)
 
     $file = Join-Path $Path '.claude\.scaffold-version'
@@ -1331,51 +1323,28 @@ function Read-ScaffoldVersion {
     }
 }
 
-# --- Perfil do scaffold: 'full' (default) × 'mvp' (enxuto) ---------------
-# POR QUE: o scaffold cheio entrega ~19k tokens de rules always-on + 3 hooks de processo — desenhado
-# para um projeto que vai viver anos sob SDD. Num MVP/protótipo isso é imposto pago em toda sessão
-# por regra que não se aplica ainda. O perfil 'mvp' entrega o NÚCLEO e nada mais.
+# --- Perfil do scaffold: 'mvp' (default, enxuto) × 'full' ---------------
+# O 'mvp' entrega o NÚCLEO; o 'full', as rules always-on e os hooks de processo de um projeto que vai
+# viver anos sob SDD.
 #
-# O QUE O 'mvp' NÃO CORTA — e isto não é esquecimento:
-#  * `.githooks/pre-commit` (secret-scan) FICA. É a única peça de SEGURANÇA do scaffold, e MVP é
-#    justamente onde se commita segredo com pressa. "Menos cerimônia" nunca significa "menos trava
-#    contra dano real" (postura do repo: os guards são o que NÃO afrouxa).
-#  * `secret-guard`/`destructive-guard` sequer entram nesta conta: vivem em `~/.claude` (nível de
-#    usuário, instalados pelo onboarding) e o projeto os herda — verificado em 2026-07-17. Dos 3 hooks
-#    do scaffold, curation-nudge e peer-heartbeat são de PROCESSO/contexto; o
-#    complementary-repo-guard protege o repo alheio e entra junto com o command (2026-09-30).
-# O QUE MUDOU EM 2026-09-19 (auditoria externa da v0.10.61), e são duas coisas opostas:
+# O QUE O 'mvp' NÃO CORTA:
+#  * `.githooks/pre-commit` (secret-scan): é a única peça de SEGURANÇA do scaffold, e MVP é justamente
+#    onde se commita segredo com pressa. `secret-guard`/`destructive-guard` vivem em `~/.claude` (nível
+#    de usuário, instalados pelo onboarding), e o projeto os herda.
+#  * `curation-nudge`: read-only, não-bloqueante e com cooldown; é onde moram os avisos determinísticos
+#    de projeto não inicializado e de camada 1 desatualizada.
+#  * `complementary-repo-guard` e a rule do predicado: são a trava de escrita no repo alheio que o
+#    `/complementary-repos` promete, e o gate no sh do settings.json pula o pwsh sem registro.
 #
-#  * SAI MAIS: os commands `/orchestrate` e `/max` e as três posturas que eles carregam. O perfil
-#    recortava a camada ALWAYS-ON (`rules/orchestration.md`, `rules/agent-routing.md`) e deixava
-#    intacta a camada SOB DEMANDA que depende dela — o `mvp` recebia dois commands que descrevem a
-#    rule cortada como "o gatilho" e como "sempre no ar". "Só o núcleo" não é "o núcleo mais
-#    comandos que apontam para o que foi cortado". Medido em sessão real (Anexo E.2): o braço mvp
-#    ignorou o Passo 0 inteiro e disse isso na cara. Quem migra para `full` recebe tudo de volta
-#    pelo mesmo caminho das rules.
-#
-#  * FICA MAIS: o hook `curation-nudge`. Ele é read-only, não-bloqueante e com cooldown — e é onde
-#    moram os avisos determinísticos que substituem instrução obedecida 3/9 (projeto não
-#    inicializado) e o aviso de camada 1 desatualizada. Cortá-lo deixava o perfil que virou DEFAULT
-#    sem o único mecanismo que esses dois fixes têm. Os outros dois hooks de processo seguem fora.
-#
-#  * E EM 2026-09-25 (/verify em runtime): o `/peers` sai junto com o hook `peer-heartbeat`. O
-#    command diz que o quadro é escrito pelo hook e que o id da sessão vem do anúncio dele — sem o
-#    hook, o quadro nunca existe. Coordenação multi-sessão é camada de orquestração, mesma decisão
-#    do `/orchestrate`. Regra que isto instancia: command e hook que o alimenta entram ou saem JUNTOS.
-#
-#  * E EM 2026-09-30 (MVP_ENTREGA_COMPLEMENTARY_REPOS_SEM_O_GUARD): a mesma regra, no sentido
-#    oposto. O mvp entregava `/complementary-repos` e a postura, e cortava o hook
-#    `complementary-repo-guard` e a rule do predicado: depois de um `add`, a postura prometia um
-#    backstop read-only que não estava no disco. Aqui os dois ENTRAM, porque o guard é trava contra
-#    escrita no repo alheio (dano real), não processo, e custa quase nada sem registro (o gate no sh
-#    do settings.json pula o pwsh: ~81 ms por Write/Edit). A rule é ~1,7k chars e só aponta a postura.
+# O QUE SAI JUNTO: `/orchestrate`, `/max` e as posturas deles (dependem das rules cortadas) e o `/peers`
+# (o quadro é escrito pelo hook `peer-heartbeat`, que também sai). Regra: command e o hook ou a rule que
+# o alimenta entram ou saem JUNTOS.
 $script:MvpHooksKeep = @(
     'curation-nudge.ps1'
     'curation-nudge.sh'
     'complementary-repo-guard.ps1'   # backstop do /complementary-repos, que o mvp entrega
     'complementary-repo-guard.sh'
-    'supplement-hint.ps1'            # lembra o /supplements, que o mvp entrega (2026-10-03)
+    'supplement-hint.ps1'            # lembra o /supplements, que o mvp entrega
     'supplement-hint.sh'
     'supplement-hint.triggers'
 )
@@ -1386,17 +1355,16 @@ $script:MvpOrchestrationCut = @(
     '.claude/postures/orchestration.md'
     '.claude/postures/max-mode.md'
     '.claude/postures/agent-routing-advanced.md'
-    '.claude/postures/documentation.md'     # o corpo da rule documentation.md, que o mvp corta (AO-09, 2026-10-17)
+    '.claude/postures/documentation.md'     # o corpo da rule documentation.md, que o mvp corta
 )
 $script:MvpRulesKeep = @(
     'workflow-sdd.md'      # o ciclo SDD é a razão de o scaffold existir — sem isto não sobra projeto
     'project-context.md'   # o /setup preenche; é o que diz "que projeto é este"
     'cli-first.md'         # barata (~1,8k) e vale desde a primeira linha de código
     'tooling.md'           # os commands resolvem a camada tools/ por ela — cortar quebraria /check e cia.
-    'complementary-repos.md' # predicado do /complementary-repos; sem ela a postura nunca é lida (2026-09-30)
+    'complementary-repos.md' # predicado do /complementary-repos; sem ela a postura nunca é lida
     # As duas de área (`paths:`, carregam só ao ler `.claude/kb/`): 0 token de always-on, e cortá-las
-    # deixava a KB do mvp apontando para regra ausente — _TEMPLATE.md, kb-writing, /train-kb, /learn
-    # (MVP_ENTREGA_REFERENCIA_A_ARQUIVO_QUE_CORTOU, 2026-10-09).
+    # deixaria a KB do mvp apontando para regra ausente.
     'docs-first.md'
     'kb-taxonomy.md'
 )
@@ -1418,17 +1386,13 @@ function Test-ScaffoldRelInProfile {
     $r = $Rel -replace '\\', '/'
 
     # Rules: só o núcleo. É o grosso da economia: ~10k chars (~5k tokens always-on), medido com
-    # tools/rules-budget.ps1 — 19.300 tok no full contra 14.046 no mvp, sem o ~/.claude de quem mede (2026-12-24; eram 25.623 e 16.465 antes da seção 3 da auditoria de 2026-10-14). O número que estava aqui até
-    # 2026-09-19 (45 mil chars, 20 mil tokens) era anterior às rules condicionais de 2026-08-10 e
-    # errava ~40% a favor do produto; ele é guardado agora por tools/tests/perfil-claims.Tests.ps1.
-    # Os ~24k chars de antes de 2026-10-09 contavam docs-first e kb-taxonomy, que têm `paths:` e nunca
-    # foram always-on: entregá-las ao mvp tirou ~5,8k chars do delta e 0 token da economia.
+    # tools/rules-budget.ps1 e guardado por tools/tests/perfil-claims.Tests.ps1.
     if ($r -match '^\.claude/rules/(.+)$') {
         return ($script:MvpRulesKeep -contains $Matches[1])
     }
     # Hooks do PROJETO (processo/contexto) — o pre-commit anti-segredo NÃO passa por aqui:
     # ele vive em .githooks/, fora de .claude/hooks/, e continua entrando.
-    # O curation-nudge é exceção desde 2026-09-19: ver a nota do $script:MvpHooksKeep.
+    # O curation-nudge é exceção: ver a nota do $script:MvpHooksKeep.
     if ($r -match '^\.claude/hooks/(.+)$') {
         return ($script:MvpHooksKeep -contains $Matches[1])
     }
@@ -1440,14 +1404,11 @@ function Test-ScaffoldRelInProfile {
 
 function Remove-JsonHookEntry {
     # PURA. Devolve uma CÓPIA do settings.json sem as entradas de hook que apontam para arquivos
-    # ausentes. Substitui o `Remove-JsonProperty -Name 'hooks'` que o perfil mvp usava: enquanto
-    # NENHUM hook era entregue, apagar a chave inteira era correto; com o curation-nudge entrando
-    # (2026-09-19), apagar tudo desligaria justamente o mecanismo que o perfil passou a precisar.
+    # ausentes.
     #
-    # A poda é de baixo para cima: entrada -> matcher sem entradas -> evento sem matcher -> a chave
-    # `hooks` se não sobrar nada. Config apontando para o vazio é pior que config ausente — o Claude
-    # Code tentaria rodar script inexistente a cada sessão —, e matcher vazio é a mesma doença com
-    # outro nome.
+    # A poda é de baixo para cima: entrada -> matcher sem entradas -> evento sem matcher -> a chave `hooks`
+    # se não sobrar nada. Config apontando para o vazio faria o Claude Code tentar rodar script inexistente
+    # a cada sessão.
     param(
         [Parameter(Mandatory)][AllowNull()]$Object,
         # Nomes de arquivo (não caminhos) que NÃO foram entregues: 'peer-heartbeat.ps1', ...
@@ -1501,17 +1462,43 @@ function Get-JsonPropertyValue {
     return $p.Value
 }
 
+# Índice do último conjunto de removidos visto. Um new-project (ou o plano de um -Update) reescreve
+# dezenas de .md com o MESMO conjunto, e prepará-lo a cada arquivo repetia o mesmo trabalho.
+$script:RewriteIndex = $null
+
+function Get-ScaffoldRewriteIndex {
+    # O que o Get-ScaffoldProfileRewrite deriva do conjunto de removidos, montado uma vez por conjunto:
+    # caminhos normalizados, tokens de command e a regex que diz se um texto cita algum deles.
+    param([Parameter(Mandatory)][AllowEmptyCollection()][string[]]$RemovedRel)
+
+    $chave = $RemovedRel -join "`n"
+    if ($script:RewriteIndex -and $script:RewriteIndex.Chave -ceq $chave) { return $script:RewriteIndex }
+
+    # Normaliza só o separador e um './' inicial. TrimStart('./') seria armadilha: ele come CHARS,
+    # não o prefixo — '.claude/rules/x.md' viraria 'claude/rules/x.md' e nenhum alvo casaria.
+    $removed = @($RemovedRel | Where-Object { $_ } | ForEach-Object { ($_ -replace '\\', '/') -replace '^\./', '' })
+    # Commands que saíram viram token de tabela: '.claude/commands/orchestrate.md' -> '`/orchestrate`'.
+    $cmdTokens = @($removed | ForEach-Object {
+            if ($_ -match '(^|/)commands/([^/]+)\.md$') { '`/' + $Matches[2] + '`' }
+        })
+    $folhas = @($removed | ForEach-Object { Split-Path $_ -Leaf })
+    # Sem caixa: superconjunto do `-contains`/`Contains` que o laço usa para decidir.
+    $citaRx = [regex]::new((@(@($folhas) + $cmdTokens | ForEach-Object { [regex]::Escape($_) }) -join '|'),
+        [System.Text.RegularExpressions.RegexOptions]'IgnoreCase, CultureInvariant')
+
+    $script:RewriteIndex = [pscustomobject]@{
+        Chave = $chave; Removed = $removed; CmdTokens = $cmdTokens; Folhas = $folhas; CitaRx = $citaRx
+    }
+    return $script:RewriteIndex
+}
+
 function Get-ScaffoldProfileRewrite {
     # PURA. Reescreve um CONTRATO entregue (AGENTS.md, CLAUDE.md, um command) para o conjunto de
     # arquivos que o perfil de fato entrega.
     #
-    # POR QUE EXISTE (auditoria externa da v0.10.61, 2026-09-19): o perfil recortava `rules/` e
-    # `hooks/` e não tocava em quem os CITA. Um projeto 'mvp' recém-criado nascia com 51 links
-    # quebrados e um `AGENTS.md` mandando o agente seguir 8 rules que não estão no disco — o
-    # primeiro `/check` do usuário saía vermelho sem culpa dele, e o contrato canônico descrevia
-    # um projeto que não era aquele. Resolver só o veredito do lint (ensinar o link-lint a ignorar
-    # alvo cortado) deixaria a metade que importa de pé: o contrato mentindo para o agente.
-    #
+    # Sem isto, o perfil recortaria `rules/` e `hooks/` e não tocaria em quem os CITA: links quebrados no
+    # primeiro `/check` e um `AGENTS.md` mandando o agente seguir rules que não estão no disco. Ensinar o
+    # link-lint a ignorar alvo cortado deixaria o contrato mentindo para o agente.
     # Três transformações, e a diferença entre elas é deliberada — o que decide é a FORMA da linha:
     #  1. ENTRADA DE CATÁLOGO (item de lista ou célula de tabela que COMEÇA com o link, e qualquer
     #     linha dentro do bloco `<!-- sync-context:start:rules -->`): a linha SAI. Um catálogo
@@ -1541,10 +1528,15 @@ function Get-ScaffoldProfileRewrite {
         [string]$FromRel
     )
     if ([string]::IsNullOrEmpty($Text)) { return $Text }
-    # Normaliza só o separador e um './' inicial. TrimStart('./') seria armadilha: ele come CHARS,
-    # não o prefixo — '.claude/rules/x.md' viraria 'claude/rules/x.md' e nenhum alvo casaria.
-    $removed = @($RemovedRel | Where-Object { $_ } | ForEach-Object { ($_ -replace '\\', '/') -replace '^\./', '' })
+    $indice = Get-ScaffoldRewriteIndex -RemovedRel $RemovedRel
+    $removed = $indice.Removed
     if ($removed.Count -eq 0) { return $Text }
+
+    # ATALHO: toda transformação abaixo exige que o texto cite o NOME de um arquivo removido ou o token de
+    # um command removido. Sem nenhum dos dois, o laço só normalizaria o fim de linha. O laço repete a
+    # pergunta por LINHA.
+    $citaRx = $indice.CitaRx
+    if (-not $citaRx.IsMatch($Text)) { return ($Text -replace "`r`n", "`n") }
 
     # $true quando o alvo de um link markdown aponta para algo que o perfil não entrega.
     $isRemoved = {
@@ -1570,23 +1562,7 @@ function Get-ScaffoldProfileRewrite {
         return $false
     }
 
-    # Commands que saíram viram token de tabela: '.claude/commands/orchestrate.md' -> '`/orchestrate`'.
-    $cmdTokens = @($removed | ForEach-Object {
-            if ($_ -match '(^|/)commands/([^/]+)\.md$') { '`/' + $Matches[2] + '`' }
-        })
-
-    # ATALHO (2026-10-01): toda transformação abaixo exige que o texto cite o NOME de um arquivo
-    # removido (link morto: o sufixo/caminho resolvido termina nele) ou o token de um command removido
-    # (linha de tabela). Sem nenhum dos dois, o laço só normalizaria o fim de linha — e é isso que
-    # sai daqui. Medido: o laço custava ~0,85 ms/linha (scriptblock como MatchEvaluator a cada linha)
-    # e era ~6 s de cada new-project mvp e ~7 s do plano de cada -Update; a maioria dos .md não cita
-    # nada removido. Comparação sem caixa: superconjunto do `-contains`/`-like` lá de baixo.
-    $citaAlgo = $false
-    foreach ($nome in @(@($removed | ForEach-Object { Split-Path $_ -Leaf }) + $cmdTokens)) {
-        if ($Text.IndexOf($nome, [System.StringComparison]::OrdinalIgnoreCase) -ge 0) { $citaAlgo = $true; break }
-    }
-    if (-not $citaAlgo) { return ($Text -replace "`r`n", "`n") }
-
+    $cmdTokens = $indice.CmdTokens
     $linkRx = '\[([^\]]+)\]\(([^)]+)\)'
     $avaliador = [System.Text.RegularExpressions.MatchEvaluator] {
         param($m)
@@ -1608,12 +1584,14 @@ function Get-ScaffoldProfileRewrite {
         if (& $isRemovedSpan $m.Groups[1].Value) { "$($m.Value) (nao entregue no perfil $ProfileName)" }
         else { $m.Value }
     }
-    $folhas = @($removed | ForEach-Object { Split-Path $_ -Leaf })
+    $folhas = $indice.Folhas
     $out = [System.Collections.Generic.List[string]]::new()
     $dentroDaLista = $false
     foreach ($line in ($Text -split "`r?`n")) {
         if ($line -match '<!--\s*sync-context:start:rules\s*-->') { $dentroDaLista = $true; $out.Add($line); continue }
         if ($line -match '<!--\s*sync-context:end:rules\s*-->')   { $dentroDaLista = $false; $out.Add($line); continue }
+        # Depois dos marcadores: eles mudam o estado mesmo sem citar nada.
+        if (-not $citaRx.IsMatch($line)) { $out.Add($line); continue }
 
         $m = [regex]::Match($line, $linkRx)
         $temLinkMorto = $m.Success -and (& $isRemoved $m.Groups[2].Value)
@@ -1627,19 +1605,15 @@ function Get-ScaffoldProfileRewrite {
         if ($cmdTokens.Count -gt 0 -and $line -match '^\s*\|([^|]*)\|') {
             $primeiraCelula = $Matches[1]
             # Contains, NÃO `-like "*$_*"`: no -like a crase é o escape do curinga, e o token É crase
-            # (`` `/orchestrate` ``) — o padrão nunca casava e a regra não disparou desde que nasceu. Um
-            # projeto mvp anunciava /orchestrate e /peers na tabela do CLAUDE.md (achado 2026-10-01).
+            # (`` `/orchestrate` ``), então o padrão nunca casaria.
             if (@($cmdTokens | Where-Object { $primeiraCelula.Contains($_) }).Count -gt 0) { continue }
         }
 
         # Sem link na linha, o Replace devolveria a própria linha: pula o custo do avaliador.
         $linha = if ($m.Success) { [regex]::Replace($line, $linkRx, $avaliador) } else { $line }
 
-        # CODE SPAN (MVP_ENTREGA_REFERENCIA_A_ARQUIVO_QUE_CORTOU, 2026-10-09): `` `.claude/rules/x.md` ``
-        # é tão referência quanto o link, e escapava das três regras acima — o mvp entregava o /build
-        # mandando ler `.claude/postures/orchestration.md` e o documenter mandando ler
-        # `.claude/rules/documentation.md`, os dois ausentes. Mesmas duas formas: célula de tabela que
-        # É o caminho sai (é catálogo de ponteiros); no meio da frase, ganha o aviso. O span que já
+        # CODE SPAN: `` `.claude/rules/x.md` `` é tão referência quanto o link. Mesmas duas formas: célula de
+        # tabela que É o caminho sai (é catálogo de ponteiros); no meio da frase, ganha o aviso. O span que já
         # vem seguido do aviso é o texto de um link reescrito acima e fica como está.
         if ($linha.IndexOf('`') -ge 0 -and @($folhas | Where-Object { $linha.IndexOf($_, [System.StringComparison]::OrdinalIgnoreCase) -ge 0 }).Count -gt 0) {
             if ($linha -match '^\s*\|') {
@@ -1660,11 +1634,8 @@ function Get-ScaffoldProfileContent {
     # contratos, o settings.json perde as entradas de hook não entregues, o resto sai como veio.
     # Devolve o MESMO array quando não há nada a mudar.
     #
-    # POR QUE EXISTE (/verify em runtime, 2026-09-25): a transformação morava só no new-project, e o
-    # plano do -Update comparava o disco com o template BRUTO. Como o manifest grava o arquivo já
-    # transformado, todo contrato reescrito caía em 'intacto' (disco = baseline ≠ template) e era
-    # regravado a cada -Update — 22 arquivos e 22 .bak-* para um resultado byte-idêntico. Uma função
-    # só, usada pelos dois lados, é o que impede a escrita e a comparação de divergirem de novo.
+    # Uma função só, usada pela escrita (new-project) e pela comparação (plano do -Update): o manifest grava
+    # o arquivo já transformado, e comparar o disco com o template BRUTO regravaria tudo a cada -Update.
     param(
         [Parameter(Mandatory)][AllowEmptyCollection()][byte[]]$Bytes,
         [Parameter(Mandatory)][string]$Rel,
@@ -1731,9 +1702,8 @@ function Test-ProjectNameValid {
     $r = { param($ok, $why) [pscustomobject]@{ Valid = $ok; Reason = $why } }
 
     if ([string]::IsNullOrWhiteSpace($Name)) { return (& $r $false 'nome vazio') }
-    # NÃO usar .Trim() aqui: era o bug. Trimar antes de checar 'termina com espaço' apagava justamente
-    # a evidência — 'projeto ' passava como válido e o Windows criava 'projeto'. Quem chama já trima o
-    # que vem do Read-Host; esta função valida o nome COMO PEDIDO.
+    # NÃO usar .Trim() aqui: trimar antes de checar 'termina com espaço' apagaria a evidência, e
+    # 'projeto ' passaria como válido. Esta função valida o nome COMO PEDIDO.
     $n = $Name
 
     # Caminho é caso legítimo — quem valida é o filesystem. Aqui só olhamos o nome simples.
@@ -1837,13 +1807,9 @@ function Test-BinaryContent {
 function Get-FileSha256 {
     # $null se o arquivo não existir — "ausente" é um estado normal aqui, não um erro.
     #
-    # NORMALIZA CRLF -> LF em arquivos de TEXTO antes de hashear (v0.8.25). Sem isto o manifest é
-    # frágil a algo que acontece em TODO projeto versionado: o new-project escreve CRLF (Windows) e
-    # grava esse hash como baseline; o git então reescreve o arquivo no disco como LF (autocrlf/
-    # .gitattributes). No update seguinte baseline != disco, e o classificador conclui "o usuário
-    # editou" -> FALSO CONFLITO, num arquivo que ninguém tocou. Medido no IAIMG: 4 dos 14 conflitos
-    # eram exatamente isto (3 .gitkeep + um template de skill), byte-a-byte idênticos ao template.
-    #
+    # NORMALIZA CRLF -> LF em arquivos de TEXTO antes de hashear: o new-project escreve CRLF (Windows), o
+    # git reescreve o arquivo no disco como LF (autocrlf/.gitattributes), e sem normalizar o classificador
+    # concluiria "o usuário editou" num arquivo que ninguém tocou.
     # -Raw devolve o hash do byte bruto (sem normalizar) — usado só para RECONHECER manifest antigo,
     # gravado antes desta mudança. Ver Get-ScaffoldUpgradePlan.
     param(
@@ -1855,9 +1821,8 @@ function Get-FileSha256 {
 }
 
 function Get-BytesSha256 {
-    # O corpo do Get-FileSha256, separado do disco (2026-09-25): o plano do -Update precisa hashear o
-    # template COMO O PERFIL O ENTREGA (Get-ScaffoldProfileContent), que não existe em arquivo nenhum.
-    # Hashear por outro caminho seria um segundo predicado da mesma normalização CRLF.
+    # O corpo do Get-FileSha256, separado do disco: o plano do -Update precisa hashear o template COMO O
+    # PERFIL O ENTREGA (Get-ScaffoldProfileContent), que não existe em arquivo nenhum.
     param(
         [Parameter(Mandatory)][AllowEmptyCollection()][byte[]]$Bytes,
         [switch]$Raw
@@ -1869,10 +1834,8 @@ function Get-BytesSha256 {
         # que mandaria todo byte não-UTF-8 para U+FFFD e corromperia o hash. Só o CRLF vira LF; um CR
         # solto (Mac clássico) casa fora do padrão e fica intacto — igual ao loop byte-a-byte anterior.
         #
-        # POR QUE VETORIZADO (v0.8.30): o loop byte-a-byte em PowerShell interpretado custava ~130x o
-        # próprio SHA256 (medido v0.8.29: 6,57s vs 0,05s / 95 arquivos) e dominava o `-Update` (~22s ->
-        # ~2s). Equivalência de hash provada byte-a-byte — ver lib.Tests.ps1 'Get-FileSha256 — CRLF'.
-        # GetEncoding(28591), NÃO Encoding.Latin1: esta só existe no .NET 5+/pwsh 7; a 28591 vale no 5.1.
+        # Vetorizado porque o loop byte-a-byte em PowerShell interpretado dominava o tempo do `-Update`.
+        # Equivalência de hash provada byte-a-byte em lib.Tests.ps1 'Get-FileSha256 — CRLF'.
         $lat1  = [System.Text.Encoding]::GetEncoding(28591)
         $bytes = $lat1.GetBytes(($lat1.GetString($bytes) -replace "`r`n", "`n"))
     }
@@ -1890,26 +1853,17 @@ function Get-ScaffoldManifestContent {
     # -Skip: os arquivos que NÃO foram escritos (preservados por serem customizados). Para eles, o
     # manifest MANTÉM a entrada anterior (-Previous) ou OMITE — jamais fotografa o disco.
     #
-    # POR QUE (bug de PERDA DE DADOS achado ao validar no IAIMG, 2026-07-13): a primeira versão
-    # hasheava TODO o destino, inclusive o customizado que acabara de preservar. Efeito: no update
-    # seguinte, a customização do usuário estava gravada como "foi isto que entregamos" -> classe
-    # 'intacto' -> SOBRESCRITA EM SILÊNCIO. O -Update era seguro na 1ª rodada e destrutivo na 2ª.
-    # O e2e não pegou porque só rodava UM update. Regra: o manifest registra o que NÓS escrevemos,
-    # nunca o que o usuário escreveu.
+    # Hashear também o que acabou de ser preservado gravaria a customização do usuário como "foi isto que
+    # entregamos", e o update SEGUINTE a sobrescreveria em silêncio. Regra: o manifest registra o que NÓS
+    # escrevemos, nunca o que o usuário escreveu.
     param(
         [Parameter(Mandatory)][AllowEmptyCollection()][object[]]$Map,
         [AllowNull()][hashtable]$Previous,
         [string[]]$Skip = @()
     )
-    # 5.1-SAFE de propósito (achado em uso real, 2026-07-16, ao rodar o new-project no Windows
-    # PowerShell 5.1): a forma anterior era
-    #   ::new([string[]]@($Skip), [System.StringComparer]::OrdinalIgnoreCase)
-    # e estourava com "Valor não pode ser nulo. Nome do parâmetro: collection". Motivo: quando $Skip
-    # chega $null (o `$x = if (...) {...} else { @() }` do chamador devolve $null nos DOIS runtimes),
-    # `[string[]]@($Skip)` devolve **$null no 5.1** e um array no 7 — mesma expressão, resultados
-    # diferentes. O ctor recebia null e o manifest NÃO era gravado: projeto nascia sem baseline.
-    # Construir vazio e popular no laço não depende desse comportamento em runtime nenhum, e de quebra
-    # descarta entradas nulas/vazias em vez de admiti-las no set.
+    # 5.1-SAFE de propósito: `[string[]]@($null)` devolve $null no 5.1 e um array no 7, e o ctor do
+    # HashSet lança com $null. Construir vazio e popular no laço funciona nos dois e descarta entradas
+    # nulas/vazias.
     $skipSet = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
     foreach ($s in @($Skip)) {
         if (-not [string]::IsNullOrWhiteSpace($s)) { [void]$skipSet.Add([string]$s) }
@@ -1946,22 +1900,17 @@ function Read-ScaffoldManifest {
     $file = Join-Path $Path '.claude\.scaffold-manifest'
     if (-not (Test-Path -LiteralPath $file -PathType Leaf)) { return $null }
 
-    # Parse em fonte única com o manifest do baseline — mesmo formato de linha (ADR-002).
+    # Parse em fonte única com o manifest do baseline — mesmo formato de linha.
     return (ConvertTo-CanonicalRelMap -Map (ConvertFrom-ManifestText -Lines (Get-Content -LiteralPath $file -ErrorAction SilentlyContinue)))
 }
 
 function Test-ScaffoldedProject {
     # Reconhece um projeto scaffolded PELO CONTEÚDO, não pelo marcador. Read-only.
     #
-    # POR QUE EXISTE (achado em uso real, 2026-07-13): o -Update exigia .claude/.scaffold-version e
-    # RECUSAVA o IAIMG — o único projeto real do usuário — porque ele nasceu ANTES do marcador (A6).
-    # O caminho de upgrade não funcionava no único lugar onde ele importava. Pior: a mensagem mandava
-    # "rode sem -Update", e o modo CRIAÇÃO sobrescreve tudo que difere SEM classificar — ou seja, a
-    # saída sugerida era a destrutiva.
+    # Projeto que nasceu antes do marcador também precisa do -Update. Mandá-lo "rodar sem -Update" seria a
+    # saída destrutiva: o modo CRIAÇÃO sobrescreve tudo que difere SEM classificar.
     #
-    # O predicado é o MESMO que o AGENTS.md já usa na "Guarda de escopo" para decidir se uma sessão
-    # está dentro de um projeto scaffolded — de propósito: um só conceito de "isto é um projeto SDD",
-    # não dois que podem divergir.
+    # O predicado é o MESMO da "Guarda de escopo" do AGENTS.md: um só conceito de "isto é um projeto SDD".
     param([Parameter(Mandatory)][string]$Path)
 
     foreach ($rel in @('.claude\rules\workflow-sdd.md', '.claude\rules\project-context.md')) {
@@ -1978,23 +1927,17 @@ function Get-ScaffoldFileClass {
     # DiskHash     = o que está lá agora  ($null se o arquivo não existe no projeto)
     # TemplateHash = o que queremos entregar ($null se o arquivo saiu do template)
     #
-    # NÃO HÁ CASO ESPECIAL PARA .json — e isso é deliberado. A v0.8.18 tinha uma classe 'merge' que
-    # dava passe livre a todo .json, sob a premissa de que "o merge preserva a config do usuário por
-    # construção". FALSO: Merge-JsonObject SUBSTITUI arrays. Ao validar no IAIMG, isso apagou 855
-    # linhas do .claude/agents/graph.json (o grafo do projeto, todo feito de arrays) trocando-o pelo
-    # do template. E a proteção era DESNECESSÁRIA: ela existia para o settings.json não ficar
-    # "customizado para sempre" — o que só aconteceria se o manifest hasheasse a FONTE. Como ele
-    # hasheia o DESTINO (pós-merge), o settings.json intacto bate com o baseline e cai em 'intacto'
-    # naturalmente. A salvaguarda cobria um problema que o desenho já resolvia, e abriu um buraco.
+    # NÃO HÁ CASO ESPECIAL PARA .json, e isso é deliberado: dar passe livre ao merge apagaria conteúdo do
+    # usuário feito de arrays (o graph.json do projeto, por exemplo). E é desnecessário: o manifest hasheia o
+    # DESTINO (pós-merge), então o settings.json intacto bate com o baseline e cai em 'intacto'.
     param(
         [AllowNull()][string]$BaselineHash,
         [AllowNull()][string]$DiskHash,
         [AllowNull()][string]$TemplateHash
     )
-    # ── O template NÃO tem mais este arquivo (v0.8.23) ────────────────────────────────────────────
-    # Sem isto, o upgrade só sabia ADICIONAR: uma rule que o framework removeu ficava no projeto
-    # PARA SEMPRE, e o corte de always-on nunca chegava a quem já tinha projeto criado. O manifest é
-    # o que torna a remoção segura — ele diz o que NÓS entregamos, e só isso é nosso para apagar.
+    # ── O template NÃO tem mais este arquivo ──────────────────────────────────────────────────────
+    # Sem isto, o upgrade só saberia ADICIONAR. O manifest é o que torna a remoção segura: ele diz o que
+    # NÓS entregamos, e só isso é nosso para apagar.
     if (-not $TemplateHash) {
         if (-not $DiskHash)     { return 'ausente' }   # não existe em lugar nenhum: nada a fazer
         if (-not $BaselineHash) { return 'local' }     # nunca foi nosso -> é do usuário. NÃO TOCAR.
@@ -2005,7 +1948,7 @@ function Get-ScaffoldFileClass {
         return 'orfao'
     }
 
-    # Ausente no projeto. Aqui moram DUAS coisas diferentes, e até 2026-09-19 só uma tinha nome.
+    # Ausente no projeto. Aqui moram DUAS coisas diferentes.
     if (-not $DiskHash) {
         # Nunca esteve no baseline: é adição pura, não há o que preservar.
         if (-not $BaselineHash) { return 'novo' }
@@ -2034,11 +1977,8 @@ function Get-ScaffoldFileClass {
     # Intacto desde a entrega: o usuário nunca mexeu -> fast-forward seguro.
     if ($DiskHash -eq $BaselineHash) { return 'intacto' }
 
-    # Mexeram no arquivo, mas o TEMPLATE NÃO MUDOU desde a entrega: não há o que reaplicar. Chamar
-    # isto de 'conflito' fazia o -Update mandar "compare à mão e reaplique o que quiser" sobre um
-    # upstream idêntico ao baseline — trabalho inexistente pedido no momento em que o usuário está
-    # decidindo se atualiza. Terceiro caso desta família de falso-positivo (v0.8.21 e o recorte de
-    # 'gerado' foram os dois primeiros): preserva igual, e a mensagem passa a dizer a verdade.
+    # Mexeram no arquivo, mas o TEMPLATE NÃO MUDOU desde a entrega: não há o que reaplicar. Preserva como
+    # o 'conflito', mas sem pedir ao usuário que compare à mão com um upstream idêntico ao baseline.
     if ($TemplateHash -eq $BaselineHash) { return 'customizado' }
 
     # Mexeram no arquivo E o template quer outra coisa: única classe que exige decisão humana.
@@ -2046,19 +1986,12 @@ function Get-ScaffoldFileClass {
 }
 
 function Get-ScaffoldGeneratedFile {
-    # Artefatos DERIVADOS: o próprio projeto os regenera (`/sync-context` -> Invoke-Resync). Divergem
-    # do template POR CONSTRUÇÃO, em 100% dos projetos, assim que a curadoria roda — chamar isso de
-    # 'conflito' é ruído: pede atenção humana para algo que nunca vai precisar dela. No IAIMG eram 4
-    # dos 10 conflitos restantes.
+    # Artefatos DERIVADOS: o próprio projeto os regenera (`/sync-context` -> Invoke-Resync) a partir dos
+    # agentes/KB reais. Divergem do template POR CONSTRUÇÃO, então chamar isso de 'conflito' seria ruído.
     #
-    # E o template nunca precisa entregá-los de volta: o resync os reconstrói a partir dos agentes/KB
-    # REAIS do projeto — inclusive dos agentes novos que o próprio upgrade acabou de trazer.
-    #
-    # FONTE: tools/resync.ps1 (Get-ResyncPlan). Não dá para dot-source dali — o onboarding é
-    # standalone, não depende da camada tools/. A concordância entre as duas listas é VERIFICADA em
-    # onboarding/tests/scaffold-upgrade.Tests.ps1, que deriva os caminhos do próprio Get-ResyncPlan:
-    # se o resync ganhar um derivado novo e esta lista não, o CI reprova. (Até 2026-12-19 o teste
-    # fixava 3 nomes, e docs-index e archive-index ficaram de fora: DERIVADOS_DO_RESYNC_FORA_DO_UPGRADE.)
+    # FONTE: tools/resync.ps1 (Get-ResyncPlan). Não dá para dot-source dali: o onboarding é standalone. A
+    # concordância entre as duas listas é VERIFICADA em onboarding/tests/scaffold-upgrade.Tests.ps1, que
+    # deriva os caminhos do próprio Get-ResyncPlan.
     return @(
         '.claude\agents\AGENT_MAP.md'
         '.claude\agents\graph.json'
@@ -2069,18 +2002,10 @@ function Get-ScaffoldGeneratedFile {
 }
 
 function Get-ScaffoldRetiredGeneratedFile {
-    # Derivados que o template JA NAO entrega. Existem porque retirar um derivado tem um modo de
-    # falha proprio: no disco do projeto ele SEMPRE diverge do baseline (foi o /sync-context que o
-    # escreveu, a partir dos agentes reais), entao a classificacao normal o chama de 'orfao' e pede
-    # atencao humana -- para um arquivo que o usuario nunca editou e que ninguem le. E o mesmo ruido
-    # que a v0.8.25 tirou dos derivados VIVOS, agora pela porta de saida.
-    #
-    # Aqui a divergencia PROVA o contrario de customizacao: prova que o gerador rodou. Entao o item
-    # sai como 'removido' (delete), nao 'orfao' (hold). A lista e curta e explicita de proposito --
-    # so entra caminho que ESTEVE em Get-ScaffoldGeneratedFile.
-    #
-    # graph.cypher: retirado em 2026-08-14. ~2 meses sem nenhum consumidor; a capacidade ficou em
-    # `Invoke-GraphExport -Cypher`, sob demanda.
+    # Derivados que o template JÁ NÃO entrega. No disco eles sempre divergem do baseline, porque foi o
+    # /sync-context que os escreveu: a classificação normal os chamaria de 'orfao' e pediria atenção humana.
+    # Aqui a divergência prova que o gerador rodou, então o item sai como 'removido'. Só entra caminho que
+    # ESTEVE em Get-ScaffoldGeneratedFile.
     return @(
         '.claude\agents\graph.cypher'
     )
@@ -2088,10 +2013,9 @@ function Get-ScaffoldRetiredGeneratedFile {
 
 function Get-ScaffoldDeliveredBytes {
     # O arquivo do template COMO O PROJETO O RECEBE: .json pelo instalador JSON (é o caminho que o
-    # Install-BaselineItem toma para eles) e todo arquivo pelo recorte do perfil. Fonte única para o
-    # plano do -Update e para a criação sem -Update (ONB-01): comparado ao arquivo bruto, o que essas
-    # duas etapas mudam parecia sempre diferente — 'intacto' para sempre no plano, e um .bak idêntico
-    # por arquivo ao rodar o new-project de novo sobre um mvp (18 medidos em 2026-10-15).
+    # Install-BaselineItem toma para eles) e todo arquivo pelo recorte do perfil. Fonte única para o plano do
+    # -Update e para a criação sem -Update: comparado ao arquivo bruto, tudo que essas etapas mudam pareceria
+    # sempre diferente.
     param(
         [Parameter(Mandatory)][pscustomobject]$Item,
         [AllowEmptyCollection()][string[]]$RemovedRel = @(),
@@ -2129,8 +2053,8 @@ function Get-ScaffoldUpgradePlan {
     $retirados = [System.Collections.Generic.HashSet[string]]::new(
         [string[]]@(Get-ScaffoldRetiredGeneratedFile), [System.StringComparer]::OrdinalIgnoreCase)
 
-    # UNIÃO template ∪ manifest — não só o template. O que o template REMOVEU só aparece no baseline;
-    # iterar apenas a fonte torna a remoção invisível (o upgrade só sabia adicionar). v0.8.23.
+    # UNIÃO template ∪ manifest: o que o template REMOVEU só aparece no baseline; iterar apenas a fonte
+    # tornaria a remoção invisível.
     $doTemplate = @{}
     foreach ($item in $map) { $doTemplate[$item.Rel] = $true }
     $sumidos = @()
@@ -2146,11 +2070,9 @@ function Get-ScaffoldUpgradePlan {
 
     $plan = foreach ($item in ($map + $sumidos)) {
         $baseline = if ($Manifest -and $Manifest.ContainsKey($item.Rel)) { $Manifest[$item.Rel] } else { $null }
-        # Src é $null para o que saiu do template. Get-FileSha256 tem -Path [string] Mandatory: passar
-        # $null vira '' e o BINDING LANÇA antes de a função rodar — o guarda tem de ser aqui.
-        # O template é hasheado COMO É ENTREGUE (2026-09-25): .json passa pelo instalador JSON (é o
-        # caminho que o Install-BaselineItem toma para eles), e todo arquivo pelo recorte do perfil.
-        # Comparado ao arquivo bruto, o que essas duas etapas mudam ficava 'intacto' para sempre.
+        # Src é $null para o que saiu do template. Get-FileSha256 tem -Path [string] Mandatory: passar $null
+        # vira '' e o BINDING LANÇA antes de a função rodar, então o guarda tem de ser aqui.
+        # O template é hasheado COMO É ENTREGUE (ver Get-ScaffoldDeliveredBytes).
         $tplHash = $null
         if ($item.Src) {
             [byte[]]$entregue = Get-ScaffoldDeliveredBytes -Item $item -RemovedRel $foraDoPerfil -ProfileName $ScaffoldProfile
@@ -2158,11 +2080,8 @@ function Get-ScaffoldUpgradePlan {
         }
         $diskHash = Get-FileSha256 -Path $item.Dst
 
-        # RETROCOMPAT (v0.8.25): manifest gravado ANTES da normalização guarda o hash BRUTO. Sem
-        # isto, todo projeto existente veria seus arquivos 'intacto' virarem 'conflito' na primeira
-        # rodada — o upgrade pararia de entregar exatamente onde era seguro entregar. Se o baseline
-        # bate com o hash bruto do disco, o arquivo ESTÁ intacto: só o hash mudou de forma, não o
-        # conteúdo. O manifest é regravado normalizado ao fim, então isto se resolve numa rodada.
+        # RETROCOMPAT: manifest anterior à v0.8.25 guarda o hash BRUTO, sem normalizar o fim de linha. Se ele
+        # bate com o hash bruto do disco, o arquivo ESTÁ intacto. O manifest é regravado normalizado ao fim.
         if ($baseline -and $diskHash -ne $baseline -and (Get-FileSha256 -Path $item.Dst -Raw) -eq $baseline) {
             $diskHash = $baseline
         }
@@ -2200,10 +2119,6 @@ function Get-ScaffoldUpgradePlan {
     return @($plan | Sort-Object Rel)
 }
 
-# NOTA (v0.8.18): Get-ScaffoldUpdatePlan (A7) foi REMOVIDA — devolvia { Rel; Status=new|changed },
-# um "plano de update" que só sabia dizer QUE difere, não POR QUE difere, e por isso mandava
-# sobrescrever customização do usuário. Get-ScaffoldUpgradePlan (acima) a substitui inteira. Deixar
-# as duas seria manter dois predicados do mesmo fato — a duplicação que já produziu drift 3x aqui.
 
 # --- Marcador de versão instalada (~/.claude/.native-sdd-version) --------
 # Idempotência versionada do próprio instalador (DESIGN_INSTALADOR_UPDATE.md): distinto do
@@ -2294,10 +2209,8 @@ function Write-NativeSddVersionMarker {
 
 # --- Manifest: formato compartilhado (scaffold + baseline) ----------------
 # Os DOIS manifests (.scaffold-manifest do projeto e .native-sdd-manifest do ~/.claude) usam o mesmo
-# formato de linha `<sha256>  <rel>`. O PARSE/SERIALIZE mora aqui, em fonte única; a LOCALIZAÇÃO e a
-# POLÍTICA de cada um ficam no seu domínio (ADR-002 do DESIGN_BASELINE_RETIREMENT). Compartilhar o
-# formato evita a classe `fonte-unica` (que já mordeu na v0.8.7/v0.8.12/v0.8.15); NÃO compartilhar o
-# ciclo de vida evita que uma mudança no upgrade de projeto quebre a instalação de máquina.
+# formato de linha `<sha256>  <rel>`. O PARSE/SERIALIZE mora aqui; a LOCALIZAÇÃO e a POLÍTICA de cada um
+# ficam no seu domínio, para que mudança no upgrade de projeto não quebre a instalação de máquina.
 
 function ConvertFrom-ManifestText {
     # Texto do manifest -> hashtable Rel -> Hash (maiúsculo). Pura.
@@ -2316,10 +2229,9 @@ function ConvertFrom-ManifestText {
 
 function ConvertTo-CanonicalRelMap {
     # Chaves Rel -> forma canônica com '\' (a de Get-BaselineMap, em todo SO). Pura.
-    # Mora nos LEITORES de arquivo (Read-BaselineManifest/Read-ScaffoldManifest), não no parser: o
-    # parser devolve o texto como está (ADR-002). O que isto protege: manifest gravado no Linux antes
-    # de 2026-09-10 tem chave com '/'. Sem normalizar, TODAS as chaves ficariam fora da fonte e o
-    # plano de retirada marcaria o baseline inteiro como "o framework não entrega mais".
+    # Mora nos LEITORES de arquivo (Read-BaselineManifest/Read-ScaffoldManifest), não no parser, que
+    # devolve o texto como está. Manifest antigo gravado no Linux tem chave com '/': sem normalizar, o plano
+    # de retirada marcaria o baseline inteiro como "o framework não entrega mais".
     param([AllowNull()][hashtable]$Map)
     if ($null -eq $Map) { return $null }
     $out = @{}
@@ -2344,17 +2256,15 @@ function ConvertTo-ManifestText {
 }
 
 # --- Manifest do baseline (~/.claude/.native-sdd-manifest) ----------------
-# POR QUE EXISTE: sem ele o instalador só sabe ADICIONAR. Get-BaselineMap itera SÓ o source, então um
-# arquivo que o framework retira fica no ~/.claude PARA SEMPRE (caso real: commit 2111872, 2026-06-20,
-# retirou o main-push-guard.ps1/.sh — nenhuma máquina instalada antes disso o perdeu). O manifest é o
-# que torna a retirada SEGURA: ele diz o que NÓS entregamos, e só isso é nosso para apagar.
+# Sem ele o instalador só saberia ADICIONAR: Get-BaselineMap itera SÓ o source, e um arquivo que o
+# framework retira ficaria no ~/.claude PARA SEMPRE. O manifest é o que torna a retirada SEGURA: ele diz
+# o que NÓS entregamos, e só isso é nosso para apagar.
 
 function Read-BaselineManifest {
     # Lê <Path>/.native-sdd-manifest -> hashtable Rel -> Hash.
-    # Devolve $null (NÃO @{}) se o arquivo não existir OU não puder ser lido. A distinção é a
-    # guarda central desta feature: "não tenho manifest" obriga 0 deleções, "manifest vazio" diz que
-    # não entregamos nada. Colapsar os dois apagaria arquivo de toda máquina instalada antes da
-    # v0.8.31 — inclusive a única máquina real conhecida (installed_version: 0.8.28).
+    # Devolve $null (NÃO @{}) se o arquivo não existir OU não puder ser lido. A distinção é a guarda
+    # central: "não tenho manifest" obriga 0 deleções, "manifest vazio" diz que não entregamos nada. Colapsar
+    # os dois apagaria arquivo de toda máquina instalada antes de o manifest existir.
     param([Parameter(Mandatory)][string]$Path)
 
     $file = Join-Path $Path '.native-sdd-manifest'
@@ -2368,18 +2278,9 @@ function Get-MissingBaselineFile {
     # PURA (só lê o disco). Caminhos do manifest que NÃO estão mais lá. Devolve @() quando não há
     # manifest — "não sei o que entreguei" nunca pode virar "sumiu tudo".
     #
-    # POR QUE EXISTE (auditoria externa da v0.10.61, 2026-09-19): a idempotência do instalador é
-    # VERSIONADA, não por conteúdo. Com o marcador batendo, A1/A2/shim/context7 são pulados inteiros
-    # — e o manifest, que já existe e já sabe o que foi entregue, não era consultado nesse ramo.
-    # Medido: apagando ~/.claude/hooks/secret-guard.ps1, o instalador respondia "já atualizado" com
-    # `Instalado: 0 / Pulado: 0 / Backup: 0 / Falhou: 0` em 0,2s, e o arquivo continuava ausente. O
-    # `/guards-check` contra o mesmo settings.json devolvia exit 1 e apontava o guard morto: o detector
-    # está certo, quem o usuário chama para CONSERTAR é que não olhava. E nada na saída do caso
-    # quebrado mencionava -Force, que é o que repara.
-    #
-    # Falha silenciosa em camada de segurança é o pior modo de falha para uma ferramenta de
-    # produtividade — a promessa violada é a do próprio doctor.ps1: "o usuário acredita estar
-    # protegido e não está".
+    # A idempotência do instalador é VERSIONADA, não por conteúdo: com o marcador batendo, as etapas são
+    # puladas. Sem esta checagem, um guard apagado do ~/.claude/hooks seguiria ausente com o instalador
+    # respondendo "já atualizado", e o usuário acreditaria estar protegido.
     param([Parameter(Mandatory)][string]$Path)
 
     $manifest = Read-BaselineManifest -Path $Path
@@ -2392,21 +2293,14 @@ function Get-MissingBaselineFile {
 function Get-BaselineManifestContent {
     # Map (o que ESTA execução entregou) -> texto do manifest. Hasheia o DESTINO, não a fonte.
     #
-    # POR QUE O DESTINO: o .json passa por merge (Install-JsonBaselineItem), então o conteúdo em
-    # ~/.claude é a UNIÃO do nosso com o do usuário. Hashear a fonte marcaria todo .json como
-    # divergente para sempre. Hasheando o destino, o que entregamos é exatamente o que registramos.
-    # Mesmo raciocínio do Get-ScaffoldFileClass (ver a nota do .json lá).
-    #
+    # O DESTINO, porque o .json passa por merge (Install-JsonBaselineItem): o conteúdo em ~/.claude é a UNIÃO
+    # do nosso com o do usuário, e hashear a fonte marcaria todo .json como divergente para sempre.
     # Retirados/órfãos simplesmente NÃO estão no Map, então saem do manifest por construção.
     # -Skip: arquivos NÃO escritos (preservados por serem customizados). Para eles o manifest MANTÉM
     # a entrada anterior (-Previous) ou OMITE — jamais fotografa o disco.
     #
-    # POR QUE: é o mesmo bug de PERDA DE DADOS que mordeu o scaffold em 2026-07-13 (ver a nota do
-    # Get-ScaffoldManifestContent) e que se repetiu aqui ao preservar o baseline. Hashear o destino
-    # inclusive do que se acabou de preservar grava a CUSTOMIZAÇÃO do usuário como "foi isto que
-    # entregamos": na rodada seguinte o arquivo cai em 'intacto' e é SOBRESCRITO EM SILÊNCIO.
-    # Seguro na 1ª rodada, destrutivo na 2ª — e um teste de uma rodada só não vê.
-    # Regra: o manifest registra o que NÓS escrevemos, nunca o que o usuário escreveu.
+    # Pelo mesmo motivo do Get-ScaffoldManifestContent: hashear o que se acabou de preservar gravaria a
+    # customização como "foi isto que entregamos", e a rodada seguinte a sobrescreveria em silêncio.
     param(
         [Parameter(Mandatory)][AllowEmptyCollection()][object[]]$Map,
         [AllowNull()][hashtable]$Previous,
@@ -2510,7 +2404,7 @@ function Get-BaselineRetirementPlan {
         $diskHash = Get-FileSha256 -Path $dst
         $class    = Get-BaselineFileClass -BaselineHash $Manifest[$rel] -DiskHash $diskHash -InSource $false
 
-        # .json NUNCA é deletável (ADR-005): passa por merge, logo o hash no destino não bate com o
+        # .json NUNCA é deletável: passa por merge, logo o hash no destino não bate com o
         # que entregamos e ele cairia em 'orfao' eterno; e apagar um settings.json levaria a config
         # do usuário junto. A retirada de ENTRADA de .json se autocorrige no próprio merge — via
         # 3-way com a proveniência armazenada (.native-sdd-json-baseline; ver MERGE_ARRAYS): entrada
@@ -2580,11 +2474,10 @@ function Invoke-BaselineRetirement {
 }
 
 function Get-ForeignGitHook {
-    # Os ganchos de git que o projeto JÁ usa e que parariam se o core.hooksPath virasse .githooks
-    # (HOOKSPATH_SOBRESCREVE_HUSKY, 2026-12-23): o git lê uma pasta só. Três sinais, do mais forte ao
-    # mais fraco: hooksPath de outro dono (Husky usa .husky/_), gancho solto em .git/hooks (Lefthook,
-    # pre-commit, Git LFS) e config de gerenciador num clone em que ele ainda não foi instalado.
-    # Devolve $null quando não há nada a preservar; senão { Source; Edit; HasScan; OnlyLfs }.
+    # Os ganchos de git que o projeto JÁ usa e que parariam se o core.hooksPath virasse .githooks: o git
+    # lê uma pasta só. Três sinais, do mais forte ao mais fraco: hooksPath de outro dono (Husky usa .husky/_),
+    # gancho solto em .git/hooks (Lefthook, pre-commit, Git LFS) e config de gerenciador num clone em que ele
+    # ainda não foi instalado. Devolve $null quando não há nada a preservar; senão { Source; Edit; HasScan; OnlyLfs }.
     param([Parameter(Mandatory)][string]$Root)
 
     $configs = @('lefthook.yml', 'lefthook.yaml', '.lefthook.yml', '.lefthook.yaml', '.pre-commit-config.yaml') |

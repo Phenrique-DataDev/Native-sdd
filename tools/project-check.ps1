@@ -1,6 +1,6 @@
 ﻿<#
 .SYNOPSIS
-    project-check (B12-frente-3) — parte determinística do /check: verifica a CONFORMIDADE dos
+    project-check — parte determinística do /check: verifica a CONFORMIDADE dos
     artefatos `.claude/` CURADOS no projeto-alvo (KB, agentes de domínio, settings.json) e devolve
     um veredito agregado. Read-only.
 
@@ -15,74 +15,28 @@
                  harness/hook arriscado) sobre settings*.json.
       - SDD    : Invoke-SddLint (orphan-build-report + build-report-sem-mapa/-mapa-vazio) —
                  relatório de feature JÁ arquivada que ficou em `.claude/sdd/reports/`, o que faz o
-                 /status reportar build aberto numa feature encerrada (backstop do passo 3 do /sdd-ship,
-                 2026-07-23); e BUILD_REPORT vivo sem a seção `## Não exercitado` preenchida — o mapa
-                 de cobertura de onde saíram TODOS os defeitos que a revisão comprou nas rodadas 5 e
-                 6 do baseline (2026-08-26).
+                 /status reportar build aberto numa feature encerrada (backstop do passo 3 do
+                 /sdd-ship); e BUILD_REPORT vivo sem a seção `## Não exercitado` preenchida.
       - LINK   : Invoke-LinkLint (broken-link) — link markdown RELATIVO apontando para arquivo que
-                 não existe. O lint nasceu em 2026-08-14 no check.ps1 do FRAMEWORK, motivado por 3
-                 links quebrados dos quais 2 estavam em arquivos DISTRIBUÍDOS; ficou só de um lado.
-                 O scaffold entrega ~76 `.md` com links relativos, e quem editasse essas cópias
-                 dentro do próprio projeto não tinha mecanismo nenhum que acusasse o erro que o lint
-                 existe para pegar — a família "regra sem mecanismo" aplicada ao próprio corretivo.
-
-                 CONFERIDO ANTES DE LIGAR (2026-08-16, projeto criado com new-project.ps1): o lint
-                 roda limpo num projeto recém-criado — 0 achados, COM e SEM `git init`. A exclusão
-                 não era decisão técnica (o `Select-NotGitIgnored` degrada sozinho sem git), era
-                 esquecimento. O gap é LATENTE: o que sai do framework sai limpo, porque o check da
-                 origem pega na origem; o dano só aparece depois que o usuário edita.
-
-                 ...E A FRASE ACIMA ERA FALSA PARA METADE DOS PROJETOS (auditoria externa, 2026-09-19).
-                 A conferência de 2026-08-16 foi feita só no perfil `full`. No `mvp` o mesmo comando
-                 devolvia 51 links quebrados e veredito ISSUES num projeto intocado — o perfil
-                 recortava `rules/`+`hooks/` e não tocava em quem os CITA, a começar pelo AGENTS.md.
-                 Corrigido na origem (`new-project.ps1` reescreve os contratos por perfil), e a
-                 conferência deixou de ser manual: `tools/tests/project-check.Tests.ps1` cria projeto
-                 nos DOIS perfis e exige `Verdict = ok`. Uma afirmação de doc carimbada com uma data
-                 envelhece; a mesma afirmação com teste ao lado reprova quando deixa de valer.
+                 não existe. Roda limpo num projeto recém-criado, nos dois perfis
+                 (travado em `tools/tests/project-check.Tests.ps1`).
       - ENCODING: Get-EncodingFindings (no-bom-utf8 + bom-antes-do-frontmatter) — os três primeiros
-                 bytes do arquivo. Entrou em 2026-08-30 (CHECK_PRODUTO_SEM_ENCODING_LINT, gate 5/5).
-
-                 A AUSÊNCIA ANTERIOR NÃO ERA ESQUECIMENTO — era exclusão DECLARADA em 2026-08-04
-                 (BOM_NAO_NASCE_COM_ARQUIVO, V4 produto ➖): "o /check do scaffold é read-only por
-                 contrato… pôr o -Fix num command declarado read-only seria quebrar o contrato
-                 dele, e fica de fora", com dor de cliente medida em zero porque nenhum projeto
-                 scaffolded era PowerShell. A decisão estava CERTA para a regra que existia, e
-                 envelheceu em 15 dias: `bom-antes-do-frontmatter` só entrou em 2026-08-19 (76f792b,
-                 "tres bytes invisiveis apagavam o frontmatter de 6 commands") e vale para `.md`,
-                 que TODO projeto scaffolded tem. A premissa segue verdadeira e parou de responder
-                 pela pergunta.
-
-                 O QUE ENTRA É SÓ A DETECÇÃO, e isso HONRA a decisão de 2026-08-04 em vez de
-                 revertê-la: Get-EncodingFindings lê 3 bytes por arquivo e não escreve nada. O
-                 `-Fix` (que escreve) continua FORA — vai como próximo passo do veredito no
-                 commands/check.md, igual às outras seções.
-
-                 CONFERIDO ANTES DE LIGAR (2026-08-30, projeto criado com new-project.ps1 v0.10.35,
-                 111 arquivos): 0 achados num projeto recém-criado. Por isso NÃO entrou como `warn`
-                 na 1ª versão — a única justificativa do warn era o risco de "todo projeto existente
-                 passa a reprovar", e a medição o derrubou: só reprova o que o usuário/agente
-                 escreveu depois. Severidade `error`, como as vizinhas.
-
-                 E AQUI O "SEM GIT" NÃO É DEGRADAÇÃO INÓCUA COMO NO LINK ACIMA — é CEGUEIRA:
-                 Get-EncodingLintTarget enumera por `git ls-files` e, sem git, devolve lista VAZIA,
-                 indistinguível de "projeto limpo" (medido: mesmo projeto sem .git → 0 achados).
-                 Zero achados viraria veredito `ok` e o painel diria "conforme" sobre algo que nunca
-                 olhou — e `New-SddProject` SEM `-Git` é caminho suportado. Por isso a seção sonda o
-                 git antes (Test-GitEnumerable) e devolve `n/a`, nunca `ok`.
-
+                 bytes do arquivo. Só a DETECÇÃO: o `-Fix` escreve, e o /check é read-only; ele
+                 aparece como próximo passo no commands/check.md. Sem git, `Get-EncodingLintTarget`
+                 devolve lista VAZIA, igual a "projeto limpo"; por isso a seção sonda o git antes
+                 (Test-GitEnumerable) e devolve `n/a`, nunca `ok`.
       - RULES  : Invoke-PathRulesLint (dead-glob, paths-unparsed, area-missing-in-list) — só as rules
                  de ÁREA, com `paths:` no frontmatter. O harness só as injeta quando o modelo LÊ um
-                 arquivo casado (medido 2026-09-25: Read 4/4, subagente 6/6; Write/Glob/Grep/Bash 0/2),
-                 então um glob que não casa nada é rule que nunca chega — sem erro visível. Tudo warn;
-                 sem rule de área → `n/a` (o `mvp` recém-criado).
+                 arquivo casado, então um glob que não casa nada é rule que nunca chega, sem erro
+                 visível. Tudo warn; sem rule de área → `n/a` (o `mvp` recém-criado).
+      - SKILLS : Get-SkillShadowFindings — command com o mesmo nome de uma skill de usuário.
 
     Distinto do `tools/check.ps1` (runner do FRAMEWORK: PSScriptAnalyzer + todos os lints + Pester,
     roda no repo da metodologia). Aqui o alvo é um PROJETO scaffolded e o escopo são só os lints
     aplicáveis. Seção sem alvo (ex.: KB vazia) → 'n/a' (não falha). Veredito: error→issues,
     só-warn→warnings, senão ok.
 
-    Compatível com PowerShell 7+. Ver DESIGN_CHECK.md (B12-frente-3).
+    Compatível com PowerShell 7+.
 #>
 
 Set-StrictMode -Version Latest
@@ -155,10 +109,8 @@ function Get-CheckVerdict {
 function Get-SkillShadowFindings {
     <#
     .SYNOPSIS  Command de .claude/commands/ com o mesmo nome de uma skill de usuário
-               (<config>/skills/<nome>/SKILL.md). A skill vence no Skill("<nome>"): medido em
-               2026-10-25 (CLI 2.1.310), o Skill("spec") devolveu o /spec do gstack num projeto com
-               .claude/commands/spec.md (SKILL_DE_USUARIO_SOMBREIA_FASE). Sem o aviso, a fase some
-               sem erro.
+               (<config>/skills/<nome>/SKILL.md). A skill vence no Skill("<nome>"), e sem o aviso a
+               fase do projeto some sem erro.
     .OUTPUTS   finding[] warn; $null quando não há commands no projeto ou skills de usuário (n/a)
     #>
     [CmdletBinding()]
@@ -188,18 +140,9 @@ function Test-GitEnumerable {
     .SYNOPSIS  I/O: $true se `git` responde E $Root está dentro de uma work tree — ou seja, se
                `Get-EncodingLintTarget` pode de fato enumerar alguma coisa.
     .DESCRIPTION
-        Existe por UM motivo, e ele é a diferença entre `n/a` e uma mentira. `Get-EncodingLintTarget`
-        enumera por `git ls-files` e engole a falha devolvendo `@()` — o que é indistinguível de
-        "projeto sem nenhum arquivo a checar". Zero achados vira veredito `ok`, e o painel passaria a
-        imprimir "CONFORME" sobre um projeto que a seção NUNCA OLHOU.
-
-        Não é hipótese: medido em 2026-08-30 num projeto scaffolded real, o mesmo diretório devolve 2
-        achados com `.git` e 0 sem. E `New-SddProject` sem `-Git` é caminho suportado, então o modo
-        de falha é o caminho comum de quem ainda não versionou.
-
-        É a MESMA classe do zero silencioso que o IDIOMA_PARSER_MONOLINGUE fechou (um BACKLOG em
-        inglês fazia o /status reportar `Open=0` com a fila cheia): o instrumento não erra, ele
-        responde sobre um conjunto vazio e o leitor lê como aprovação.
+        `Get-EncodingLintTarget` enumera por `git ls-files` e engole a falha devolvendo `@()`, o que
+        é indistinguível de "projeto sem nenhum arquivo a checar". Zero achados viraria `ok` sobre um
+        projeto que a seção NUNCA OLHOU, e `New-SddProject` sem `-Git` é caminho suportado.
     .OUTPUTS   [bool]
     #>
     [CmdletBinding()]
@@ -259,31 +202,17 @@ function Get-CheckSection {
                 $f = @(Invoke-SddLint -Root $Root)
             }
             'link' {
-                # Varre o PROJETO inteiro, não só `.claude/` — os links quebrados que motivaram o
-                # lint estavam em command, postura e README, e o scaffold entrega `docs/` e `inbox/`
-                # com links também. `Get-LinkLintTarget` já tira o gitignored e o `.claude/sdd/
-                # archive/` (histórico imutável), então um projeto com `node_modules`/`.venv` não
-                # vira falso-positivo — só paga a enumeração antes do filtro.
+                # Varre o PROJETO inteiro: o scaffold entrega `docs/` e `inbox/` com links também.
+                # `Get-LinkLintTarget` já tira o gitignored e o `.claude/sdd/archive/` (histórico imutável).
                 $md = @(Get-LinkLintTarget -Root $Root)
                 if ($md.Count -eq 0) { return [pscustomobject]@{ Name = 'link'; Status = 'n/a'; Findings = @() } }
                 $f = @(Get-LinkLintFindings -Files $md -Root (Resolve-Path -LiteralPath $Root).Path)
                 # `Targets` vai ao painel: `ok (6 arquivos)` num projeto de 82 se denuncia sozinho.
-                # Sem ele, o corte do dot-dir no Unix (LINK_LINT_CEGO_A_DOT_DIR_NO_UNIX) saía `ok`.
                 return [pscustomobject]@{ Name = 'link'; Status = (Get-CheckVerdict -Findings $f); Findings = $f; Targets = $md.Count }
             }
             'encoding' {
-                # SEM GIT É `n/a` COM MOTIVO — e o motivo é a parte que importa.
-                #
-                # A 1ª versão desta guarda só devolvia `n/a`, e a MUTAÇÃO a derrubou: removê-la
-                # deixava a suíte verde, porque o `$targets.Count -eq 0` logo abaixo devolve `n/a`
-                # do mesmo jeito. Ou seja, era mecanismo sem efeito observável — e a distinção que
-                # ela existe para fazer estava sendo perdida justamente no painel: "não há o que
-                # checar" e "não consegui olhar" saíam com a MESMA frase (`sem alvo no projeto`),
-                # que no segundo caso é falsa — os arquivos estão lá, o git é que não está.
-                #
-                # Por isso a seção carrega `Note`: o usuário sem git precisa ler o que fazer
-                # (`git init`), não um "n/a" que se lê como aprovação. É o que torna a guarda
-                # verificável — sem a `Note`, ela não tem como reprovar mutação nenhuma.
+                # A `Note` separa "não há o que checar" de "não consegui olhar": as duas são `n/a`, e só
+                # a segunda pede ação do usuário (`git init`).
                 if (-not (Test-GitEnumerable -Root $Root)) {
                     return [pscustomobject]@{
                         Name     = 'encoding'
@@ -298,14 +227,13 @@ function Get-CheckSection {
                 $abs = (Resolve-Path -LiteralPath $Root).Path
                 $targets = @(Get-EncodingLintTarget -RepoRoot $abs)
                 if ($targets.Count -eq 0) { return [pscustomobject]@{ Name = 'encoding'; Status = 'n/a'; Findings = @() } }
-                # Só a DETECÇÃO (lê 3 bytes/arquivo). O `-Fix` escreve e fica fora do /check, que é
-                # read-only por contrato — a decisão de 2026-08-04, honrada e não revertida.
+                # Só a DETECÇÃO: o `-Fix` escreve, e o /check é read-only.
                 $f = @(Get-EncodingFindings -Path $targets -RepoRoot $abs)
             }
             'rules' {
                 # Só as rules de ÁREA (`paths:` no frontmatter) — a regra sem `paths:` é always-on e
                 # não tem glob a conferir. Sem nenhuma, `n/a` (o estado do `mvp` recém-criado).
-                # Tudo `warn`: área que ainda vai existir é legítima (REGRA_DE_AREA_SEM_DESTINO).
+                # Tudo `warn`: área que ainda vai existir é legítima.
                 $res = Invoke-PathRulesLint -Root $Root
                 if ($null -eq $res) { return [pscustomobject]@{ Name = 'rules'; Status = 'n/a'; Findings = @() } }
                 $f = @($res)
@@ -377,9 +305,7 @@ function Format-ProjectCheckReport {
     foreach ($s in @($Report.Sections)) {
         $label = $s.Name.PadRight(8)
         if ($s.Status -eq 'n/a') {
-            # `Note` distingue "não há alvo" de "não consegui olhar" — as duas coisas são `n/a`, e
-            # só a segunda pede ação do usuário. Sem isto o painel dizia `sem alvo no projeto` para
-            # um projeto CHEIO de arquivos que a seção não conseguiu enumerar.
+            # `Note` distingue "não há alvo" de "não consegui olhar".
             $note = if ($s.PSObject.Properties['Note'] -and $s.Note) { [string]$s.Note } else { 'sem alvo no projeto' }
             $lines.Add("  $label : n/a ($note)")
             continue
@@ -409,16 +335,8 @@ function Format-ProjectCheckReport {
 # Sem entry-point de script: o comando /check resolve $toolsRoot e dot-sources este arquivo.
 
 # --- Guard: rodar este arquivo COMO SCRIPT não é sucesso silencioso -------
-# A ausência de entry-point é deliberada (nota acima), mas a consequência não era: `pwsh
-# tools/project-check.ps1 -ProjectRoot <proj>` imprimia ZERO byte e saía 0 — a forma canônica de
-# "passou". Quem lê a lista de ferramentas e tenta executá-la recebia silêncio e ia embora achando
-# que o projeto está conforme. A informação de que isto é biblioteca existia, mas nas duas últimas
-# linhas do arquivo, depois de 400 de código.
-#
-# `$MyInvocation.InvocationName -eq '.'` é exatamente o que distingue o dot-source do /check (que
-# precisa continuar funcionando) da execução direta. Mesmo predicado de check.ps1/doctor.ps1.
-# exit 2 (e não 1): "uso incorreto", não "verificação reprovada" — quem automatizar em cima disso
-# não pode confundir os dois.
+# Sem esta guarda, `pwsh tools/project-check.ps1` imprimiria nada e sairia 0, que se lê como "passou".
+# exit 2 (e não 1): "uso incorreto", não "verificação reprovada".
 if ($MyInvocation.InvocationName -ne '.') {
     Write-Host 'project-check.ps1 e uma BIBLIOTECA, nao um script: rodar direto nao verifica nada.'
     Write-Host 'Use:  . ./tools/project-check.ps1 ; Format-ProjectCheckReport (Get-ProjectCheckReport -Root <projeto>)'

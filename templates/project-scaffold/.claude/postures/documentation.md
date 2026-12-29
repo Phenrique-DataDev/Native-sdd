@@ -3,11 +3,9 @@
 > Lida sob demanda. A rule [`../rules/documentation.md`](../rules/documentation.md) guarda só o
 > predicado e os gatilhos; esta é a disciplina completa que o `documenter` e o `/document` carregam.
 
-> Postura **sempre-ativa** para o que **não entra na KB e nem deveria**: doc de código, registros de
-> acontecimentos, runbook/onboarding, referência/notas. O agente **age por conta** e cria/atualiza isso
-> **por fora** (`docs/`) — a KB segue curada/agente-facing/enxuta; isto é o **resíduo documentável**,
-> humano×LLM. **Proativo por julgamento** (disciplina aqui, não motor que regenera docs em standing —
-> isso seria doc-rot). Subagent dedicado: `documenter`; gatilho explícito em lote: `/document`.
+> Vale para o que **não entra na KB**: doc de código, registro de acontecimento, runbook, referência. Vai para
+> `docs/`, escrito para gente; a KB segue curada e voltada ao agente. O agente cria e atualiza isso **por
+> conta**, por julgamento, sem motor que regenere docs. Subagente: `documenter`; em lote: `/document`.
 
 ## Pré-condição (após o 1º `/train-kb`)
 

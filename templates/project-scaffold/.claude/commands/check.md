@@ -56,15 +56,10 @@ if ($toolsRoot) {
 }
 ```
 
-`Get-ProjectCheckReport` monta as 8 seções (cada uma **fail-safe**): **kb** (`Get-KbInventory` +
-`Invoke-KbLint` sobre `.claude/kb`), **agent** (`Invoke-AgentLint` sobre `.claude/agents`), **config**
-(`Invoke-ConfigLint` sobre `.claude/settings*.json`), **sdd** (`Invoke-SddLint` sobre
-`.claude/sdd/{reports,archive}`), **link** (`Get-LinkLintTarget` + `Get-LinkLintFindings` sobre todo
-`.md` do projeto — sem o gitignored e sem `.claude/sdd/archive/`) e **encoding**
-(`Get-EncodingLintTarget` + `Get-EncodingFindings` sobre os `.ps1`/`.psd1`/`.psm1`/`.md` que o git
-reconhece como seus) e **rules** (`Invoke-PathRulesLint` sobre as rules de área, as que têm `paths:`;
-sem nenhuma, `n/a`) e **skills** (`Get-SkillShadowFindings`: `.claude/commands/*.md` contra
-`<CLAUDE_CONFIG_DIR ou ~/.claude>/skills/<nome>/SKILL.md`; sem uma das pastas, `n/a`).
+`Get-ProjectCheckReport` monta 8 seções, cada uma **fail-safe**: **kb**, **agent**, **config**
+(`settings*.json`), **sdd** (`reports/` e `archive/`), **link** (todo `.md` do projeto, sem o gitignored e sem o
+archive), **encoding** (`.ps1`/`.psd1`/`.psm1`/`.md`), **rules** (as que têm `paths:`; sem nenhuma, `n/a`) e
+**skills** (command do projeto encoberto por skill de mesmo nome do usuário; sem uma das pastas, `n/a`).
 `Get-CheckVerdict` (pura) agrega as severidades e
 `Format-ProjectCheckReport` imprime o painel determinístico (seção · status · contagem error/warn ·
 detalhe · veredito). A seção **link** diz também quantos `.md` varreu (`link : ok (82 arquivos)`):
@@ -107,8 +102,6 @@ inventar** e sem reimplementar a varredura em silêncio:
 - **Links:** nos `.md` que você editou, confira os links **relativos** — texto entre colchetes
   seguido de um caminho `.md` entre parênteses. Resolva o caminho a partir do arquivo de origem e
   veja se o alvo existe. Ignore `http(s)`, âncoras puras (`#secao`) e placeholders (`<FEATURE>`).
-  *(A sintaxe não é escrita aqui de propósito: o `link-lint` lê o texto cru e um exemplo literal
-  viraria um link quebrado de verdade — ele me pegou fazendo exatamente isso.)*
 - **Encoding:** só os **3 primeiros bytes** de cada arquivo, e a resposta certa é oposta por formato.
   Em `.ps1`/`.psd1`/`.psm1` **com acento**, o BOM (`EF BB BF`) é **obrigatório** — sem ele o Windows
   PowerShell 5.1 lê o arquivo como ANSI e o parse falha inteiro. Em `.md` **com frontmatter**, o BOM

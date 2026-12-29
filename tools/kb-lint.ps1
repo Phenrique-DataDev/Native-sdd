@@ -342,7 +342,8 @@ function Get-KbEntryFile {
     if (-not (Test-Path -LiteralPath $Dir -PathType Container)) { return @() }
 
     $root = (Resolve-Path -LiteralPath $Dir).Path.TrimEnd('\', '/')
-    return @(Get-ChildItem -LiteralPath $Dir -Filter '*.md' -File -Recurse -ErrorAction SilentlyContinue |
+    # -Force: no Unix, pasta começada por ponto é oculta; sem ele o resultado muda de um SO para o outro.
+    return @(Get-ChildItem -LiteralPath $Dir -Filter '*.md' -File -Recurse -Force -ErrorAction SilentlyContinue |
         Where-Object {
             -not $_.Name.StartsWith('_') -and
             -not (@($_.DirectoryName.Substring($root.Length) -split '[\\/]') | Where-Object { $_.StartsWith('_') })
@@ -506,7 +507,8 @@ function Invoke-KbLint {
     # sem este aviso, ninguém descobre. O lugar do backup é FORA de .claude/kb/ (ex.: .claude/.cache/).
     $entryPaths = @{}
     foreach ($f in $files) { $entryPaths[$f.FullName] = $true }
-    $all = Get-ChildItem -LiteralPath $Dir -Filter '*.md' -File -Recurse -ErrorAction SilentlyContinue
+    # -Force: o backup esquecido costuma estar numa `.backup/`, oculta no Unix.
+    $all = Get-ChildItem -LiteralPath $Dir -Filter '*.md' -File -Recurse -Force -ErrorAction SilentlyContinue
     foreach ($f in @($all)) {
         if ($entryPaths.ContainsKey($f.FullName)) { continue }
         $under = @($f.DirectoryName.Substring($root.Length) -split '[\\/]' | Where-Object { $_.StartsWith('_') })

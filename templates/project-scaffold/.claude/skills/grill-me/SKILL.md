@@ -59,7 +59,7 @@ Quatro pontos a chamam por **predicado**, não por lembrança (ver cada command)
 |-------|----------------|
 | [`/setup`](../../commands/setup.md) | o `project-context.md` está `status: template` — o insumo de todo o resto ainda não existe |
 | [`/brainstorm`](../../commands/brainstorm.md) | sempre: é o passo de perguntas da fase 0 |
-| [`/define`](../../commands/define.md) | o **Clarity Score** fica abaixo de 12/15 |
+| [`/define`](../../commands/define.md) | o **pedido é vago**: não dá para dizer quem sofre, o que muda ou o que fica de fora |
 | [`/train-kb`](../../commands/train-kb.md) | antes do Passo 1, quando o plano de ondas sairia de inferência sobre o contexto |
 
 ## Fato do ambiente: subagente só para busca ampla

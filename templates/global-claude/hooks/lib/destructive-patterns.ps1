@@ -1,6 +1,6 @@
 ﻿<#
 .SYNOPSIS
-    Fonte ÚNICA dos detectores de comando destrutivo (lib compartilhada) — J5.
+    Fonte ÚNICA dos detectores de comando destrutivo (lib compartilhada).
 
 .DESCRIPTION
     Funções PURAS, dot-sourceáveis e testáveis. É a fonte de verdade consumida pelo
@@ -8,8 +8,8 @@
     `lib/destructive-patterns.sh` (paridade travada por tools/tests/destructive-guard.Tests.ps1).
 
     NÃO tem efeitos colaterais ao carregar (só define funções). Sem prompts, sem I/O, sem git/rede,
-    sem ler env: o contexto (cwd, temp, home, TEMP/TMP/TMPDIR) chega por PARÂMETRO do hook
-    (GUARD_RM_ESCOPO, v0.11.14). Sem contexto, nenhuma raiz é segura e todo absoluto pede confirmação.
+    sem ler env: o contexto (cwd, temp, home, TEMP/TMP/TMPDIR) chega por PARÂMETRO do hook.
+    Sem contexto, nenhuma raiz é segura e todo absoluto pede confirmação.
 
     Filosofia: a postura é **ask** (educar, não barrar) — o `deny` inviolável vive na managed
     policy (C3). A decisão é por **tokenização** (não roda o shell): o lado seguro, na dúvida, é
@@ -29,6 +29,115 @@ function Split-CommandSegment {
     return [regex]::Split($Command, '&&|\|\||;|\r?\n|\|')
 }
 
+# O que pode vir depois do `)` que fecha um subshell: nada, `&` ou redirecionamento.
+$script:GuardReFecho = '\)(?=(?:\s*(?:&|[0-9&]?[<>]+[&|]?\s*[^\s()<>&|]+))*\s*$)'
+
+# --- PURA: há `(rm`, `$(rm`, `` `rm ``, `\rm` ou `/bin/rm` no texto? -------------------------------
+# Recebe o texto SEM aspas: a linha `(rm -rf /x)` dentro de uma mensagem de commit não é comando.
+$script:GuardNomes = '(?:rm|chmod|git|cat|bat|less|more|head|tail|strings|nl|gc|type|get-content)'
+function Test-HasAltCommandForm {
+    param([string]$View)
+    $cam = '/(?:[^\s"'';&|()`]*/)?'
+    return ($View -match ('(?:^|[\s;&|(`])(?:\$?\(|`|\\|' + $cam + ')(?:\\|' + $cam + ')?' + $script:GuardNomes + '(?:\s|$)'))
+}
+
+# --- PURA: o segmento com o nome do comando na forma que os detectores conhecem -------------------
+# -Alt (Test-HasAltCommandForm): na posição de comando, tira `(`/`$(`/crase, a `\` de escape de alias e o
+# caminho absoluto. Sempre: `RM`/`GIT` viram minúscula (no APFS executam; parte dos detectores daqui
+# diferencia caixa) e sai o `)` que sobra no fim (`(cd x && git clean -fd)` perdia o `-fd)`),
+# mesmo com redirecionamento depois dele: `(cd x && git restore .) 2>&1`.
+function ConvertTo-GuardSegment {
+    param([string]$Segment, [switch]$Alt)
+    $s = $Segment
+    $crase = $false
+    if ($Alt) {
+        $ini = $true; $wrap = $false; $flag = $false; $abriu = $false
+        $i = 0; $pre = [System.Text.StringBuilder]::new()
+        while ($i -lt $s.Length) {
+            while ($i -lt $s.Length -and [char]::IsWhiteSpace($s[$i])) { [void]$pre.Append($s[$i]); $i++ }
+            if ($i -ge $s.Length) { break }
+            if ($ini) {
+                if ($s[$i] -eq '$' -and $i + 1 -lt $s.Length -and $s[$i + 1] -eq '(') { $i += 2; [void]$pre.Append(' '); $abriu = $true; continue }
+                if ($s[$i] -eq '(') { $i++; [void]$pre.Append(' '); $abriu = $true; continue }
+                if ($s[$i] -eq '`') { $i++; [void]$pre.Append(' '); $abriu = $true; $crase = $true; continue }
+            }
+            $f = $i
+            while ($f -lt $s.Length -and -not [char]::IsWhiteSpace($s[$f])) { $f++ }
+            $tok = $s.Substring($i, $f - $i)
+            $nome = if ($tok.StartsWith('\')) { $tok.Substring(1) } else { $tok }
+            if ($nome.StartsWith('/') -and $nome -notmatch '["'']') { $nome = $nome.Substring($nome.LastIndexOf('/') + 1) }
+            # Nome puro depois de flag é valor (`sudo -u git /bin/rm …`); senão, é o comando.
+            if ($nome -match ('^' + $script:GuardNomes + '$') -and ($nome -cne $tok -or -not $flag)) {
+                if ($nome -cne $tok -or $abriu) { $s = $pre.ToString() + $nome + $s.Substring($f) }
+                break
+            }
+            $proximaFlag = $false
+            if (-not ($ini -and $tok -match '^[A-Za-z_][A-Za-z0-9_]*=') -and
+                $tok -cnotin 'then', 'do', 'else', 'elif', 'if', 'while', 'until', '!', '{') {
+                if ($tok -cin 'sudo', 'doas', 'env', 'command', 'builtin', 'exec', 'nohup', 'time', 'nice', 'ionice', 'timeout', 'stdbuf', 'xargs' -or $tok -cmatch '^/.*/(?:sudo|env|xargs)$') { $wrap = $true }
+                elseif ($tok.StartsWith('-')) { if (-not $wrap) { break }; $proximaFlag = $true }
+                elseif ($tok -match '^[0-9]') { if (-not $wrap) { break } }
+                elseif (-not $flag) { break }        # outro comando encerra
+                else { $ini = $false }               # valor da flag anterior
+            }
+            $flag = $proximaFlag
+            [void]$pre.Append($tok); $i = $f
+        }
+    }
+    foreach ($n in 'rm', 'git', 'chmod') { $s = [regex]::Replace($s, "(?i)(?<!\S)$n(?!\S)", $n) }
+    if ($s.Contains(')') -or $s.Contains('`')) {
+        $s = $s.TrimEnd()
+        if ($crase -and $s.EndsWith('`')) { $s = $s.Substring(0, $s.Length - 1) }
+        $sobra = $s.Split(')').Count - $s.Split('(').Count
+        while ($sobra-- -gt 0 -and $s -match $script:GuardReFecho) {
+            $p = $s.LastIndexOf(')'); $s = ($s.Substring(0, $p).TrimEnd() + ' ' + $s.Substring($p + 1)).TrimEnd()
+        }
+    }
+    return $s
+}
+
+# --- PURA: os comandos que um shell filho executa (`bash -c "…"`, `eval "…"`) ---------------------
+# Devolve a lista ou $null. Lê da esquerda para a direita e consome string citada, `\x` e
+# comentário, para não achar `bash -c` dentro de mensagem de commit; corpo de heredoc que é dado sai
+# antes. Só o secret-guard usa: a decisão destrutiva precisa do `cd` e das variáveis de antes (Get-GuardShellCBody).
+function Get-GuardInnerCommand {
+    param([string]$Command)
+    # `\` + quebra de linha separa palavra como um espaço (`bash -c \`), e não consome o `bash` que vem depois.
+    $esp = '(?:\s|\\\n)+'
+    $shell = '[\s;&|(`](?:(?:[^\s"'']*/)?(?:ba|z|k|da)?sh(?:' + $esp + '(?:-[A-Za-z]*o\s+[a-z]+|-[^\s"'']+))*' + $esp + '-[A-Za-z]*c[A-Za-z]*|eval)' + $esp + '\$?'
+    $t = "`n$Command"
+    if ($t -cnotmatch ($shell + '["'']')) { return $null }
+    $t = Remove-GuardHeredocBody $t
+    $inner = [System.Collections.Generic.List[string]]::new()
+    $rx = '(?<sh>' + $shell + ')?(?<q>"(?:[^"\\]|\\.)*"|''[^'']*'')|\\[^\n]|[\s;&|(]#[^\n]*'
+    foreach ($m in [regex]::Matches($t, $rx, 'Singleline')) {
+        if (-not $m.Groups['sh'].Success) { continue }
+        $q = $m.Groups['q'].Value
+        $c = $q.Substring(1, $q.Length - 2)
+        if ($q[0] -eq '"') { $c = [regex]::Replace($c, '\\(["$`\\])', '$1') }
+        $inner.Add($c)
+    }
+    if ($inner.Count -eq 0) { return $null }
+    return , $inner
+}
+
+# --- PURA: o comando e os internos dele, até 3 níveis (o secret-guard olha cada um) ---------------
+function Get-GuardCommandList {
+    param([string]$Command)
+    $lista = [System.Collections.Generic.List[string]]::new()
+    $lista.Add($Command)
+    $ini = 0
+    foreach ($nivel in 1..3) {
+        $fim = $lista.Count
+        for (; $ini -lt $fim; $ini++) {
+            $g = Get-GuardInnerCommand $lista[$ini]
+            if ($g) { $lista.AddRange($g) }
+        }
+        if ($lista.Count -eq $fim) { break }
+    }
+    return , $lista.ToArray()
+}
+
 # --- PURA: o segmento é um `rm` recursivo E force? (flags normalizadas, ordem livre) -----------
 function Test-IsDestructiveRm {
     param([string]$Segment)
@@ -38,7 +147,7 @@ function Test-IsDestructiveRm {
     foreach ($tok in ($Segment -split '\s+')) {
         if ($tok -eq '--recursive') { $hasRec = $true; continue }
         if ($tok -eq '--force') { $hasForce = $true; continue }
-        if ($tok -match '^-[A-Za-z]+$') {        # cluster curto: -rf, -fr, -Rf, -r, -f…
+        if ($tok -match '^-[A-Za-z]+["''`)]*$') {   # cluster curto: -rf, -fr, -r… (`-rf"` = fim do texto de um shell)
             $cluster = $tok.Substring(1)
             if ($cluster -match '[rR]') { $hasRec = $true }
             if ($cluster -match 'f') { $hasForce = $true }
@@ -66,18 +175,17 @@ function Get-RmTarget {
     return , $targets
 }
 
-# --- PURA: o token é redireção (`>`, `2>`, `>/dev/null`, `&>x`)? Não é alvo (2026-10-17) -------
-# `rm -rf ./build > /dev/null` pedia confirmação: o `/dev/null` virava alvo absoluto. O operador
-# solto (`>`, `2>`) leva junto o token seguinte, que é o arquivo da redireção.
+# --- PURA: o token é redireção (`>`, `2>`, `>/dev/null`, `&>x`)? Não é alvo ---------------------
+# O operador solto (`>`, `2>`) leva junto o token seguinte, que é o arquivo da redireção.
 function Test-IsGuardRedirect {
     param([string]$Token)
     return ($Token -match '^(?:[0-9]*[<>]|&>)')
 }
 
-# --- PURA: normaliza um caminho para comparação (GUARD_RM_ESCOPO, D7) --------------------------
-# A MESMA pasta chega em três formas (medido 2026-09-28): `C:\Users\x\Temp` (pwsh, payload),
-# `/c/Users/x/Temp` (Git Bash) e `C:/Users/x/Temp`. Aspas saem todas — é a concatenação do shell
-# (`"$S"/x` == `$S/x`). NÃO resolve `..` (quem chama já tratou `..` como arriscado antes).
+# --- PURA: normaliza um caminho para comparação ------------------------------------------------
+# A MESMA pasta chega em três formas: `C:\Users\x\Temp` (pwsh, payload), `/c/Users/x/Temp` (Git Bash)
+# e `C:/Users/x/Temp`. Aspas saem todas: é a concatenação do shell (`"$S"/x` == `$S/x`). NÃO resolve `..`
+# (quem chama já tratou `..` como arriscado antes).
 function ConvertTo-GuardPath {
     param([string]$Path)
     if ([string]::IsNullOrEmpty($Path)) { return '' }
@@ -92,9 +200,12 @@ function ConvertTo-GuardPath {
 }
 
 # --- PURA: chave de comparação (Windows compara sem caixa; POSIX, com) --------------------------
+# O APFS do macOS também não diferencia: `/USERS/x` é a home. A plataforma chega por -IgnoreCase de
+# Get-DestructiveDecision, que preenche a variável (o GUARD_SEM_CAIXA do .sh).
+$script:GuardIgnoreCase = $false
 function Get-GuardPathKey {
     param([string]$Path)
-    if ($Path -match '^[A-Za-z]:') { return $Path.ToLowerInvariant() }
+    if ($script:GuardIgnoreCase -or $Path -match '^[A-Za-z]:') { return $Path.ToLowerInvariant() }
     return $Path
 }
 
@@ -153,7 +264,7 @@ function Test-IsSafeVarSuffix {
 }
 
 # --- PURA: nome da variável quando o token é UMA variável pura (`$X`, `"$X"`, `${X}`) -----------------
-# GUARD_MENOS_PEDIDOS (2026-11-27). Devolve $null para o que não é pura ou aponta para um diretório
+# Devolve $null para o que não é pura ou aponta para um diretório
 # conhecido (`$HOME`, `$PWD`, `$USERPROFILE`, `$TEMP`, `$XDG_*`, `*_HOME`): essas continuam `ask`.
 function Get-PureVarName {
     param([string]$Token)
@@ -338,7 +449,8 @@ function Test-IsBroadPathspec {
 # --- PURA: o segmento é um `git` que apaga trabalho não-commitado (working-tree/stash)? — J6 -----
 # Tabela por-subcomando (DESIGN D-001): só `ask` p/ o que destrói o não-commitado; rotina/branch passa.
 function Test-IsDestructiveGit {
-    param([string]$Segment)
+    # -TemInterno: o `-fd"` que fecha a string de um `bash -c` já foi decidido na pasta certa, e aqui não conta.
+    param([string]$Segment, [switch]$TemInterno)
     if ([string]::IsNullOrWhiteSpace($Segment)) { return $false }
     if ($Segment -notmatch '(?:^|\s)(?:sudo\s+)?git(?:\s|$)') { return $false }
     $tokens = @($Segment -split '\s+' | Where-Object { $_ -ne '' })
@@ -352,20 +464,21 @@ function Test-IsDestructiveGit {
         switch ($stage) {
             0 { if ($tok -eq 'git') { $stage = 1 } }
             1 {
-                # `git -C X clean -fdx` não era visto: o X virava o "subcomando" (2026-10-17).
+                # `git -C X clean -fdx` não era visto: o X virava o "subcomando".
                 if ($skipVal) { $skipVal = $false; continue }
                 if ($tok -cin @('-C', '-c', '--git-dir', '--work-tree', '--namespace', '--config-env')) { $skipVal = $true; continue }
                 if (-not $tok.StartsWith('-')) { $sub = $tok; $stage = 2 }   # flags globais ignoradas
             }
             2 {
-                switch -regex ($tok) {
+                switch -regex -CaseSensitive ($tok) {   # `-s` (--source) descarta; `-S` (--staged) não
                     '^--force$'    { $hasForce = $true }
                     '^--dry-run$'  { $hasDry = $true }
                     '^(?:--staged|-S)$'   { $hasStaged = $true }
                     '^(?:--worktree|-W)$' { $hasWorktree = $true }
                     '^--$'         { $hasDDash = $true }
                     '^\.$'         { $hasDot = $true }
-                    '^-[A-Za-z]+$' {                       # cluster curto: -fdx, -fd, -n…
+                    '^-[A-Za-z]+["''`)]*$' {               # cluster curto: -fdx, -n… (`-fd"` em `ssh h "cd x && git clean -fd"`)
+                        if ($TemInterno -and $tok -match '["'']$') { break }
                         $c = $tok.Substring(1)
                         if ($c -match 'f') { $hasForce = $true }
                         if ($c -match 'n') { $hasDry = $true }
@@ -389,7 +502,7 @@ function Test-IsDestructiveGit {
 }
 
 # --- PURA: alvo de `git worktree remove` com --force ($null = não é isso; '' = alvo ilegível) -----
-# Sem --force o próprio git recusa worktree com mudança; com ele, o não-commitado some (2026-12-24).
+# Sem --force o próprio git recusa worktree com mudança; com ele, o não-commitado some.
 function Get-ForcedWorktreeTarget {
     param([string]$Segment)
     if ($Segment -notmatch '(?:^|\s)git(?:\s+(?:-[Cc]|--git-dir|--work-tree|--namespace|--config-env)\s+\S+|\s+-\S+)*\s+worktree\s+remove\s+(.+)$') { return $null }
@@ -477,9 +590,10 @@ function Test-IsEquivalentChmod {
 function Test-HasEquivalentForm {
     param([string]$View)
     if ($View -cnotmatch '(?:checkout|switch)\s(?:[^;&|\n]*\s)?["'']?(?:-[qldm]?f|--force|--discard-changes)' -and
-        $View -cnotmatch 'chmod\s(?:[^;&|\n]*\s)?(?:0+|0*(?:777|666)|[ugoa]+[-+=][rwx]*)(?:\s|$)') { return $false }
+        $View -cnotmatch '(?i:chmod)\s(?:[^;&|\n]*\s)?(?:0+|0*(?:777|666)|[ugoa]+[-+=][rwx]*)(?:\s|$)') { return $false }
     foreach ($seg in (Split-CommandSegment ([regex]::Replace($View, '(?m)(^|\s)#.*$', '$1')))) {
-        if ((Test-IsForcedGit $seg) -or (Test-IsEquivalentChmod $seg)) { return $true }
+        $nseg = ConvertTo-GuardSegment $seg -Alt
+        if ((Test-IsForcedGit $nseg) -or (Test-IsEquivalentChmod $nseg)) { return $true }
     }
     return $false
 }
@@ -514,6 +628,10 @@ function Test-IsRiskyChmodTarget {
 # --- PURA: alguma parte do comando EXECUTA uma string como código? -----------------------------
 # `bash -c "…"`, `pwsh -Command "…"`, `python -c`, `eval`/`source`, `bash <<EOF`, `iex "…"`: o texto
 # entre aspas/heredoc é código, então os detectores de download-para-shell olham o comando BRUTO.
+function Test-PipesToShell {      # `| sh`, `| sudo bash`: o que chega pelo pipe é código
+    param([string]$Command)
+    return $Command -match '(?i)\|\s*(?:sudo\s+)?(?:sh|bash|zsh|ksh|dash|pwsh|powershell)(?![\w.\-])'
+}
 function Test-RunsStringAsCode {
     param([string]$Command)
     if ([string]::IsNullOrWhiteSpace($Command)) { return $false }
@@ -524,24 +642,26 @@ function Test-RunsStringAsCode {
     if ($Command -match '(?i)\b(?:iex|invoke-expression)(?:\s*[("`$]|\s+'')') { return $true }
     # Corpo de heredoc ENTREGUE a um shell por pipe (`cat <<EOF | bash`) ou a outra máquina (`ssh h <<EOF`)
     # também executa (GUARD_MENOS_PEDIDOS: o corpo só deixa de ser analisado quando nada o executa).
-    if ($Command -match '(?i)\|\s*(?:sudo\s+)?(?:sh|bash|zsh|ksh|dash|pwsh|powershell)(?![\w.\-])') { return $true }
+    if (Test-PipesToShell $Command) { return $true }
     if ($Command -match '(?i)(?<![\w.\-])(?:ssh|wsl)\b[^\n<]*<<') { return $true }
     return $false
 }
 
 # --- PURA: o comando sem o que é só TEXTO (aspas e corpo de heredoc) ------------------------------
 # `git commit -m "… curl x | sh …"`, `sed 's/curl|sh/…/'`, `rg 'iwr.*iex'` citam o padrão sem executá-lo.
+# Lê da esquerda para a direita, como o shell: `\"` solto não abre aspas, a aspa de um tipo dentro da outra é
+# texto, e comentário sai. Senão `echo \" ; bash -c "…"` engolia o `bash -c`. `#>` fecha comentário de bloco do
+# PowerShell: o que vem depois executa.
+$script:GuardComentario = '(?<ini>^|[\s;&|(])#(?:[^>\n][^\n]*|$)'
 function Remove-GuardQuotedText {
     param([string]$Command)
     if ([string]::IsNullOrEmpty($Command)) { return $Command }
     $t = ConvertTo-GuardAnalysisText $Command
     $t = (($t -split '\n') | Where-Object { -not $_.StartsWith('#HD ') }) -join "`n"
-    $t = [regex]::Replace($t, "'[^']*'", "''")
-    $t = [regex]::Replace($t, '"(?:[^"\\]|\\.)*"', '""')
-    return $t
+    return [regex]::Replace($t, ('(?<fica>\\[\s\S])|(?<a>'')[^'']*(?<b>'')|(?<a>")(?:[^"\\]|\\[\s\S])*(?<b>")|' + $script:GuardComentario), '${fica}${a}${b}${ini}')
 }
 
-# --- PURA: o comando sem o CORPO dos heredocs (GUARD_MENOS_PEDIDOS, 2026-11-27) ------------------
+# --- PURA: o comando sem o CORPO dos heredocs -----------------------------------------------------
 # `python - <<'EOF' … rm -rf /x …`, `git commit -F - <<EOF … git checkout -- . …`: o corpo é DADO para
 # quem lê o stdin, não comando. Aspas ficam (o alvo do `rm` mora nelas). Só vale quando nada executa o
 # corpo como código (Test-RunsStringAsCode); com `bash <<EOF` o corpo continua sendo analisado.
@@ -593,9 +713,9 @@ function Test-IsDownloadToShell {
     param([string]$Command)
     if ([string]::IsNullOrWhiteSpace($Command)) { return $false }
     # Interpretador com script INLINE (`python -c`, `node -e`, `perl -ne`, `python -m json.tool`) lê o
-    # download como DADO no stdin, não o executa (DESTRUCTIVE_GUARD_AFROUXA, 2026-10-17: 6 dos 12
-    # pedidos reais eram `curl … | python -c "import json…"`). `python -` e sem flag executam: pedem.
-    return ($Command -match '(?i)\b(?:curl|wget|fetch)\b[^|]*\|\s*(?:sudo\s+)?(?:(?:sh|bash|zsh|ksh|dash|pwsh|powershell)\b|(?>python[0-9.]*|perl|ruby|node)\b(?!\s+-(?:c|e|m|E|ne|pe)\b))')   # atômico: `python3.11` não recua para `python3.`
+    # download como DADO no stdin, não o executa, também com opção antes (`python -I -X utf8 -c`). Idem o script em
+    # arquivo (`python ler.py`). `python -` e sem nada depois executam o que chega: pedem.
+    return ($Command -match '(?i)\b(?:curl|wget|fetch)\b[^|]*\|\s*(?:sudo\s+)?(?:(?:sh|bash|zsh|ksh|dash|pwsh|powershell)\b|(?>python[0-9.]*|perl|ruby|node)\b(?!(?:\s+-(?:[IsSuBEOqv]+|[XW]\s*[^\s|;&]+))*\s+(?:-(?:c|e|m|E|ne|pe)|[^\s|;&"''-][^\s|;&"'']*\.(?:py|[cm]?js|pl|rb))(?![\w.\-])))')   # atômico: `python3.11` não recua para `python3.`
 }
 
 # --- PURA: o segmento é um `Remove-Item` recursivo do PowerShell? (GUARDS_CEGOS_A_TOOL_POWERSHELL) --
@@ -683,44 +803,52 @@ function Test-IsCriticalTarget {
     if ($b.StartsWith('~')) { return ($b -match '^~[^/]*(?:/[^/]+)?$') }
     if ($b -match '^(?:/|[A-Za-z]:)?$') { return $true }
     if ($b -notmatch '^(?:/|[A-Za-z]:)') { return $false }
-    $n = ConvertTo-GuardPath $b
+    # /etc, /var e /tmp do macOS são symlinks para /private/…: a mesma pasta nas duas grafias.
+    $semPrivate = '^/private(?=/(?:etc|var|tmp)(?:/|$))'
+    $n = (ConvertTo-GuardPath $b) -creplace $semPrivate, ''
     if ($n -match '^(?:/|[A-Z]:/)[^/]*$') { return $true }
-    if ($n -cmatch '^/(?:etc|usr|bin|sbin|lib|lib32|lib64|boot|dev|proc|sys|System|Library)/') { return $true }
+    # No macOS: apps, dados do sistema em /var e, na raiz e no 1º nível, disco externo e a home de outro usuário.
+    $sys = '^/(?:(?:etc|usr|bin|sbin|lib|lib32|lib64|boot|dev|proc|sys|System|Library|Applications)/|var/(?:db|root)(?:/|$)|(?:Volumes|Users|home)/[^/]+(?:/[^/]+)?$)'
+    if ($n -cmatch $sys -or ($script:GuardIgnoreCase -and $n -match $sys)) { return $true }
     if ($n -match '^[A-Z]:/(?:Windows|Program Files|Program Files \(x86\)|ProgramData)/') { return $true }
     $k = Get-GuardPathKey $n
     if ($HomeDir) {
-        $h = Get-GuardPathKey (ConvertTo-GuardPath $HomeDir)
+        $h = Get-GuardPathKey ((ConvertTo-GuardPath $HomeDir) -creplace $semPrivate, '')
         if ("$h/".StartsWith("$k/", [StringComparison]::Ordinal) -or ($k -replace '/[^/]*$', '') -ceq $h) { return $true }
     }
     if ($Cwd) {
-        $c = Get-GuardPathKey (ConvertTo-GuardPath $Cwd)
+        $c = Get-GuardPathKey ((ConvertTo-GuardPath $Cwd) -creplace $semPrivate, '')
         if ("$c/".StartsWith("$k/", [StringComparison]::Ordinal)) { return $true }
     }
     return $false
 }
 
-# --- PURA: os corpos de `bash -c "…"`/`eval '…'`, cada um com o que veio antes — GUARD_CEGO_EM_SHELL_C --
-# A aspa colada (`"rm`, `-fd"`) escondia o comando das regex: `bash -c "rm -rf /etc"` passava calado
-# (2026-12-24). Cada corpo é decidido À PARTE: juntá-lo ao comando de fora fazia uma variável definida
-# lá dentro virar alarme no `rm -rf "$S/x"` de fora (11 em 3614 comandos reais). O que veio antes entra
-# só como contexto (cd, variáveis), sem os comandos, já julgados. Texto citado é pulado inteiro; dentro
-# de contêiner, fica como está.
-$script:GuardShellC = '(?:(?:^|[\s;&|(/\\])(?:(?:ba|z|k|da)?sh|[Pp]wsh|[Pp]ower[Ss]hell)(?:\.exe)?(?:\s+-\S+(?:\s+[^-\s]\S*)?)*\s+-[A-Za-z]*[cC](?:[oO][mM][mM][aA][nN][dD])?\s*|(?:^|[\s;&|(])eval\s+)\$?'
+# --- PURA: os corpos de `bash -c "…"`/`eval '…'`, cada um com o que veio antes ------------------
+# A aspa colada (`"rm`, `-fd"`) esconderia o comando das regex. Cada corpo é decidido À PARTE: juntá-lo ao
+# comando de fora faria uma variável definida lá dentro virar alarme no `rm -rf "$S/x"` de fora. O que veio
+# antes entra só como contexto (cd, variáveis), sem os comandos, já julgados. Texto citado é pulado
+# inteiro; dentro de contêiner, fica como está.
+$script:GuardShellC = '(?:(?:^|[\s;&|(/\\])(?:(?:ba|z|k|da)?sh|[Pp]wsh|[Pp]ower[Ss]hell)(?:\.exe)?(?:(?:\s|\\\r?\n)+-\S+(?:\s+[^-\s\\]\S*)?)*(?:\s|\\\r?\n)+-[A-Za-z]*[cC](?:[oO][mM][mM][aA][nN][dD])?(?:\s|\\\r?\n)*|(?:^|[\s;&|(])eval(?:\s|\\\r?\n)+)\$?'
 function Get-GuardShellCBody {
     param([string]$Text)
     $bodies = @()
     $fim = 0      # fim do último trecho entre aspas
-    # Escape solto, aspas simples ou aspas duplas; a ordem de leitura é a do shell.
-    foreach ($m in [regex]::Matches($Text, '\\[\s\S]|''([^'']*)''|"((?:[^"\\]|\\[\s\S])*)"')) {
-        if ($m.Value[0] -eq '\') { continue }
+    # Quantos `-c "…"` foram achados, e se algum ficou sem análise completa: contêiner, heredoc no corpo ou
+    # comando que é o valor de uma variável (`bash -c "$X"`).
+    $script:GuardCorpos = 0; $script:GuardCorpoSolto = $false
+    # Escape solto, aspas simples, aspas duplas ou comentário; a ordem de leitura é a do shell.
+    foreach ($m in [regex]::Matches($Text, ('\\[\s\S]|''([^'']*)''|"((?:[^"\\]|\\[\s\S])*)"|' + $script:GuardComentario))) {
+        if ($m.Value[0] -notin '"', "'") { continue }
         $pre = $Text.Substring($fim, $m.Index - $fim)
         $ate = $fim
         $fim = $m.Index + $m.Length
         if ($pre -cnotmatch ($script:GuardShellC + '$')) { continue }
+        $script:GuardCorpos++
         $antes = $Text.Substring(0, $ate) + $pre.Substring(0, $pre.Length - $Matches[0].Length)
-        if ($antes -cmatch '(?:^|[\s;&|(/])(?:docker|podman|nerdctl|kubectl)\s[^;&|\n]*$') { continue }
+        if ($antes -cmatch '(?:^|[\s;&|(/])(?:docker|podman|nerdctl|kubectl)\s[^;&|\n]*$') { $script:GuardCorpoSolto = $true; continue }
         $corpo = if ($m.Value[0] -eq "'") { $m.Groups[1].Value }
         else { $m.Groups[2].Value.Replace('\"', '"').Replace('\$', '$').Replace('\`', '`').Replace('\\', '\') }
+        if ($corpo -match '<<|(?:^|[\n;&|(]|\b(?:exec|eval|sudo|env|command|then|do|else)\s|\s-l?c\s)\s*"?\$') { $script:GuardCorpoSolto = $true }
         # Sem nenhuma destas palavras, nada no corpo pode pedir confirmação.
         if ($corpo -notmatch 'rm|chmod|git|curl|wget|fetch|iex|expression|remove-item|ri|del|erase|rd|sh|eval') { continue }
         $antes = [regex]::Replace($antes, '(?m)(^|[ \t(])(?:rm|chmod|git|[Rr]emove-[Ii]tem|ri|del|erase|rd|rmdir|curl|wget|fetch)(?=\s|$)', '$1:')
@@ -745,8 +873,10 @@ function Get-DestructiveDecision {
         [string[]]$TempDir,
         [string]$HomeDir,
         [hashtable]$TempVars,
-        [switch]$ConfirmedOnly
+        [switch]$ConfirmedOnly,
+        [switch]$IgnoreCase      # macOS: caminho sem diferenciar caixa
     )
+    $script:GuardIgnoreCase = [bool]$IgnoreCase
     if ([string]::IsNullOrWhiteSpace($Command)) {
         return [pscustomobject]@{ Decision = 'pass'; Reason = '' }
     }
@@ -758,13 +888,26 @@ function Get-DestructiveDecision {
     #    fato executa (`bash -c "…"`, `bash <<EOF`, `iex "…"`) segue visível lá (QT-006..009).
     $qt = Remove-GuardQuotedText $Command
     # O `-c` tem de sobrar no texto SEM aspas/heredoc: ali ele é comando, e não citação.
+    $temInterno = $false
+    $nCorpos = 0; $solto = $false
     if ($qt -cmatch ($script:GuardShellC + '["'']')) {
-        foreach ($corpo in (Get-GuardShellCBody $Command)) {
-            $d = Get-DestructiveDecision -Command $corpo -Cwd $Cwd -TempDir $TempDir -HomeDir $HomeDir -TempVars $TempVars -ConfirmedOnly:$ConfirmedOnly
+        $corpos = Get-GuardShellCBody $Command
+        $nCorpos = $script:GuardCorpos; $solto = $script:GuardCorpoSolto      # a chamada recursiva reescreve os dois
+        foreach ($corpo in $corpos) {
+            $temInterno = $true
+            $d = Get-DestructiveDecision -Command $corpo -Cwd $Cwd -TempDir $TempDir -HomeDir $HomeDir -TempVars $TempVars -ConfirmedOnly:$ConfirmedOnly -IgnoreCase:$IgnoreCase
             if ($d.Decision -eq 'ask') { return $d }
         }
     }
-    $codigo = (Test-RunsStringAsCode $Command) -and (Test-RunsStringAsCode $qt)
+    # Se o único código em string é o `-c "…"` já julgado acima, o resto do comando é lido como texto: gravar um
+    # arquivo que CITA `curl | sh` e chamar `bash -c "ls"` não é download executado.
+    $resto = $qt
+    if ($nCorpos -gt 0 -and -not $solto) {
+        $rx = $script:GuardShellC + '["'']'
+        $semC = [regex]::Replace($qt, $rx, ' : "')
+        if ([regex]::Matches($qt, $rx).Count -eq $nCorpos -and $semC -notmatch ' : "[^\n]*<<' -and -not (Test-PipesToShell $qt)) { $resto = $semC }
+    }
+    $codigo = (Test-RunsStringAsCode $Command) -and (Test-RunsStringAsCode $resto)
     $dlView = if ($codigo) { $Command } else { $qt }
     if (Test-IsDownloadToShell $dlView) {
         return [pscustomobject]@{ Decision = 'ask'
@@ -776,8 +919,8 @@ function Get-DestructiveDecision {
             Reason = 'Download de script executado direto no PowerShell (iwr/irm | iex). Confirmacao exigida.'
         }
     }
-    # Tudo o que vem abaixo é PREGUIÇOSO (espelho do .sh): quase todo comando de Bash não tem `rm`,
-    # e montar raízes/dicionários antes de saber custava +15 ms por chamada (medido 2026-09-28).
+    # Tudo o que vem abaixo é PREGUIÇOSO (espelho do .sh): quase todo comando de Bash não tem `rm`, e montar
+    # raízes/dicionários antes de saber custaria em toda chamada.
     # - raízes: só no 1º segmento `rm` recursivo+force;
     # - variáveis: só com `$` E `rm` no comando — sem isso nada disso muda a decisão (e o heredoc
     #   marcado não muda a detecção de rm/git/chmod).
@@ -787,7 +930,8 @@ function Get-DestructiveDecision {
     # `cd`/`git` só pagam a análise quando há git destrutivo possível (+150-250 ms no .sh, medido).
     $equiv = Test-HasEquivalentForm $dlView
     $wtRemove = $dlView -match '\bworktree\s+remove\s'
-    $need = $base.Contains('$') -and ($equiv -or $base -match '(?:^|\s)(?:rm|chmod)(?:\s|$)' -or
+    $alt = Test-HasAltCommandForm $dlView
+    $need = $base.Contains('$') -and ($equiv -or $alt -or $base -match '(?:^|\s)(?:rm|chmod)(?:\s|$)' -or
         ($base -match '(?:^|\s)git(?:\s|$)' -and $base -match '(?:^|\s)(?:clean|restore|checkout|stash)(?:\s|$)'))
     # Diretório efetivo de cada segmento (cwd, depois de `cd X`), para o git destrutivo dentro do
     # TEMP (DESTRUCTIVE_GUARD_AFROUXA). `$null` = não se sabe -> o git volta a pedir.
@@ -834,12 +978,14 @@ function Get-DestructiveDecision {
             if ($subSaved.Count -gt 0 -and $seg.TrimEnd().EndsWith(')')) { $curDir = $subSaved.Pop() }   # `(cd X)`
             continue
         }
-        if (Test-IsDestructiveRm $seg) {
+        # O `)` do subshell continua lido de $seg.
+        $nseg = ConvertTo-GuardSegment $seg -Alt:$alt
+        if (Test-IsDestructiveRm $nseg) {
             # ATENCAO: Get-RmTarget devolve `, $targets` (virgula unaria, para preservar o array
             # com 0/1 elemento). Mandar isso DIRETO para o pipe emite UM item -- o proprio array --
             # e o Where-Object testaria a coercao-para-string dele ("./a /etc/foo"), que nao casa
             # nenhum padrao de Test-IsRiskyTarget. Atribuir primeiro desembrulha. Nao repipe.
-            $targets = Get-RmTarget $seg
+            $targets = Get-RmTarget $nseg
             if ($null -eq $roots) { $roots = Get-SafeRoot -Cwd $Cwd -TempDir $TempDir -HomeDir $HomeDir }
             $risky = @()
             foreach ($t in $targets) {
@@ -858,9 +1004,9 @@ function Get-DestructiveDecision {
                 }
             }
         }
-        if (Test-IsDestructiveRemoveItem $seg) {
+        if (Test-IsDestructiveRemoveItem $nseg) {
             # Mesma atribuição-antes-de-usar do rm acima (Get-*Target devolve `, $targets`).
-            $targets = Get-RemoveItemTarget $seg
+            $targets = Get-RemoveItemTarget $nseg
             if ($null -eq $roots) { $roots = Get-SafeRoot -Cwd $Cwd -TempDir $TempDir -HomeDir $HomeDir }
             $risky = @()
             foreach ($t in $targets) {
@@ -872,8 +1018,8 @@ function Get-DestructiveDecision {
                 }
             }
         }
-        if ((Test-IsRiskyChmod $seg) -or ($equiv -and (Test-IsEquivalentChmod $seg))) {
-            $targets = Get-ChmodTarget $seg
+        if ((Test-IsRiskyChmod $nseg) -or ($equiv -and (Test-IsEquivalentChmod $nseg))) {
+            $targets = Get-ChmodTarget $nseg
             if ($null -eq $roots) { $roots = Get-SafeRoot -Cwd $Cwd -TempDir $TempDir -HomeDir $HomeDir }
             foreach ($t in $targets) {
                 $r = Expand-GuardVariable $t $vars $envVars $poisoned
@@ -884,9 +1030,9 @@ function Get-DestructiveDecision {
                 }
             }
         }
-        if ((Test-IsDestructiveGit $seg) -or ($equiv -and (Test-IsForcedGit $seg))) {
+        if ((Test-IsDestructiveGit $nseg -TemInterno:$temInterno) -or ($equiv -and (Test-IsForcedGit $nseg))) {
             $dir = $curDir
-            if ($seg -match '(?:^|\s)git\s+-C\s+(\S+)') {
+            if ($nseg -match '(?:^|\s)git\s+-C\s+(\S+)') {
                 $dir = Resolve-GuardDir -Arg $Matches[1] -From $curDir -Vars $vars -EnvVars $envVars -Poisoned $poisoned
             }
             if ($null -eq $tempRoots) { $tempRoots = Get-SafeRoot -Cwd '' -TempDir $TempDir -HomeDir $HomeDir }
@@ -896,9 +1042,9 @@ function Get-DestructiveDecision {
                 }
             }
         }
-        if ($wtRemove -and $null -ne ($alvo = Get-ForcedWorktreeTarget $seg)) {
+        if ($wtRemove -and $null -ne ($alvo = Get-ForcedWorktreeTarget $nseg)) {
             $dir = $curDir
-            if ($seg -match '(?:^|\s)git\s+-C\s+(\S+)') {
+            if ($nseg -match '(?:^|\s)git\s+-C\s+(\S+)') {
                 $dir = Resolve-GuardDir -Arg $Matches[1] -From $curDir -Vars $vars -EnvVars $envVars -Poisoned $poisoned
             }
             if ($null -eq $tempRoots) { $tempRoots = Get-SafeRoot -Cwd '' -TempDir $TempDir -HomeDir $HomeDir }
@@ -909,7 +1055,8 @@ function Get-DestructiveDecision {
                 }
             }
         }
-        if ($subSaved.Count -gt 0 -and $seg.TrimEnd().EndsWith(')')) { $curDir = $subSaved.Pop() }
+        # `(cd T && ls) 2>&1; git clean -fd` já roda fora de T.
+        if ($subSaved.Count -gt 0 -and $seg -match $script:GuardReFecho) { $curDir = $subSaved.Pop() }
     }
     return [pscustomobject]@{ Decision = 'pass'; Reason = '' }
 }

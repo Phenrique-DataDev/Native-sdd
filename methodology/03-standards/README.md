@@ -36,7 +36,7 @@ não foi confirmado, dizer que não foi — em vez de preencher com suposição.
 
 - `/review-diff` (ou `@code-reviewer`) avalia, em ordem: **correção → segurança → aderência ao
   DESIGN/convenções → simplicidade/reuso → testes**.
-- O gate do DEFINE (*Clarity Score* ≥ 12/15) impede avançar com requisito ambíguo.
+- O gate do DEFINE impede avançar com lacuna que mude valor, permissão ou dado gravado.
 
 ### CLI-first (otimização)
 

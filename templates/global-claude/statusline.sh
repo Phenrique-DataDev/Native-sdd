@@ -103,7 +103,10 @@ paint() {  # $1=cor "R;G;B"  $2=texto  $3=modo(bold|dim|'')
     fi
     printf '%s[%s38;2;%sm%s%s[0m' "$ESC" "$pre" "$1" "$2" "$ESC"
 }
-level_color() {  # $1 = pct inteiro → ecoa a cor da faixa
+level_color() {  # $1 = pct (pode vir decimal) → ecoa a cor da faixa
+    # `[ -ge ]` só compara inteiro. Trunca, não arredonda: com limiar inteiro dá o mesmo que o [double]
+    # do .ps1 (79.6 ainda é caution).
+    set -- "${1%.*}"
     if   [ "$1" -ge "$TH_HIGH" ]; then printf '%s' "$C_danger"
     elif [ "$1" -ge "$TH_MID" ];  then printf '%s' "$C_caution"
     elif [ "$1" -ge "$TH_LOW" ];  then printf '%s' "$C_warning"
@@ -123,8 +126,8 @@ fmt_reset()  { awk -v s="$1" 'BEGIN{ if(s<0)s=0;
 render_minibar() {  # $1=pct → micro-barra 4 blocos (▰ preenchido cor da faixa, ▱ vazio track)
     f="$(awk -v p="$1" 'BEGIN{f=int(4*p/100+0.5); if(f<0)f=0; if(f>4)f=4; print f}')"
     fs=""; es=""; i=0
-    while [ "$i" -lt "$f" ]; do fs="$fs▰"; i=$((i+1)); done
-    while [ "$i" -lt 4 ];    do es="$es▱"; i=$((i+1)); done
+    while [ "$i" -lt "$f" ]; do fs="${fs}▰"; i=$((i+1)); done
+    while [ "$i" -lt 4 ];    do es="${es}▱"; i=$((i+1)); done
     printf '%s%s' "$(paint "$(level_color "$1")" "$fs")" "$(paint "$C_track" "$es")"
 }
 render_rate() {  # $1=label $2=pct $3=reset_epoch $4=withreset(1/0)
@@ -203,7 +206,9 @@ barcolor="$(level_color "$used_int")"
 # Vazio: ░ sem cor (NO_COLOR, p/ distinguir do preenchido) ou █ com cor track nos modos coloridos.
 if [ "$COLOR_MODE" = off ]; then emptych='░'; else emptych='█'; fi
 fstr=""; estr=""; i=0
-while [ "$i" -lt "$filled" ];   do fstr="$fstr█"; i=$((i+1)); done
+# Chaves obrigatórias antes de caractere não ASCII (aqui e no render_minibar): em UTF-8 o bash 3.2 do
+# macOS leria o 1º byte dele como parte do nome da variável.
+while [ "$i" -lt "$filled" ];   do fstr="${fstr}█"; i=$((i+1)); done
 while [ "$i" -lt "$barwidth" ]; do estr="$estr$emptych"; i=$((i+1)); done
 bar="$(paint "$barcolor" "$fstr")$(paint "$C_track" "$estr")"
 

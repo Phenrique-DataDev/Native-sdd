@@ -39,14 +39,16 @@ extract_registered_paths() {
   sed -n "s/^[[:space:]]*Path[[:space:]]*=[[:space:]]*'\(.*\)'[[:space:]]*$/\1/p" "$file"
 }
 
-# PURA: normaliza um path (barra unica, minusculo, sem barra final) p/ comparacao.
+# PURA: normaliza um path (barra unica, minusculo, sem barra final) p/ comparacao. No macOS, /tmp, /var
+# e /etc sao links para /private/...: as duas grafias sao o mesmo lugar.
 normalize_path() {
-  printf '%s' "$1" | tr '\\' '/' | tr '[:upper:]' '[:lower:]' | sed 's:/*$::'
+  printf '%s' "$1" | tr '\\' '/' | tr '[:upper:]' '[:lower:]' | sed -E -e 's:/*$::' -e 's:^/private/(tmp|var|etc)(/|$):/\1\2:'
 }
 
 # PURA: $1 (file_path normalizado) cai dentro de algum path protegido (lista em $2, um por linha)?
 path_under_protected() {
-  local target="$1" list="$2" p pn
+  local target list="$2" p pn
+  target="$(normalize_path "$1")"
   [ -z "$target" ] && return 1
   while IFS= read -r p; do
     [ -z "$p" ] && continue
@@ -62,7 +64,7 @@ path_under_protected() {
 resolve_cmd_path() {
   local t="$1" base="$2" home="$3" c out="" lead=""
   t="$(printf '%s' "$t" | sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//' -e "s/^[\"']*//" -e "s/[\"']*\$//")"
-  [ -z "${t//[[:space:]]/}" ] && return 1
+  [[ $t != *[![:space:]]* ]] && return 1
   case "$t" in *'$'*) return 1 ;; esac
   t="${t//\\//}"; base="${base//\\//}"
   if [ "$t" = "~" ] || [ "${t#\~/}" != "$t" ]; then
@@ -112,7 +114,7 @@ _cg_hit() {   # $1 token; usa cur_dir/home/protected do chamador
 }
 get_bash_protected_write() {
   local cmd="$1" cur_dir="$2" protected="$3" home="$4"
-  [ -z "${cmd//[[:space:]]/}" ] && return 1
+  [[ $cmd != *[![:space:]]* ]] && return 1
   [ -z "$protected" ] && return 1
   # Pre-filtro (so desempenho): espelho de $script:BashWritePrefilter do .ps1.
   printf '%s' "$cmd" | grep -qiE "$BASH_WRITE_PREFILTER" || return 1
@@ -209,8 +211,10 @@ get_bash_protected_write() {
 main() {
   command -v jq >/dev/null 2>&1 || { _sdd_ask_degraded; exit 0; }
 
+  # "Só espaço?" por padrão, nunca apagando os espaços com `//`: no bash 3.2 do macOS essa troca levou
+  # 19 s num texto de 5 KB, e aqui passa o conteúdo inteiro de cada arquivo gravado.
   local raw; raw="$(cat)" || exit 0
-  [ -z "${raw//[[:space:]]/}" ] && exit 0
+  [[ $raw != *[![:space:]]* ]] && exit 0
 
   local tool file_path command cwd shell=0
   tool="$(printf '%s' "$raw" | jq -r '.tool_name // empty' 2>/dev/null)" || exit 0
@@ -219,10 +223,10 @@ main() {
 
   if [ "$shell" = 1 ]; then
     command="$(printf '%s' "$raw" | jq -r '.tool_input.command // empty' 2>/dev/null)"
-    [ -z "${command//[[:space:]]/}" ] && exit 0
+    [[ $command != *[![:space:]]* ]] && exit 0
   else
     file_path="$(printf '%s' "$raw" | jq -r '.tool_input.file_path // empty' 2>/dev/null)"
-    [ -z "${file_path//[[:space:]]/}" ] && exit 0
+    [[ $file_path != *[![:space:]]* ]] && exit 0
   fi
 
   cwd="$(printf '%s' "$raw" | jq -r '.cwd // empty' 2>/dev/null)"
@@ -258,7 +262,8 @@ main() {
     exit 0
   fi
 
-  local target; target="$(normalize_path "$file_path")"
+  # Resolve `..` como o ramo do shell faz; o que nao resolve (tem `$`) segue como veio.
+  local target; target="$(resolve_cmd_path "$file_path" "$cwd" "${HOME-}")" || target="$file_path"
   if path_under_protected "$target" "$protected"; then
     emit_decision "O caminho '$file_path' pertence a um repositorio complementar registrado (leitura-only). Confirme que quer mesmo escrever fora do projeto atual."
     exit 0

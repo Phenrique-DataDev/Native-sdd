@@ -80,8 +80,7 @@ Para cada gap **`missing`** (declarado ou sugerido aceito):
 Para cada skill recém-criada, **autore** (LLM) as seções `TODO` (Quando usar · Passos · Casos reais ·
 Regras críticas · Gotchas · Referências · Se crescer) a partir da capacidade e do contexto do
 projeto. Mantenha `status: scaffolded` até revisão humana — o conteúdo gerado é **proposta**, não
-verdade final. Este é o **padrão-alvo sempre** para skill nova (mesma densidade dos 12 agentes base
-do scaffold) — não uma opção entre "rápido" e "completo".
+verdade final.
 
 **Pesquise antes de escrever — nunca da memória.** `Casos reais`, `Regras críticas` e `Gotchas`
 exigem fonte real: `WebSearch`/`WebFetch` para prática de mercado, `context7` quando a skill envolve
@@ -89,20 +88,14 @@ lib/framework/CLI **versionável** (mesma disciplina de [`docs-first.md`](../rul
 Toda afirmação nessas três seções precisa aparecer em `## Referências` (título + URL) — sem fonte
 citável, não escreva a afirmação como se fosse regra.
 
-**Boas práticas de autoria** (Anthropic, *"How we use Skills"*, 2026-06 — já moldam o esqueleto do
-`Format-SkillScaffold`; reforce ao preencher o `TODO`):
+**Ao preencher:**
 
-| Princípio | Aplique assim |
-|-----------|----------------|
-| `description` é gatilho do **modelo**, não resumo humano | escreva a frase/palavra que apareceria no pedido real (verbo, sintoma, nome de ferramenta) — não um resumo de o-que-a-skill-faz |
-| **Casos reais** são a prova de que a skill blinda algo de verdade | 2–3 cenários concretos e **ancorados em fonte** de como a tarefa falha sem a disciplina — sintoma → causa-raiz → antídoto, não hipótese |
-| **Regras críticas** em pares concretos | tabela `Faça \| Não faça` específica o bastante pra aplicar sem interpretar — não princípio solto ("seja claro") |
-| **Gotchas é a seção mais valiosa** | 1 edge case real vale mais que 3 parágrafos de teoria — nunca deixe vazia; comece com o gotcha que motivou a skill |
-| Não reafirme o óbvio | Claude já sabe programar/ler código — só documente o que ele **não** saberia sozinho |
-| Evite railroading | dê o necessário (contexto, snippet pronto), não um script rígido passo-a-passo — deixe o julgamento de adaptar a ele |
-| Skill é **pasta**, não só markdown | template/snippet reusável vai em `assets/`/`scripts/` (o Claude copia/compõe) em vez de inline no `SKILL.md` |
-| Composição por nome | se esta skill depende de outra já instalada, referencie-a pelo nome no texto — o modelo invoca sozinho se ela existir, sem manifesto de dependência |
-| **Alvo ~100 linhas no `SKILL.md`** | passou disso, é sinal de mover detalhe pra `assets/`/`references/<tema>.md` (progressive disclosure) — o índice fica enxuto, o aprofundamento mora no anexo |
+- `description` é gatilho para o **modelo**: use as palavras do pedido real (verbo, sintoma, ferramenta).
+- Documente só o que o modelo **não** saberia sozinho. **Gotchas** é a seção mais valiosa: comece pelo caso que
+  motivou a skill e nunca a deixe vazia.
+- **Casos reais**: 2 ou 3 cenários com fonte, no formato sintoma → causa → antídoto.
+- Dê contexto e snippet pronto, não um roteiro rígido: a adaptação é de quem usa.
+- Alvo de **~100 linhas**; passou disso, mova detalhe para `assets/`, `scripts/` ou `references/`.
 
 A skill gerada nasce como **`custom`** para o `/update-skills` (sem contraparte no baseline) → é
 **preservada** na próxima higiene.

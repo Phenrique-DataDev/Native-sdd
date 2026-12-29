@@ -6,8 +6,7 @@
 .DESCRIPTION
     Funções PURAS (recebem texto/objeto JSON, sem tocar disco) que rodam 3 checks
     determinísticos + um parse. Espelha tools/kb-lint.ps1 e tools/agent-lint.ps1
-    (sem módulo externo; ConvertFrom-Json nativo). Feature F5 — ver
-    .claude/sdd/archive/config-lint/DESIGN_CONFIG_LINT.md.
+    (sem módulo externo; ConvertFrom-Json nativo).
 
     Checks (cada achado = { Rule; Severity; Path; Message }):
       - malformed   (error)  JSON sintaticamente inválido.
@@ -24,36 +23,25 @@
                              casa (Write/NotebookEdit/MultiEdit -> Edit, Glob -> Read): inerte.
 
     Severidade: error bloqueia o CI (gate); warn é advisory (reporta, não quebra).
-    Proveniência do schema de permissions: context7 /anthropics/claude-code (2026-06-07) —
-    regra Tool(pattern) com '*' em qualquer posição; wildcard total "*"; deny vence allow.
+    Schema de permissions: regra Tool(pattern) com '*' em qualquer posição; wildcard total "*"; deny vence allow.
 #>
 
 Set-StrictMode -Version Latest
 
-# Padrão seguro de regra de permissão: Tool nu (Read), Tool(pattern) (Bash(git:*)) — ou o wildcard
-# total "*". O NOME da tool aceita '_' e '-' e pode terminar em '*': é o formato das tools MCP
+# Padrão seguro de regra de permissão: Tool nu (Read), Tool(pattern) (Bash(git:*)) ou o wildcard total
+# "*". O NOME da tool aceita '_' e '-' e pode terminar em '*': é o formato das tools MCP
 # (mcp__context7__query-docs), incluindo os specs de servidor (mcp__server, mcp__server__*, mcp__*).
-# Antes o nome era só [A-Za-z]+, o que reprovava TODA regra MCP como 'shape' (error) — falso positivo
-# achado em uso real (2026-07-12) no próprio settings.local.json deste repo.
-# Fonte: doc/CHANGELOG oficial do Claude Code via context7 (/anthropics/claude-code, 2026-07-12) —
-# "Added wildcard syntax `mcp__server__*` for MCP tool permissions to allow or deny all tools".
 $script:RuleFormat = '^[A-Za-z][A-Za-z0-9_-]*\*?(\(.*\))?$'
 # Patterns de allow amplos (auto-aprovação): "*", Tool(*), Tool(:*) e o server-level de MCP
 # (mcp__server__*, mcp__*) — auto-aprovar TODAS as tools de um servidor é amplo por definição.
 $script:BroadAllow = @('^\*$', '^[A-Za-z0-9_-]+\(\*\)$', '^[A-Za-z0-9_-]+\(:\*\)$', '^mcp__.*\*$')
-# Coringa no MEIO de uma regra Bash(...) -- classe que o $BroadAllow acima NAO modela: os quatro
-# padroes dele sao ancorados nas PONTAS, entao amplitude no meio passava calada. O predicado abaixo
-# nao e' heuristica: foi MEDIDO contra o harness (37 casos, 0 divergencias, 2026-09-01) rodando
-# `claude -p` num projeto de laboratorio com cada regra no settings.local.json e lendo o aviso que
-# ele emite no boot ("has a wildcard before the rest of the command").
-#
-# O que a medicao fixou, e que a heuristica obvia ("* que nao e' o ultimo caractere") errava:
-#   - tokeniza por espaco; seja k o PRIMEIRO token que contem '*'.
-#   - avisa se existe algum token DEPOIS de k que NAO contem '*'.
-#   - vale so para Bash(...): Foo/Read/WebFetch com shape identico NAO sao avisados (medido).
-# Por isso `Bash(pwsh -NoProfile -File ./tools/*.ps1 *)` -- a nossa convencao desde 2026-07-19 --
-# fica LIMPA: o unico token depois do glob e' `*`, que tambem e' coringa. Era exatamente esse falso
-# positivo que travava o item no backlog, e e' o mesmo custo que o `mcp__server__*` ja cobrou uma vez.
+# Coringa no MEIO de uma regra Bash(...), que o $BroadAllow acima não modela (os padrões dele são
+# ancorados nas pontas). O predicado reproduz o aviso que o harness emite no boot ("has a wildcard before
+# the rest of the command"), medido com `claude -p`:
+#   - tokeniza por espaço; seja k o PRIMEIRO token que contém '*';
+#   - avisa se existe algum token DEPOIS de k que NÃO contém '*';
+#   - vale só para Bash(...).
+# Por isso `Bash(pwsh -NoProfile -File ./tools/*.ps1 *)` fica LIMPA.
 function Test-BashWildcardMid {
     <#
     .SYNOPSIS  PURA. A regra tem coringa no meio, no sentido que o harness reprova?
@@ -77,20 +65,15 @@ function Test-BashWildcardMid {
     return $false
 }
 
-# Regra de CAMINHO que o harness nao casa -- medida em 2026-09-10 (CLI 2.1.267) no mesmo laboratorio
-# do allow-wildcard-mid: `claude -p` num projeto temporario, cada rodada com um CONTROLE positivo no
-# mesmo arquivo (uma regra invalida anula o bloco inteiro em silencio -- sem controle, silencio nao
-# prova nada). 60 casos validos. O harness avisa no boot "<Tool>(x) is not matched by file permission
-# checks -- only Edit(path) rules are" e a regra fica INERTE: com `deny: ["Write(secret.txt)"]` o
-# Write criou o arquivo; com `deny: ["Edit(secret.txt)"]`, foi bloqueado.
-#
-# O que a medicao fixou:
-#   - tools, com caixa: Write/NotebookEdit/MultiEdit -> Edit; Glob -> Read. Grep NAO e' avisado.
+# Regra de CAMINHO que o harness não casa, medida com `claude -p` (CLI 2.1.267). Ele avisa no boot
+# "<Tool>(x) is not matched by file permission checks -- only Edit(path) rules are" e a regra fica INERTE:
+# com `deny: ["Write(secret.txt)"]` o Write cria o arquivo; com `deny: ["Edit(secret.txt)"]`, é bloqueado.
+# Para medir de novo, ponha um CONTROLE positivo no mesmo arquivo: regra inválida anula o bloco inteiro.
+#   - tools, com caixa: Write/NotebookEdit/MultiEdit -> Edit; Glob -> Read. Grep NÃO é avisado.
 #   - vale em allow, deny e ask.
-#   - conteudo exatamente '*' e' a tool inteira, nao caminho: nao avisa ('**', ' *', '*.txt' avisam).
-#   - ':' antes da 1a '/' tira a regra do caso de caminho (a:b, x:*, ab:/x, C:), salvo letra de
-#     unidade (C:/tmp, Z:/q); ':' depois da 1a '/' nao importa (//c/a:b, src/a:b.txt avisam). Esta
-#     clausula foi ajustada DEPOIS de ver os dados, e so entrou apos 9/9 previsoes escritas baterem.
+#   - conteúdo exatamente '*' é a tool inteira, não caminho: não avisa ('**', ' *', '*.txt' avisam).
+#   - ':' antes da 1ª '/' tira a regra do caso de caminho (a:b, x:*, ab:/x, C:), salvo letra de unidade
+#     (C:/tmp, Z:/q); ':' depois da 1ª '/' não importa (//c/a:b, src/a:b.txt avisam).
 $script:PathRuleTarget = @{ Write = 'Edit'; NotebookEdit = 'Edit'; MultiEdit = 'Edit'; Glob = 'Read' }
 
 function Get-IgnoredPathRuleTarget {

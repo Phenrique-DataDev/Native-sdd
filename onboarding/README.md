@@ -3,7 +3,7 @@
 Deixa um PC pronto para trabalhos de dev/dados com Claude Code: instala dependências e
 monta o `~/.claude` pessoal. **Windows, Linux e macOS** implementados (Linux: apt/dnf/pacman;
 macOS: Homebrew + tarball oficial do `pwsh`, validado no CI no runner arm64 `macos-26` a cada mudança
-e no `macos-15` sob demanda).
+e no `macos-15` sob demanda; Intel: binários oficiais em `~/.local`, validado num Mac físico).
 
 Entrypoints:
 - **`install.ps1`** (Windows) / **`install.sh`** (Linux/macOS) — prepara a **máquina**
@@ -48,9 +48,9 @@ powershell -ExecutionPolicy Bypass -NoProfile -File .\onboarding\install.ps1
 .\onboarding\install.ps1 -Help
 ```
 
-## Uso (Linux)
+## Uso (Linux e macOS)
 
-Entrypoint POSIX `install.sh` — detecta a distro (apt/dnf/pacman), instala as deps e o
+Entrypoint POSIX `install.sh` — detecta o SO (e, no Linux, apt/dnf/pacman), instala as deps e o
 PowerShell 7, e então monta o `~/.claude` pelo mesmo miolo do Windows. Requer o repo clonado.
 
 ```bash
@@ -71,7 +71,7 @@ bash ./onboarding/install.sh --project-only
 bash ./onboarding/install.sh --extra-plugins --themes "design data"
 
 # Ajuda
-bash ./onboarding/linux/apply.sh --help
+bash ./onboarding/install.sh --help
 ```
 
 > **PowerShell 7** é dependência obrigatória (roda os tools/hooks/statusline do framework).
@@ -91,10 +91,11 @@ bash ./onboarding/linux/apply.sh --help
   basta colocá-lo em `templates/global-claude/` na posição-espelho — é captado sozinho.
   Arquivos **`.json`** são instalados por **merge** (preservam a config existente do
   usuário); os demais são espelhados com backup.
-- **A2b — shim de conveniência:** registra `New-SddProject`/`nsp` (e `sddcheck`) como atalho
-  para o `new-project.ps1`/`check.ps1` — no **Windows** no `$PROFILE` do PowerShell 7; no
-  **Linux** em `~/.bashrc`, `~/.zshrc` e `~/.config/fish/config.fish` (cada um só se o shell
-  estiver presente; funções que chamam `pwsh`). Bloco delimitado, idempotente, com backup.
+- **A2b — shim de conveniência:** registra `nsp` (e `sddcheck`) como atalho
+  para o `new-project.ps1`/`check.ps1` — no **Windows** no `$PROFILE` do PowerShell 7 (com o nome
+  longo `New-SddProject`); no **Linux** e no **macOS** em `~/.bashrc`, `~/.zshrc` (ou no `$ZDOTDIR`) e
+  `~/.config/fish/config.fish` (cada um só se o shell estiver presente; funções que chamam `pwsh`).
+  No macOS, o PATH vai também para o `~/.zprofile`. Bloco delimitado, idempotente, com backup.
 - **A2c — context7 (MCP, opcional):** registra o **context7** como MCP *user-scoped* via
   `claude mcp add --scope user` (transporte **local npx** — usa o Node já instalado), para o
   `/train-kb` puxar doc atualizada (`docs-first`). **Não bloqueante:** se faltar `claude`/`npx`
@@ -151,8 +152,8 @@ projeto veio e para onde vai.
 > confirmação** (e é **recusado** em modo não-interativo); use **`-AllowNested`** se a subpasta for
 > mesmo o que você quer.
 
-> **Atalho global:** o `install.ps1` registra a função **`New-SddProject`** (alias **`nsp`**)
-> no `$PROFILE` do PowerShell 7 (bloco delimitado por marcadores, idempotente, com backup).
+> **Atalho global:** o `install.ps1` registra a função **`New-SddProject`** (alias **`nsp`**; no
+> Linux e no macOS, só `nsp`) no `$PROFILE` do PowerShell 7 (bloco delimitado por marcadores, idempotente, com backup).
 > Após reabrir o terminal: `nsp C:\dev\x -Git -Open` de qualquer diretório. A função resolve
 > o framework via `$env:SDD_WORKFLOW_HOME` — reinstale se mover o clone. A mesma var vai também
 > para o `env` do `~/.claude/settings.json`, que a entrega às sessões do Claude Code abertas fora
@@ -172,7 +173,7 @@ Depois, abra o Claude Code no projeto e rode **`/setup`** para preencher o conte
 onboarding/
 ├── install.ps1                 (dispatcher Windows: flags + detecção de OS)
 ├── install.sh                  (entrypoint POSIX: uname → linux/macos)
-├── bootstrap.ps1               (bootstrap remoto Windows: baixa main do espelho e chama o install.ps1)
+├── bootstrap.ps1               (bootstrap remoto Windows: baixa a última release, confere o SHA-256 e chama o install.ps1)
 ├── bootstrap.sh                (bootstrap remoto Linux/macOS: curl … | bash, delega ao install.sh)
 ├── bootstrap-lib.ps1           (função pura da URL de download, para os testes)
 ├── new-project.ps1             (cria/equipa projeto com o scaffold SDD — A5)
@@ -193,7 +194,8 @@ onboarding/
 │   └── install-clis.sh         (deps via apt/dnf/pacman + métodos oficiais)
 ├── macos/
 │   ├── apply.sh                (fino: orquestrador comum + brew no PATH após o A1)
-│   └── install-clis.sh         (deps via Homebrew + tarball oficial do pwsh + Claude Code)
+│   ├── install-clis.sh         (deps via Homebrew + tarball oficial do pwsh + Claude Code)
+│   └── official-binaries.sh    (Intel: binário oficial de cada projeto em ~/.local, sem brew nem sudo)
 ├── tests/                      (Pester do onboarding: instalador, merge json, scaffold, bootstrap…)
 └── PSScriptAnalyzerSettings.psd1
 ```
@@ -211,3 +213,5 @@ Invoke-ScriptAnalyzer -Path onboarding -Recurse -Settings onboarding/PSScriptAna
 - **Linux:** `bash`, um gerenciador suportado (apt/dnf/pacman), `sudo` (ou root) + internet.
   O onboarding garante sozinho os pré-requisitos de base (`curl`, `ca-certificates`, `tar`) e
   instala o `pwsh`. A managed policy (opt-in) pede `sudo`.
+- **macOS:** 15 ou mais novo + internet. Apple Silicon: senha de administrador (Homebrew e `pwsh`).
+  Intel: Command Line Tools (o instalador pede ao macOS se faltarem), sem senha.

@@ -2,13 +2,8 @@
 .SYNOPSIS
     Release-lint: acusa versão documentada no CHANGELOG.md que nunca ganhou tag git.
 
-    POR QUE EXISTE (o dano que o motivou, 2026-07-20): `VERSION` dizia 0.9.0 e o CHANGELOG
-    documentava 0.9.0, 0.8.32 e 0.8.31 — enquanto a última tag do repositório era **v0.8.30**.
-    Três releases publicadas sem tag, e nada avisou: NENHUM script cria tag (`grep "git tag"` em
-    tools/ e .github/: zero). Taguear era ato de disciplina — e ato de disciplina é o que se esquece
-    depois que o CHANGELOG foi escrito. É a falha que esta metodologia batiza, "regra sem mecanismo",
-    aplicada ao próprio release: o `CHANGELOG` contava a história, mas `git checkout v0.9.0` não
-    existia.
+    Taguear é ato de disciplina, e é o que se esquece depois que o CHANGELOG foi escrito: o texto conta a
+    história, mas `git checkout vX.Y.Z` não existe.
 
 .DESCRIPTION
     Compara as versões declaradas no CHANGELOG.md (`## [x.y.z]`) com as tags `vx.y.z` do repositório.
@@ -21,23 +16,14 @@
 
     1. A VERSÃO ATUAL (a de `VERSION`) NÃO é cobrada. Entre o commit que bumpa a versão e o `git tag`
        existe uma janela legítima — normalmente de minutos, às vezes de dias, se a release espera
-       revisão. Cobrar a atual reprovaria TODO commit dessa janela, transformando o gate em atrito e
-       forçando um "taguear antes de terminar" que ninguém quer. O esquecimento da atual é pego
-       assim que a PRÓXIMA versão sobe (aí ela deixa de ser a atual) — ou seja, o lint pega antes de
-       ACUMULAR, que é exatamente o dano observado. Preço aceito conscientemente: uma release
-       esquecida sozinha, sem sucessora, passa.
+       revisão. Cobrar a atual reprovaria todo commit dessa janela. O esquecimento é pego assim que a
+       PRÓXIMA versão sobe. Preço aceito: uma release esquecida sozinha, sem sucessora, passa.
 
-    2. BASELINE `0.8.10` — abaixo dela o histórico é irregular POR CONSTRUÇÃO, não por descuido:
-       são 39 versões sem tag, e o próprio CHANGELOG registra que as 0.4.0–0.6.0 foram
-       "reconstruídas a partir do histórico real de features shipadas", isto é, documentadas
-       retroativamente para versões que nunca existiram como release tagueada. Cobrá-las seria pedir
-       arqueologia (achar o commit de cada uma, com risco de errar o alvo) para consertar um passado
-       que não causou dano. O baseline é o ponto a partir do qual a série está íntegra — de 0.8.10
-       até hoje, toda versão do CHANGELOG tem tag.
+    2. BASELINE `0.8.10` — abaixo dela o histórico é irregular POR CONSTRUÇÃO: o CHANGELOG documentou
+       retroativamente versões que nunca existiram como release tagueada.
 
-    NÃO cobre a direção inversa (tag sem entrada no CHANGELOG — hoje 0.8.11/12/13). É um sinal mais
-    fraco (tag a mais não quebra `git checkout`) e nasceria com 3 achados permanentes. Se um dia
-    valer, é regra nova aqui, não alargamento desta.
+    NÃO cobre a direção inversa (tag sem entrada no CHANGELOG): é sinal mais fraco, porque tag a mais
+    não quebra `git checkout`.
 
     INERTE sem git (ou fora de um repositório): devolve zero achados. Não dá para afirmar que uma tag
     falta quando não há como listar tags — e o scaffold distribuído roda o check em máquinas onde

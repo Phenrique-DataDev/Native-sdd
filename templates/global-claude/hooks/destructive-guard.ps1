@@ -87,12 +87,18 @@ function Get-DestructiveGuardContext {
         if ($v -and $temp -notcontains $v) { $temp += $v }
     }
     if ($IsWindows -or $env:OS -eq 'Windows_NT') { $temp += '/tmp' }
+    # No macOS o TMPDIR é /var/folders/…, mas /tmp segue sendo temp; e /tmp e /var são symlinks para
+    # /private/…, a grafia que `pwd -P` e realpath devolvem.
+    elseif ($IsMacOS) {
+        if ($temp[0].StartsWith('/var/')) { $temp += '/private' + $temp[0] }
+        $temp += '/tmp', '/private/tmp'
+    }
     $tempVars = @{}
     foreach ($n in 'TEMP', 'TMP', 'TMPDIR') {
         $v = [Environment]::GetEnvironmentVariable($n)
         if ($v) { $tempVars[$n] = $v }
     }
-    return @{ Cwd = $Cwd; TempDir = $temp; HomeDir = $HOME; TempVars = $tempVars }
+    return @{ Cwd = $Cwd; TempDir = $temp; HomeDir = $HOME; TempVars = $tempVars; IgnoreCase = [bool]$IsMacOS }
 }
 
 # --- Fluxo principal --------------------------------------------------------------------------

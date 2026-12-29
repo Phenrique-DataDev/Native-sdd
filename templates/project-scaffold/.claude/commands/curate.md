@@ -111,16 +111,15 @@ sincronizados). Aponte o que ficou pendente, se houver.
 
 ## Passo 6 — Nota de clareza do objetivo + confirmação
 
-O painel do Passo 5 diz que a **curadoria** rodou; ele **não** diz que ela se especializou no
-objetivo **certo**. Este passo fecha essa lacuna antes de o projeto começar a produzir: dá uma
-**nota** ao objetivo, devolve um **resumo para o usuário confirmar** e pergunta o que já existe e
-pode ser **reaproveitado**. Roda **sempre** ao fim de um `/curate` completo (pule só no `--status`).
+O painel do Passo 5 diz que a **curadoria** rodou, não que ela se especializou no objetivo **certo**. Aqui você
+dá uma **nota** ao objetivo, devolve um **resumo para confirmar** e pergunta o que pode ser **reaproveitado**.
+Roda no fim de um `/curate` completo (pule no `--status`). Se nada mudou no `project-context.md` desde a última
+confirmação, mostre o resumo e siga, sem perguntar.
 
 ### 6.1 — Nota de clareza (0–3 por eixo, **piso 12/15**)
 
 Pontue o **objetivo do projeto** como ele está registrado agora — fonte: `project-context.md`,
-o que a KB povoou e os agentes de domínio gerados. Mesma rubrica do *Clarity Score* do
-[`/define`](define.md), aplicada ao **projeto**, não a uma feature:
+o que a KB povoou e os agentes de domínio gerados. É nota do **projeto**, não de uma feature:
 
 | Eixo | 0 | 3 |
 |------|---|---|
@@ -174,16 +173,8 @@ Se nenhum sinal aparecer no repo, pergunte **junto com a do 6.2**, na mesma cham
 que este projeto deve aproveitar (absorver) ou consultar como referência?"* — e roteie pela tabela.
 Uma vez. Se a resposta for "não", não volte a perguntar em execuções seguintes.
 
-### O que NÃO fazer neste passo
-
-- **Não** declarar `/curate` concluído com clareza < 12/15 sem o usuário ter respondido às lacunas.
-- **Não** inflar a nota para fechar o fluxo — nota alta com `project-context.md` vago é a falha que
-  este passo existe para pegar.
-- **Não** preencher lacuna com suposição sua: pergunte, e grave a **resposta**.
-- **Não** copiar, mover ou vendorizar conteúdo de outra pasta/repo por iniciativa própria — este
-  passo **roteia** (`/adapt`, `/complementary-repos`), não transfere arquivo.
-- **Não** varrer o disco atrás de "projetos parecidos" — o sinal é o repo atual + o que o usuário disser.
-- **Não** repetir a pergunta do 6.3 a cada `/curate` depois de já respondida.
+**Não** preencha lacuna com suposição sua, **não** varra o disco atrás de projetos parecidos e **não** copie nem
+mova conteúdo de outra pasta: este passo **roteia** (`/adapt`, `/complementary-repos`).
 
 ---
 

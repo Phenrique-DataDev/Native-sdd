@@ -26,6 +26,14 @@
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=/dev/null
 [ -f "$HERE/lib/secret-patterns.sh" ] && . "$HERE/lib/secret-patterns.sh"
+# So a leitura do comando (guard_command_list, guard_norm_segment). Sem ela, o guard olha o texto cru.
+# shellcheck source=/dev/null
+if [ -f "$HERE/lib/destructive-patterns.sh" ]; then . "$HERE/lib/destructive-patterns.sh"
+else
+  guard_command_list() { _GC=("${1-}"); }
+  guard_has_alt_form() { return 1; }
+  guard_norm_segment() { _GS="${1-}"; }
+fi
 
 # PURA: monta o JSON da decisao. Espelha New-HookDecisionJson.
 emit_decision() {
@@ -33,33 +41,53 @@ emit_decision() {
     '{hookSpecificOutput:{hookEventName:"PreToolUse",permissionDecision:$d,permissionDecisionReason:$r},systemMessage:$r}'
 }
 
+# PURA: segmentos do comando e do que `bash -c "…"`/`eval "…"` executam, 1 por linha -> _SEGS, com o nome
+# do comando normalizado (`(cat`, `/usr/bin/git`, `\cat`, `GIT`). Espelha Get-SecretGuardSegment.
+secret_guard_segments() {
+  local c seg alt
+  [ "${_SEGS_DE-}" = "${1-}" ] && return 0      # leitura, commit e push perguntam pelo mesmo comando
+  _SEGS=""; _SEGS_DE="${1-}"
+  guard_command_list "${1-}"
+  for c in "${_GC[@]}"; do
+    alt=0
+    if guard_has_alt_form "$c"; then
+      # Citado entre aspas ou em heredoc nao e' comando: confirma no texto sem eles.
+      remove_quoted_text "$c"; guard_has_alt_form "$_GQ" && alt=1
+    fi
+    while IFS= read -r seg; do
+      guard_norm_segment "$seg" "$alt"; _SEGS="$_SEGS$_GS"$'\n'
+    done <<< "$(printf '%s' "$c" | tr -d '\r' | sed -E 's/&&|\|\||;|\|/\n/g')"
+  done
+  _SEGS="${_SEGS%$'\n'}"                         # senao cada laco gasta um grep numa linha vazia
+}
+
 # PURA: o comando e' um `git <…> <sub>`? Espelha Test-IsGitSubcommand (sub e' alnum: commit/push).
 is_git_subcommand() {
-  local cmd="${1-}" sub="${2-}" seg norm
-  [ -z "${cmd//[[:space:]]/}" ] && return 1
-  norm="$(printf '%s' "$cmd" | tr -d '\r' | sed -E 's/&&|\|\||;|\|/\n/g')"
+  local cmd="${1-}" sub="${2-}" seg
+  [[ $cmd != *[![:space:]]* ]] && return 1
+  secret_guard_segments "$cmd"
   while IFS= read -r seg; do
+    case "$seg" in *git*"$sub"*) ;; *) continue ;; esac   # sem fork: heredoc longo tem centenas de linhas
     printf '%s' "$seg" | grep -qE "(^|[[:space:]])git[[:space:]]+([^[:space:]]+[[:space:]]+)*${sub}([[:space:]]|$)" && return 0
-  done <<< "$norm"
+  done <<< "$_SEGS"
   return 1
 }
 
 # PURA: o comando le/exfiltra um arquivo de segredo? Espelha Test-IsSecretRead.
 is_secret_read() {
-  local cmd="${1-}" seg norm tok t
-  [ -z "${cmd//[[:space:]]/}" ] && return 1
+  local cmd="${1-}" seg tok t
+  [[ $cmd != *[![:space:]]* ]] && return 1
   command -v is_secret_file_path >/dev/null 2>&1 || return 1
   local readers='(cat|type|gc|Get-Content|bat|less|more|head|tail|strings|nl)'
-  norm="$(printf '%s' "$cmd" | tr -d '\r' | sed -E 's/&&|\|\||;|\|/\n/g')"
+  secret_guard_segments "$cmd"
   while IFS= read -r seg; do
-    printf '%s' "$seg" | grep -qiE "(^|[[:space:]])${readers}[[:space:]]" || continue
     for tok in $seg; do
       t="${tok#[\"\']}"; t="${t%[\"\']}"
       [ -n "$t" ] || continue
       case "$t" in -*) continue ;; esac
       is_secret_file_path "$t" && return 0
     done
-  done <<< "$norm"
+  done <<< "$(printf '%s\n' "$_SEGS" | grep -iE "(^|[[:space:]])${readers}[[:space:]]")"   # um grep so, e nao um por linha
   return 1
 }
 
@@ -428,7 +456,7 @@ git_operations() {
 }
 
 # --- I/O (read-only): git ----------------------------------------------------------------------
-# Orcamento do guard inteiro. O hook tem timeout de 10 s, e hook que estoura libera o comando em
+# Orcamento do guard inteiro. O hook tem timeout de 15 s, e hook que estoura libera o comando em
 # silencio: aqui o prazo vence antes e vira "ask". A variavel so consegue encurtar (testes).
 _GUARD_BUDGET_MS=6000
 _EMPTY_TREE='4b825dc642cb6eb9a060e54bf8d69288fbee4904'
@@ -611,12 +639,18 @@ main() {
   # Sem `grep -E` funcional toda deteccao daria "nao" — avisa em vez de fingir que verificou.
   printf 'x\n' | grep -qE 'x' 2>/dev/null || { _sdd_ask_degraded 'grep -E'; exit 0; }
   local raw; raw="$(cat)" || exit 0
-  [ -z "${raw//[[:space:]]/}" ] && exit 0
-  local tool command
-  tool="$(printf '%s' "$raw" | jq -r '.tool_name // empty' 2>/dev/null)" || exit 0
+  [[ $raw != *[![:space:]]* ]] && exit 0
+  # Um jq so, campos separados por \x1f; o comando por ultimo, com o resto inteiro (ver destructive-guard.sh).
+  local tool command base modo us=$'\037'
+  raw="$(printf '%s' "$raw" | jq -r '[.tool_name, .permission_mode, .cwd, (.tool_input.command? // "")]
+    | map(. // "" | tostring) | join("\u001f")' 2>/dev/null)" || exit 0
+  # O jq do Windows grava CRLF, e `\` + CR + LF nao casa com a continuacao de linha dos detectores.
+  case "$raw" in *$'\r\n'*) raw="${raw//$'\r\n'/$'\n'}" ;; esac
+  tool="${raw%%"$us"*}"; raw="${raw#*"$us"}"
+  modo="${raw%%"$us"*}"; raw="${raw#*"$us"}"
+  base="${raw%%"$us"*}"; command="${raw#*"$us"}"
   case "$tool" in Bash|PowerShell) ;; *) exit 0 ;; esac   # PowerShell: tool nativa do Windows
-  command="$(printf '%s' "$raw" | jq -r '.tool_input.command // empty' 2>/dev/null)"
-  [ -z "${command//[[:space:]]/}" ] && exit 0
+  [[ $command != *[![:space:]]* ]] && exit 0
 
   # Leitura/exfiltracao de arquivo de segredo (independe de git) -> ask
   if is_secret_read "$command"; then
@@ -630,14 +664,13 @@ main() {
   { [ "$is_commit" -eq 0 ] && [ "$is_push" -eq 0 ]; } && exit 0   # nao relevante -> passthrough
 
   # Daqui e' relevante: erro = ask (fail-safe assimetrico) — inclusive erro do motor de regex.
-  local base ps=0 ms="$_GUARD_BUDGET_MS" pid wd reason
+  local ps=0 ms="$_GUARD_BUDGET_MS" pid wd reason
   [ "$tool" = PowerShell ] && ps=1
-  base="$(printf '%s' "$raw" | jq -r '.cwd // empty' 2>/dev/null)"
   { [ -n "$base" ] && [ -d "$base" ]; } || base="$PWD"
   case "${SDD_SECRET_GUARD_BUDGET_MS:-}" in ''|*[!0-9]*) ;; *) [ "$SDD_SECRET_GUARD_BUDGET_MS" -lt "$ms" ] && ms="$SDD_SECRET_GUARD_BUDGET_MS" ;; esac
   # bypassPermissions/auto: so segredo ACHADO interrompe; duvida passa. O pre-commit segue barrando.
   local duvida_passa=0
-  case "$(printf '%s' "$raw" | jq -r '.permission_mode // empty' 2>/dev/null)" in bypassPermissions|auto) duvida_passa=1 ;; esac
+  case "$modo" in bypassPermissions|auto) duvida_passa=1 ;; esac
   _TMP="$(mktemp -d 2>/dev/null)" || { [ "$duvida_passa" -eq 1 ] && exit 0; emit_decision ask 'Nao foi possivel verificar segredos no diff. Confirmacao exigida.'; exit 0; }
   if [ "$ms" -eq 0 ]; then : > "$_TMP/prazo"
   else

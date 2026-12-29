@@ -37,11 +37,10 @@ if (-not (Test-Path -LiteralPath $script:IterateOrchestratePath -PathType Leaf))
 # Lista de arquivos do projeto e evidência de teste por linguagem: a mesma do /adapt.
 . (Join-Path $PSScriptRoot 'adapt.ps1')
 
-# Classes PROIBIDAS no auto-loop (D-005): sinais (regex, case-insensitive) por classe. Dados, não lógica.
-# Guarda COARSE e honesta: a defesa real é em camadas (guarda + humano confirma + sandbox em worktree).
-# ITERATE_BARRA_META_LEGITIMA (2026-12-23): casa a AÇÃO com o ALVO, não a palavra solta. "migra", "browser",
-# "produção" e "push" sozinhos barravam "migrar o player para state machine" e "colisão do browser game".
-# O que o worktree não desfaz (banco, dado, cloud) segue barrado até na forma curta.
+# Classes PROIBIDAS no auto-loop: sinais (regex, case-insensitive) por classe. Dados, não lógica. Guarda
+# grosseira: a defesa real é em camadas (guarda + humano confirma + sandbox em worktree). Casa a AÇÃO com o
+# ALVO, não a palavra solta: "migra" sozinho barraria "migrar o player para state machine". O que o
+# worktree não desfaz (banco, dado, cloud) segue barrado até na forma curta.
 $script:ForbiddenClasses = [ordered]@{
     schema  = @(
         '/migrations?/'
@@ -74,10 +73,10 @@ $script:ForbiddenClasses = [ordered]@{
     )
 }
 
-# Sinais de "há verificador" (D-003): ordem; para no 1º que existir. Manifesto → comando + critérios.
-# Glob casa em qualquer pasta; Manifest só na raiz, porque o comando roda de lá. Tests = linguagem do
+# Sinais de "há verificador", em ordem; para no 1º que existir. Manifesto → comando + critérios. Glob casa
+# em qualquer pasta; Manifest só na raiz, porque o comando roda de lá. Tests = linguagem do
 # Get-TestEvidence que precisa ter teste: `cargo test`, `go test` e `mvn test` saem com 0 sem teste nenhum,
-# e o laço fecharia no verde sem ter verificado nada (medido no cargo, 2026-12-23).
+# e o laço fecharia no verde sem ter verificado nada.
 $green = @('TestsGreen')
 $script:VerifierSignals = @(
     [pscustomobject]@{ Glob = '*.Tests.ps1';    Cmd = 'Invoke-Pester -CI'; Required = $green }
@@ -172,8 +171,7 @@ function Test-IterateVerifiable {
 }
 
 # --- SEAM (mockável nos testes): roda o verifier e devolve o exit-code; crash/timeout/spawn → $null.
-# Com -PassThruOutput devolve { ExitCode; Output }: Output é o fim de stdout+stderr, que antes era
-# apagado sem leitura (SHIP_GATE_DESCARTA_SAIDA_DA_VERIFICACAO, 2026-12-19).
+# Com -PassThruOutput devolve { ExitCode; Output }: Output é o fim de stdout+stderr.
 function Invoke-VerifierCommand {
     [CmdletBinding()]
     param(
@@ -188,7 +186,7 @@ function Invoke-VerifierCommand {
     $code = $null
     try {
         # -EncodedCommand só como transporte: Start-Process junta -ArgumentList sem citar, e uma célula
-        # com aspas (`pytest -k "not slow"`) chegava ao pwsh sem elas (medido 2026-12-19).
+        # com aspas (`pytest -k "not slow"`) chegava ao pwsh sem elas.
         $psArgs = @('-NoProfile', '-EncodedCommand', [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($Verifier)))
         $proc = Start-Process -FilePath 'pwsh' -ArgumentList $psArgs -PassThru -NoNewWindow `
             -RedirectStandardOutput $out -RedirectStandardError $err

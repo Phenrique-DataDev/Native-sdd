@@ -12,7 +12,7 @@
 <!-- A versão do site, para o track.js carimbar no hit (coluna `rel` do coletor). Fica aqui e não
      no JS porque o HTML já é a fonte da versão exibida, e a segunda cópia é a que envelhece.
      Amarrada ao VERSION por tools/site-tests/specs/integridade.spec.mjs. -->
-<meta name="site-version" content="1.0.36">
+<meta name="site-version" content="1.0.37">
 
 <meta property="og:type" content="website">
 <meta property="og:title" content="Native-SDD — Spec-to-Artifact Compiler">
@@ -131,7 +131,7 @@
 
       <p class="hero-sub">Um scaffold que se auto-otimiza para Spec-Driven Development: cinco fases determinísticas, 12 experts de papel e uma memória viva em <span class="mono">.claude/</span>. Entre o prompt e o artefato não sobra onde improvisar.</p>
 
-      <p class="hero-author mono">AUTOR // <a href="#author">Pedro Henrique Lopes</a> · Dados + Dev</p>
+      <p class="hero-author mono">AUTOR // <a href="#author">Pedro Henrique Lopes</a> · Dados + IA</p>
 
       <div class="hero-ctas">
         <a href="#execucao" class="btn btn-primary" data-track-cta="primary">
@@ -801,7 +801,7 @@
             <span class="term-titlebar-name mono">pwsh — native-sdd</span>
             <div class="term-titlebar-meta">
               <span>branch: main</span>
-              <span>v1.0.36</span>
+              <span>v1.0.37</span>
             </div>
           </div>
 
@@ -814,7 +814,7 @@
             <span class="term-line"><span class="ok">✓</span> <span class="dim">CLIs · Claude Code · perfil pessoal — idempotente</span></span>
             <span class="term-line">&nbsp;</span>
             <span class="term-line dim"># 2. criar o projeto (alias: nsp)</span>
-            <span class="term-line" translate="no"><span class="pr">$</span> New-SddProject meu-projeto -Git -Open</span>
+            <span class="term-line" translate="no"><span class="pr">$</span> nsp meu-projeto -Git -Open</span>
             <span class="term-line"><span class="ok">✓</span> <span class="dim">.claude/ · rules · agents · sdd — scaffold limpo</span></span>
             <span class="term-line">&nbsp;</span>
             <span class="term-line dim"># 3. curadoria: especializa o scaffold neste projeto</span>
@@ -1045,7 +1045,7 @@
           <dd>toda fase lê e grava</dd>
         </dl>
         <div class="blueprint-rev mono">
-          <span>REV // 1.0.36</span>
+          <span>REV // 1.0.37</span>
           <span class="ok">STATUS: COMPILADO</span>
         </div>
       </div>
@@ -1061,8 +1061,8 @@
                do card existe, igual, no README` amarra os dois). Cada radio carrega o comando do
                seu sistema em `data-copy`, e o botão copia o do radio marcado. Só a instalação vai
                para a área de transferência: o `nsp` do passo 2 existe apenas num terminal NOVO. -->
-          <input type="radio" name="qsOs" id="osWin" class="qs-os-radio" checked data-copy="irm https://raw.githubusercontent.com/Phenrique-DataDev/Native-sdd/v1.0.36/onboarding/bootstrap.ps1 | iex">
-          <input type="radio" name="qsOs" id="osLin" class="qs-os-radio" data-copy="curl -fsSL https://raw.githubusercontent.com/Phenrique-DataDev/Native-sdd/v1.0.36/onboarding/bootstrap.sh | bash">
+          <input type="radio" name="qsOs" id="osWin" class="qs-os-radio" checked data-copy="irm https://raw.githubusercontent.com/Phenrique-DataDev/Native-sdd/v1.0.37/onboarding/bootstrap.ps1 | iex">
+          <input type="radio" name="qsOs" id="osLin" class="qs-os-radio" data-copy="curl -fsSL https://raw.githubusercontent.com/Phenrique-DataDev/Native-sdd/v1.0.37/onboarding/bootstrap.sh | bash">
           <div class="qs-os-toggle" role="group" aria-label="Sistema operacional do quickstart">
             <label for="osWin" data-os-toggle="windows">Windows</label>
             <label for="osLin" data-os-toggle="linux">Linux / macOS</label>
@@ -1075,12 +1075,12 @@
                 <p class="qs-titulo">Instale</p>
                 <p class="qs-desc">Prepara a máquina: as ferramentas de linha de comando, o Claude Code e a sua configuração pessoal. Leva alguns minutos.</p>
                 <div class="quickstart-route" id="routeWin">
-                  <div class="quickstart-block" translate="no" tabindex="0" role="region" aria-label="Comando de instalação no Windows, role na horizontal"><span class="pr">$</span> irm https://raw.githubusercontent.com/Phenrique-DataDev/Native-sdd/v1.0.36/onboarding/bootstrap.ps1 | iex</div>
+                  <div class="quickstart-block" translate="no" tabindex="0" role="region" aria-label="Comando de instalação no Windows, role na horizontal"><span class="pr">$</span> irm https://raw.githubusercontent.com/Phenrique-DataDev/Native-sdd/v1.0.37/onboarding/bootstrap.ps1 | iex</div>
                   <p class="qs-req">Cole num PowerShell (5.1 ou 7).</p>
                 </div>
                 <div class="quickstart-route" id="routeLin">
-                  <div class="quickstart-block" translate="no" tabindex="0" role="region" aria-label="Comando de instalação no Linux e no macOS, role na horizontal"><span class="pr">$</span> curl -fsSL https://raw.githubusercontent.com/Phenrique-DataDev/Native-sdd/v1.0.36/onboarding/bootstrap.sh | bash</div>
-                  <p class="qs-req">Precisa de bash, curl e tar. No macOS, pede a senha de administrador uma vez.</p>
+                  <div class="quickstart-block" translate="no" tabindex="0" role="region" aria-label="Comando de instalação no Linux e no macOS, role na horizontal"><span class="pr">$</span> curl -fsSL https://raw.githubusercontent.com/Phenrique-DataDev/Native-sdd/v1.0.37/onboarding/bootstrap.sh | bash</div>
+                  <p class="qs-req">Precisa de bash, curl e tar. No macOS com Apple Silicon, pede a senha de administrador uma vez.</p>
                 </div>
                 <p class="qs-aviso">No fim, feche e abra um terminal novo.</p>
               </div>
@@ -1104,7 +1104,7 @@
           </ol>
 
           <div class="quickstart-cta-row">
-            <button type="button" class="btn btn-primary" id="copyQs" data-copy="irm https://raw.githubusercontent.com/Phenrique-DataDev/Native-sdd/v1.0.36/onboarding/bootstrap.ps1 | iex">
+            <button type="button" class="btn btn-primary" id="copyQs" data-copy="irm https://raw.githubusercontent.com/Phenrique-DataDev/Native-sdd/v1.0.37/onboarding/bootstrap.ps1 | iex">
               <span>COPIAR INSTALAÇÃO</span>
               <svg width="14" height="14" viewBox="0 0 14 14" fill="none" aria-hidden="true"><path d="M1 7H13M13 7L7 1M13 7L7 13" stroke="currentColor" stroke-width="1.75" stroke-linecap="square"/></svg>
             </button>
@@ -1118,7 +1118,7 @@
           <span class="author-tag">// AUTOR</span>
 
           <!-- Card de perfil no molde de um LinkedIn (pedido de 2026-09-12, EVOLUCAO.md D-22). Todo
-               fato abaixo saiu dos perfis públicos do autor na mesma data, nada além deles. A
+               fato abaixo foi confirmado pelo autor em 2026-12-28 e é igual ao dos perfis públicos dele. A
                procedência campo a campo está na D-22, que é dev/meta e NÃO é distribuída.
                Esta página vai ao espelho público: comentário aqui é conteúdo publicado — a versão
                anterior deste bloco citava o primeiro nome solto (que a denylist bloqueia, ao
@@ -1137,7 +1137,7 @@
             </svg>
             <div class="author-id">
               <div class="author-name">Pedro Henrique Lopes</div>
-              <div class="author-role">Analytics Engineer · ClickHouse, dbt, Python</div>
+              <div class="author-role">Engenheiro de Dados · Analytics Engineer · IA aplicada</div>
               <div class="author-local mono">Sorocaba, SP · Brasil</div>
             </div>
           </div>
@@ -1163,17 +1163,21 @@
                     <span class="author-xp-periodo mono">jan 2026 – hoje</span>
                   </div>
                   <div class="author-xp-empresa">Suprema Gaming</div>
-                  <p class="author-xp-desc">Pipelines ETL/ELT e modelos dbt em ClickHouse e Snowflake, incluindo a migração para o novo data warehouse em ClickHouse.</p>
+                  <p class="author-xp-desc">Um dos principais responsáveis pela migração de Snowflake para ClickHouse, em ambiente com mais de 20 milhões de linhas por dia. Dado recente em cerca de 15 segundos.</p>
                 </li>
                 <li class="author-xp-item">
                   <div class="author-xp-topo">
                     <span class="author-xp-cargo">Analista de dados</span>
                     <span class="author-xp-periodo mono">fev 2024 – jan 2026</span>
                   </div>
-                  <div class="author-xp-empresa">Máxima</div>
-                  <p class="author-xp-desc">Dashboards em Power BI e Looker e automação de relatórios para Logística, RH, Financeiro e Comercial.</p>
+                  <div class="author-xp-empresa">MaximaBet</div>
+                  <p class="author-xp-desc">ETL em Python, SQL no BigQuery e no ClickHouse e dashboards em Power BI e Looker.</p>
                 </li>
               </ol>
+            </div>
+            <div class="author-fact">
+              <div class="author-fact-key">PROJETOS PRIVADOS</div>
+              <p class="author-xp-desc">Finanças (Python, DuckDB), Estudo de SDD e Party Pay (colaborador).</p>
             </div>
             <div class="author-fact">
               <div class="author-fact-key">FORMAÇÃO E CERTIFICAÇÕES</div>
@@ -1187,14 +1191,14 @@
             <div class="author-fact">
               <div class="author-fact-key">STACK</div>
               <ul class="author-chips">
-                <li>ClickHouse</li><li>dbt</li><li>Snowflake</li><li>SQL</li><li>Python</li><li>BigQuery</li><li>Power BI</li><li>Looker</li><li>Git</li>
+                <li>SQL</li><li>Python</li><li>dbt</li><li>ClickHouse</li><li>Airflow</li><li>AWS</li><li>RAG</li><li>LangChain</li><li>Power BI</li>
               </ul>
             </div>
           </div>
 
           <!-- As contagens moram aqui desde a D-22: as provas saíram, e `commands` é afirmado também
                pelo card social, então precisa continuar dito na página (integridade.spec.mjs). -->
-          <p class="author-closing">O Native-SDD é o estudo de caso do jeito que eu trabalho: <span class="mono" data-conta="commands">29</span> comandos, <span class="mono" data-conta="agents">12</span> agentes e <span class="mono" data-conta="rules">12</span> regras, escritos e testados por mim.</p>
+          <p class="author-closing">O Native-SDD é o estudo de caso do jeito que eu trabalho: <span class="mono" data-conta="commands">29</span> comandos, <span class="mono" data-conta="agents">12</span> agentes e <span class="mono" data-conta="rules">12</span> regras, feitos por mim com apoio de IA.</p>
         </div>
       </div>
 
@@ -1247,7 +1251,7 @@
            sem PII" ao lado é a afirmação — isto é onde ela se verifica. -->
       <a href="privacidade.html">Privacidade</a>
     </nav>
-    <span class="foot-meta mono">v1.0.36 · sem cookie, sem PII</span>
+    <span class="foot-meta mono">v1.0.37 · sem cookie, sem PII</span>
   </div>
 </footer>
 

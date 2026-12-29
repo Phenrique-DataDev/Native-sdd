@@ -1,39 +1,19 @@
 # SHIPPED: {Nome da Feature}
 
-> Feature encerrada e arquivada.
-
-## Metadados
-
-| Atributo | Valor |
-|----------|-------|
-| **Feature** | <FEATURE> |
-| **Data de ship** | {AAAA-MM-DD} |
-| **Branch / PR** | {…} |
-
----
+| Feature | Data de ship | Branch / PR |
+|---------|--------------|-------------|
+| <FEATURE> | {AAAA-MM-DD} | {…} |
 
 ## Resumo
-{o que foi entregue, em 2–3 frases}
-
-## O que foi construído
-- **Componentes:** {…}
-- **Arquivos:** {principais}
-
-## Verificação dos Success Criteria
-
-| Critério (do DEFINE) | Atingido? | Evidência |
-|----------------------|-----------|-----------|
-| {critério 1} | ✅/❌ | {medida/log} |
-| {critério 2} | ✅/❌ | {…} |
+{o que esta feature resolveu, em 2–3 frases: a primeira vira a linha do catálogo que a busca lê}
 
 ## Lições aprendidas
 
-> Marque cada lição: **`[candidata]`** = prática que se repete, candidata à KB `operations` via
-> `/learn` · **`[pontual]`** = aprendizado só deste ciclo.
+> Só o que muda o próximo ciclo; sem lição, escreva "Nenhuma". **`[candidata]`** = prática que se repete,
+> candidata à KB `operations` via `/learn` · **`[pontual]`** = aprendizado só deste ciclo.
 
-- **[pontual]** **Processo:** {o que funcionou / o que ajustar}
-- **[pontual]** **Técnico:** {decisões, armadilhas, padrões úteis}
-- **[candidata]** **Ferramentas:** {prática reaplicável que se repete entre features}
+- **[candidata]** {prática reaplicável, com o caso em que apareceu}
+- **[pontual]** {armadilha ou decisão que só vale aqui}
 
 ## Recomendações para o futuro
-{melhorias, dívidas técnicas, próximos passos}
+{dívida técnica e próximos passos, ou apague}

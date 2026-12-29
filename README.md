@@ -21,8 +21,8 @@
 </p>
 
 <p align="center">
-  <strong>Versão atual: v1.0.36</strong> ·
-  <a href="https://github.com/Phenrique-DataDev/Native-sdd/releases/tag/v1.0.36">o que mudou nela</a> ·
+  <strong>Versão atual: v1.0.37</strong> ·
+  <a href="https://github.com/Phenrique-DataDev/Native-sdd/releases/tag/v1.0.37">o que mudou nela</a> ·
   <a href="https://github.com/Phenrique-DataDev/Native-sdd/releases">todas as releases</a>
 </p>
 
@@ -78,11 +78,11 @@ Um framework para rodar **SDD com Claude Code**, que qualquer pessoa clona e usa
 projetos. Ele reúne quatro coisas num só lugar:
 
 - **Onboarding automático** — 1 comando prepara a máquina (CLIs, Claude Code, `~/.claude/`).
-- **Scaffold SDD** — todo projeto novo nasce com `.claude/` pronto para as 5 fases do SDD.
+- **Scaffold SDD** — todo projeto novo nasce com `.claude/` pronto para as fases do SDD.
 - **Curadoria / auto-otimização** — o scaffold genérico **se especializa** no projeto: cura os
   agentes certos, treina a KB do domínio e mantém os índices coerentes.
 - **Padrões verificáveis** — nada é "pronto" sem lint/testes reais, e o teste tem de provar que
-  reprova sem o fix (Falsificador no `/define`, prova por mutação no `/build`): a suíte **Pester** roda no CI
+  reprova sem o fix (Falsificador no `/define`, defeito reintroduzido no `/build`): a suíte **Pester** roda no CI
   do repositório de desenvolvimento, e o **smoke do produto** roda no CI deste repositório (Windows
   e Linux: cria um projeto `mvp` e um `full`, passa o `/check` e o pre-commit anti-segredo deles).
 
@@ -94,9 +94,16 @@ projetos. Ele reúne quatro coisas num só lugar:
 ## SDD em 30 segundos / SDD in a nutshell
 
 **Spec-Driven Development (SDD)** é desenvolver guiado por **especificação**: em vez de pular
-direto ao código, cada feature maior passa por **5 fases sequenciais**, e cada fase produz um
+direto ao código, a feature passa pelas fases que ainda faltam decidir, e cada fase produz um
 **artefato** que alimenta a próxima — as decisões ficam explícitas e verificáveis *antes* de
-virar código. Tarefas pequenas usam o atalho **Dev Loop** (`/dev`), sem o ciclo completo.
+virar código. O caminho depende do que falta decidir, não do tamanho:
+
+| Falta decidir | Caminho |
+|---------------|---------|
+| Nada: as regras estão no pedido ou no projeto | `/dev` |
+| Requisito, regra ou critério de aceite | `/define` → `/build` → `/sdd-ship` |
+| Também a arquitetura | `/define` → `/spec` → `/build` → `/sdd-ship` |
+| O que construir | `/brainstorm` antes do `/define` |
 
 | Fase | Comando | O que significa |
 |------|---------|-----------------|
@@ -106,7 +113,8 @@ virar código. Tarefas pequenas usam o atalho **Dev Loop** (`/dev`), sem o ciclo
 | **3 · Build** | `/build` | **Implementar** com verificação real (lint/testes) + relatório de build |
 | **4 · Ship** | `/sdd-ship` | **Encerrar**: arquivar a feature e registrar as lições aprendidas |
 
-> Regra de ouro: **uma fase por vez**, sem pular — cada fase consome o artefato da anterior.
+> Você pede a feature e as fases rodam em sequência, sem parar entre elas. O agente só para por decisão sua: lacuna
+> que muda o resultado, escolha cara de reverter ou o merge na `main`.
 
 ## Início rápido / Quickstart
 
@@ -150,7 +158,7 @@ your `~/.claude` configuration alone. The bootstrap still caches the downloaded 
 
 ```powershell
 # Windows — sem clonar, num PowerShell
-irm https://raw.githubusercontent.com/Phenrique-DataDev/Native-sdd/v1.0.36/onboarding/bootstrap.ps1 | iex
+irm https://raw.githubusercontent.com/Phenrique-DataDev/Native-sdd/v1.0.37/onboarding/bootstrap.ps1 | iex
 ```
 
 > Em automação ou CI, embrulhe num processo próprio
@@ -158,13 +166,15 @@ irm https://raw.githubusercontent.com/Phenrique-DataDev/Native-sdd/v1.0.36/onboa
 
 ```bash
 # Linux e macOS — sem clonar (precisa de bash + curl + tar; o script avisa se algo faltar)
-curl -fsSL https://raw.githubusercontent.com/Phenrique-DataDev/Native-sdd/v1.0.36/onboarding/bootstrap.sh | bash
+curl -fsSL https://raw.githubusercontent.com/Phenrique-DataDev/Native-sdd/v1.0.37/onboarding/bootstrap.sh | bash
 ```
 
-> **No macOS** as dependências vêm pelo **Homebrew** (instalado se faltar) e o PowerShell pelo tarball
-> oficial da Microsoft — por isso o instalador pede a **senha de administrador uma vez**. No fim,
-> **abra um Terminal novo**: é ele que carrega o `brew`, o `pwsh` e o atalho `nsp`. Validado nos
-> runners Apple Silicon do CI (macOS 15 e 26), não num Mac físico — ver [Requisitos](#requisitos--requirements).
+> **No macOS com Apple Silicon** as dependências vêm pelo **Homebrew** (instalado se faltar) e o
+> PowerShell pelo tarball oficial da Microsoft — por isso o instalador pede a **senha de administrador
+> uma vez**. **No Mac Intel** nada disso é preciso: o Homebrew não publica mais pacotes prontos para
+> Intel, então cada ferramenta vem do binário oficial do projeto, com o SHA-256 conferido, para
+> `~/.local`. Nos dois, no fim, **abra um Terminal novo**: é ele que carrega o `pwsh` e o atalho `nsp`.
+> O que foi validado em cada um está em [Requisitos](#requisitos--requirements).
 
 <details>
 <summary>Prefere clonar o repo primeiro?</summary>
@@ -179,15 +189,16 @@ bash ./onboarding/install.sh  # Linux e macOS
 
 Flags (`-Check`/`--check`), limitações conhecidas e detalhes: [`docs/USO.md`](docs/USO.md#1-preparar-a-máquina--installps1-windows--installsh-linuxmacos).
 
-### 2 · Criar — copia o scaffold genérico (atalho global instalado no `$PROFILE`)
+### 2 · Criar — copia o scaffold genérico (atalho global instalado no perfil do seu shell)
 
 ```powershell
-New-SddProject <nome-do-seu-projeto> -Open
+nsp <nome-do-seu-projeto> -Open
 ```
 
 > **`<nome-do-seu-projeto>` é você quem escolhe** — troque pelo nome real (ex.: `radar-vendas`). Ele
-> vira a **pasta** criada e o **nome do projeto**. Aceita caminho (`C:\dev\radar-vendas`) e `.` para
-> equipar a pasta atual. Rodando `New-SddProject` **sem nome**, ele **pergunta**.
+> vira a **pasta** criada e o **nome do projeto**. Aceita caminho (`C:\dev\radar-vendas`,
+> `~/dev/radar-vendas`) e `.` para equipar a pasta atual. Rodando `nsp` **sem nome**, ele **pergunta**.
+> No Windows, `nsp` é o alias de `New-SddProject`; no Linux e no macOS só existe `nsp`.
 
 > Projeto **já existente** (brownfield)? Rode `/adapt` — detecta a stack e a higiene
 > (testes/CI/docs), **absorve** `.claude/` já aplicado (preserva o que existe, nunca sobrescreve)
@@ -195,15 +206,15 @@ New-SddProject <nome-do-seu-projeto> -Open
 
 ### O que o projeto novo recebe — perfil `mvp` por padrão
 
-Sem flag, `New-SddProject` cria o projeto no perfil **`mvp`**: as rules do núcleo (`workflow-sdd`,
+Sem flag, `nsp` cria o projeto no perfil **`mvp`**: as rules do núcleo (`workflow-sdd`,
 `project-context`, `cli-first`, `tooling` e `complementary-repos`, mais as condicionais `docs-first`
-e `kb-taxonomy`, que só carregam ao ler a KB), as 5 fases do SDD, o `/dev`, a curadoria e os hooks
+e `kb-taxonomy`, que só carregam ao ler a KB), as fases do SDD, o `/dev`, a curadoria e os hooks
 git anti-segredo. Ficam de fora o `/orchestrate`, o `/max` e o `/peers`, que servem para sessões
-longas com vários agentes. Medido em 2026-12-24 com `tools/rules-budget.ps1`, o `mvp` carrega ~14k
+longas com vários agentes. Medido em 2026-12-29 com `tools/rules-budget.ps1`, o `mvp` carrega ~14k
 tokens de contexto fixo por sessão, contra ~19k do `full`.
 
 ```powershell
-New-SddProject <nome> -Profile full     # projeto novo com tudo
+nsp <nome> -Profile full                # projeto novo com tudo
 nsp <caminho> -Update -Profile full     # liga o resto num projeto que já existe
 ```
 
@@ -294,6 +305,8 @@ read-only (`curation-nudge`) avisa, sem nunca alterar nada, quando a curadoria f
 /brainstorm → /define → /spec → /build → /sdd-ship
 ```
 
+O `/brainstorm` sai quando o pedido já traz os requisitos, e o `/spec`, quando não há decisão de arquitetura.
+
 ## Dia a dia / Daily loop
 
 Instalar, criar, `/setup` e `/curate` são **uma vez por projeto**. No uso recorrente, **comece sempre
@@ -311,7 +324,7 @@ Siga a recomendação ou ignore — ela só reflete o estado:
 |----------------------|---------------|
 | Projeto não inicializado | `/setup` → `/curate` |
 | Curadoria incompleta | comando da etapa (`/curate`) |
-| Feature SDD aberta | próxima fase (`/define` → `/spec` → `/build` → `/sdd-ship`) |
+| Feature SDD aberta | próxima fase (`/define` → `/spec`, se houver arquitetura a decidir → `/build` → `/sdd-ship`) |
 | Item novo no `inbox/` | `/brainstorm` (feature) ou `/dev` (tarefa pequena) |
 | Curadoria desatualizada (staleness) | o comando do sinal (`/sync-context`, `/reflect`, `/learn`…) |
 | Tudo em dia | `/brainstorm` p/ nova feature, ou `/dev` |
@@ -332,7 +345,7 @@ agente **lê todo o contexto** do projeto (KB, memória, skills, MCPs, hooks), *
 **nunca** usa `bypassPermissions` e **nunca** relaxa lint/testes/gates. Os guardas (`secret-guard`,
 `destructive-guard`, managed policy) seguem **ativos** — a redução de fricção vem do `defaultMode: auto`
 da sessão, e os hooks sobrepõem a auto-aprovação. Ao ligar, um **aviso** mostra o que foi reduzido **e**
-o que continua protegido; o estado é **fail-closed** e **não persiste entre sessões**.
+o que continua protegido; o estado é **fail-closed** e **expira sozinho**.
 
 | Comando | O que faz |
 |---------|-----------|
@@ -370,10 +383,10 @@ O quadro vive em `.claude/.cache/peers/` (efêmero, **fora do git**); peers inat
 │   ├── install.ps1         entrypoint Windows: prepara a máquina + ~/.claude
 │   ├── install.sh          entrypoint Linux/macOS (POSIX): detecta o SO e delega
 │   ├── bootstrap.ps1/.sh   instala sem clonar (baixa a última release, delega ao install.*)
-│   ├── new-project.ps1     cria/atualiza um projeto com o scaffold (New-SddProject / nsp)
+│   ├── new-project.ps1     cria/atualiza um projeto com o scaffold (nsp)
 │   ├── windows/            impl. real: apply, install-clis, install-mcp/plugins, lib.ps1
 │   ├── herdr/              opt-in: manifest PINADO do multiplexador (SHA-256 por asset)
-│   ├── linux/ · macos/     impl. real: apt/dnf/pacman · Homebrew (+ tarball oficial do pwsh)
+│   ├── linux/ · macos/     impl. real: apt/dnf/pacman · Homebrew ou binários oficiais (Intel)
 │   ├── posix/              orquestrador e helpers comuns a Linux e macOS (fonte única das flags)
 │   └── tests/              Pester (smoke de segurança) + e2e-linux.sh / e2e-macos.sh (CI)
 ├── templates/      Artefatos prontos, copiados pelo instalador
@@ -466,7 +479,7 @@ Todos auto-contidos, em `.claude/commands/`. Detalhe de roteamento em `.claude/r
 | `/update-skills` | Inventaria e atualiza skills (global + projeto), preservando as custom |
 | `/skill-gap` | Detecta brecha de skill nas ondas da KB e gera o esqueleto faltante |
 | `/supplements` | **Repertório curado** de skills/plugins por disciplina: lista por tema e instala (opt-in, user-scoped) |
-| `/brainstorm` → `/define` → `/spec` → `/build` → `/sdd-ship` | As **5 fases** do SDD |
+| `/brainstorm` → `/define` → `/spec` → `/build` → `/sdd-ship` | As **fases** do SDD |
 | `/dev` | Dev Loop — tarefa pequena, sem o ciclo completo |
 | `/review-diff` | Revisa PR ou diff |
 | `/doubt` | Dúvida adversarial *in-flight* antes de firmar uma decisão (revisor fresh-context) |
@@ -489,7 +502,7 @@ Todos auto-contidos, em `.claude/commands/`. Detalhe de roteamento em `.claude/r
 |--------|---------|
 | Começar o dia / ver onde parei | `/status` |
 | Trabalhar no máximo (bloco denso/autônomo) | `/max` … `/max off` (perfil `full`) |
-| Começar um projeto do zero | `New-SddProject` → `/setup` → `/curate` |
+| Começar um projeto do zero | `nsp` → `/setup` → `/curate` |
 | Adotar um repositório que já existe | `/adapt` |
 | Levar melhorias do framework a um projeto já criado | `nsp <projeto> -Update` (preserva o que você customizou) |
 | Tocar uma feature de verdade | `/brainstorm` → … → `/sdd-ship` |
@@ -501,7 +514,7 @@ Todos auto-contidos, em `.claude/commands/`. Detalhe de roteamento em `.claude/r
    especializa** quando inicializado.
 2. **Auto-otimização na inicialização.** A curadoria ajusta agentes, treina a KB e sincroniza o
    contexto. Especialização sob demanda, não pré-fabricada.
-3. **SDD como espinha de execução.** Features grandes passam pelas 5 fases; tarefas pequenas usam o
+3. **SDD como espinha de execução.** A feature passa pelas fases que faltam decidir; o resto usa o
    Dev Loop.
 4. **Claude-first, portável.** Otimizado para Claude Code (commands, hooks, MCP), com artefatos (SDD,
    KB, regras, `AGENTS.md`) estruturados para portar a outras ferramentas. O que já porta, e como
@@ -546,8 +559,9 @@ sddcheck -SkipPester  # idem, só os lints estáticos
 Verde aqui = verde no CI: o `ci.yml` chama o **mesmo** `tools/check.ps1` (fonte única dos escopos).
 
 A suíte roda **em Windows e em Linux**; no **macOS**, o CI roda os testes dos hooks `.sh` e do
-onboarding mais o e2e do instalador (runner arm64 `macos-26` a cada mudança; o `macos-15` roda sob
-demanda). Para exercitar o caminho POSIX sem esperar o CI — foi assim
+onboarding mais o e2e do instalador (runner arm64 `macos-26` quando muda o que ele valida; o `macos-15` e o Intel rodam sob
+demanda). Num Mac, `bash onboarding/tests/e2e-macos-local.sh` roda o e2e completo num HOME descartável,
+sem sudo e sem tocar no seu ambiente. Para exercitar o caminho POSIX sem esperar o CI — foi assim
 que apareceu uma classe de bug que o Windows mascarava, defaults de plataforma que só existem lá:
 
 ```powershell
@@ -586,12 +600,14 @@ fixture-tested hook adapters for Cursor and OpenCode.*
 
 ## Requisitos / Requirements
 
-- **Windows, Linux e macOS** — implementação real e validada em CI (macOS no runner arm64
-  `macos-26` a cada mudança e no `macos-15` sob demanda, sem Mac físico: a instalação do Homebrew do zero e o Intel não são exercidos). O runtime
+- **Windows, Linux e macOS 15+** — implementação real e validada em CI (macOS no runner arm64
+  `macos-26` quando muda o que ele valida, e no `macos-15` e no `macos-26-intel` sob demanda). O Mac Intel foi validado num aparelho físico
+  (macOS 26, 2026-12-24); o runner Intel do CI ainda não rodou. A instalação do Homebrew do zero não é exercida em nenhum. O runtime
   do framework é o **PowerShell 7+** em todo SO (instalado pelo próprio onboarding).
 - **Claude Code** (CLI/desktop). O onboarding instala as CLIs esperadas (`git`, `gh`, `node`,
   `python`, `uv`, `jq`, `yq`, `ripgrep`): no **Windows** via `install.ps1` (winget); no **Linux**
-  via `install.sh` (apt/dnf/pacman); no **macOS** via `install.sh` (Homebrew + tarball oficial do `pwsh`).
+  via `install.sh` (apt/dnf/pacman); no **macOS** via `install.sh` (Homebrew + tarball oficial do `pwsh`;
+  no Intel, binários oficiais em `~/.local`).
 - **context7 MCP** — opcional e não-bloqueante, registrado em escopo de usuário (vale em qualquer pasta). O próprio servidor diz ao modelo quando consultá-lo e quando não, e o framework não repete essa instrução em lugar nenhum que carregue em toda sessão. O que o framework acrescenta é a proveniência (`source: context7`, `lib_id`, `checked_at`) ao escrever a camada `tools/` da KB, pela `docs-first`, que só carrega quando a sessão mexe na KB.
 - **herdr** — opcional (`install.ps1 -WithHerdr`): multiplexador de agentes terminal-native
   (workspaces/tabs/panes via CLI), binário de terceiro. O instalador **verifica o SHA-256 antes de
@@ -623,12 +639,12 @@ is kept.*
 
 ## Autor / Author
 
-Feito por **Pedro Henrique Lopes** — Dados + Dev / engenharia de automação.
+Feito por **Pedro Henrique Lopes** — Engenheiro de Dados · Analytics Engineer · IA aplicada.
 
 - **LinkedIn** — [pedro-henrique-lopes-datadev](https://www.linkedin.com/in/pedro-henrique-lopes-datadev/)
 - **GitHub** — [@Phenrique-DataDev](https://github.com/Phenrique-DataDev)
 
-> *Built by Pedro Henrique Lopes — data + automation engineering.*
+> *Built by Pedro Henrique Lopes — data engineer · analytics engineer · applied AI.*
 
 ## Idioma / Language
 

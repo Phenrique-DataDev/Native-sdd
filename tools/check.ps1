@@ -64,10 +64,8 @@ $script:Scaffold = Join-Path $script:RepoRoot 'templates/project-scaffold/.claud
 
 # --- PURA: monta o objeto-resultado de um check ----------------------------------------------
 #
-# TRÊS estados, não dois (SDDCHECK_VERMELHO_NO_ESPELHO): `ok`, `fail` e `n/a`. O `n/a` é "não há o
-# que checar aqui" — o alvo não está no disco ou o módulo falta — e NUNCA é `Ok`: um check que fica
-# verde por não ter conseguido rodar é a pior das duas falhas (regra de 2026-09-06). Antes, numa
-# máquina recém-instalada o `sddcheck` abria com `FALHOU — 3/16` sem ter medido o framework.
+# TRÊS estados, não dois: `ok`, `fail` e `n/a`. O `n/a` é "não há o que checar aqui" (o alvo não está no
+# disco ou o módulo falta) e NUNCA é `Ok`: check verde por não ter conseguido rodar é a pior das falhas.
 function New-CheckResult {
     param(
         [Parameter(Mandatory)][string]$Name,
@@ -182,9 +180,8 @@ function Invoke-AnalyzerCheck {
 
 # --- Check: Pester ----------------------------------------------------------------------------
 
-# Os mais caros no CI de 2026-10-17 (run 39057747249, Windows), em ordem: a fila paralela os põe na
-# frente e o resto vai por tamanho. Começar pelo mais longo impede que um worker o pegue no fim e
-# segure o check sozinho. Nome que sumiu daqui só custa tempo, nunca correção.
+# Os mais caros, em ordem: a fila paralela os põe na frente e o resto vai por tamanho, para nenhum worker
+# pegar o mais longo no fim. Nome que sumiu daqui só custa tempo, nunca correção.
 $script:PesterHeavyFirst = @(
     'scaffold-upgrade.Tests.ps1', 'destructive-guard.Tests.ps1', 'scaffold-profile.Tests.ps1',
     'complementary-repo-guard.Tests.ps1', 'hook-triggers.Tests.ps1', 'new-project-git.Tests.ps1',
@@ -192,9 +189,8 @@ $script:PesterHeavyFirst = @(
 )
 
 # Workers do Pester paralelo quando ninguém diz: um por núcleo lógico, até 8 (mais não ganha, e cada
-# pwsh custa memória). Abaixo de 4 núcleos, sequencial: o Pester daqui é spawn de processo, preso a
-# CPU, e com 2–3 núcleos os workers só disputam a mesma CPU. Medido no CI da v0.11.55: Windows de
-# 2 vCPU levou 643 s em paralelo contra ~546 s em fila; macOS de 3 vCPU, 145 s contra 124 s.
+# pwsh custa memória). Abaixo de 4 núcleos, sequencial: o Pester daqui é spawn de processo, preso a CPU,
+# e em paralelo ele ficou mais lento nos runners de 2 e 3 vCPU.
 function Get-PesterDefaultJobs {
     $n = [Environment]::ProcessorCount
     if ($n -lt 4) { return 1 }
@@ -211,11 +207,10 @@ function Get-PesterQueueOrder {
 }
 
 # --- PURA: nomes dos Describe de topo, quando o arquivo pode ser fatiado por eles ---------------
-# Um arquivo não se divide entre workers, e o mais pesado vira o teto do check inteiro (medido em
-# 2026-10-17: scaffold-upgrade, 154 s sozinho, com o resto pronto antes). Os da PesterHeavyFirst
-# rodam uma fatia por Describe, filtrada por `Filter.FullName`. Devolve vazio (= não fatiar) quando
-# o filtro por nome não acharia os testes: Describe com template `<x>` ou `-ForEach`/`-TestCases`
-# (o nome expandido difere do escrito), nome repetido, ou um Describe só.
+# Um arquivo não se divide entre workers, e o mais pesado viraria o teto do check inteiro. Os da
+# PesterHeavyFirst rodam uma fatia por Describe, filtrada por `Filter.FullName`. Devolve vazio (= não
+# fatiar) quando o filtro por nome não acharia os testes: Describe com template `<x>` ou
+# `-ForEach`/`-TestCases` (o nome expandido difere do escrito), nome repetido, ou um Describe só.
 function Get-PesterDescribeShard {
     param([Parameter(Mandatory)][string]$Path)
     $ast = [System.Management.Automation.Language.Parser]::ParseFile($Path, [ref]$null, [ref]$null)
@@ -273,10 +268,8 @@ function Invoke-PesterParallel {
             }
             $psi.WorkingDirectory = $Root
             $psi.UseShellExecute = $false
-            # Console PRÓPRIO por worker. A página de código é do console, não do processo: medido em
-            # 2026-10-17, um teste noutro worker que põe [Console]::OutputEncoding em UTF-8 (o
-            # bash-guards-gate faz, e todo hook .ps1 também) mudava a página de todos, e o
-            # scaffold-upgrade capturava `j├í em dia` da saída de um pwsh filho.
+            # Console PRÓPRIO por worker. A página de código é do console, não do processo: um teste que põe
+            # [Console]::OutputEncoding em UTF-8 mudaria a de todos os workers e corromperia a saída capturada.
             $psi.CreateNoWindow = $true
             $psi.RedirectStandardOutput = $true
             $psi.RedirectStandardError = $true
@@ -333,21 +326,17 @@ function Get-PiiLintTarget {
     $dirs = @('onboarding', 'templates', 'methodology', 'tools') | ForEach-Object { Join-Path $Root $_ }
     $exts = '.md', '.ps1', '.sh', '.psd1', '.psm1', '.json', '.yml', '.yaml', '.txt'
     $files = [System.Collections.Generic.List[string]]::new()
-    Get-ChildItem -Path $dirs -Recurse -File -ErrorAction SilentlyContinue |
+    # -Force: no Unix, nome começado por ponto é oculto, e sem ele o .claude/ e o .githooks/ do scaffold
+    # ficavam de fora (mesma classe do LINK_LINT_CEGO_A_DOT_DIR_NO_UNIX).
+    Get-ChildItem -Path $dirs -Recurse -File -Force -ErrorAction SilentlyContinue |
         Where-Object { $exts -contains $_.Extension } | ForEach-Object { $files.Add($_.FullName) }
-    # PII_LINT_CEGO_A_LANDING (2026-09-16): a lista era só-`.md` e deixava de fora a
-    # landing, que É distribuída desde a D-19. O `publish` reprovou no SCAN (passo 3) por
-    # um primeiro nome solto num comentário HTML do card de autor — o re-scan do subset
-    # pegou o que o gate local não via. Aqui o gate local passa a cobrir os MESMOS
-    # arquivos de `docs/` que o manifesto distribui.
-    #
-    # A lista fica escrita à mão de propósito: derivá-la de `Get-DistributionFileList`
-    # exigiria dot-sourcar `tools/publish.ps1`, que o espelho NÃO recebe — e o `check.ps1`
-    # roda lá também. Ao acrescentar arquivo distribuído em `docs/`, acrescente aqui.
+    # Cobre os MESMOS arquivos de `docs/` que o manifesto distribui, inclusive a landing. A lista fica escrita
+    # à mão: derivá-la de `Get-DistributionFileList` exigiria dot-sourcar `tools/publish.ps1`, que o espelho
+    # NÃO recebe, e o `check.ps1` roda lá também. Ao distribuir arquivo novo em `docs/`, acrescente aqui.
     foreach ($rf in @('README.md', 'docs/VISAO.md', 'docs/USO.md', 'docs/HARNESS-CONTRACT.md',
             'docs/TUTORIAL.md', 'docs/index.html', 'docs/privacidade.html', 'docs/MEDICOES.md',
-            # Arquivos de comunidade da raiz e de .github/ (2026-10-18): distribuídos, e
-            # o CODE_OF_CONDUCT carrega o contato do mantenedor.
+            # Arquivos de comunidade da raiz e de .github/: distribuídos, e o CODE_OF_CONDUCT carrega o contato do
+            # mantenedor.
             'CONTRIBUTING.md', 'SECURITY.md', 'CODE_OF_CONDUCT.md',
             '.github/FUNDING.yml', '.github/pull_request_template.md',
             '.github/ISSUE_TEMPLATE/bug_report.yml', '.github/ISSUE_TEMPLATE/feature_request.yml',
@@ -355,9 +344,7 @@ function Get-PiiLintTarget {
         $full = Join-Path $Root $rf
         if (Test-Path -LiteralPath $full) { $files.Add($full) }
     }
-    # PUBLISH_VERIFICACAO_REPETIDA (2026-12-21): os `.js`/`.css`/`.svg` de `docs/assets/` são
-    # distribuídos e o gate local não os via; o nome pessoal num comentário do `i18n.js` passou no
-    # PR #278 e só o SCAN do publish o pegou (PR #280). Aqui entra a pasta inteira, por extensão,
+    # Os `.js`/`.css`/`.svg` de `docs/assets/` também são distribuídos. Entra a pasta inteira, por extensão,
     # para um arquivo novo do site não depender de alguém lembrar desta lista.
     $assets = Join-Path $Root 'docs/assets'
     if (Test-Path -LiteralPath $assets) {
@@ -445,15 +432,10 @@ function Invoke-PesterCheck {
             $sw.Stop()
             $falhos = $null
         }
-        # Container que falha na DISCOVERY não conta em `FailedCount`: os `It` dele nunca chegam a
-        # existir, e o próprio container sai com `Result = Passed` (medido, Pester 5.7.1). Em
-        # 2026-09-26 o `perfil-claims.Tests.ps1` rodava 1 de 10 testes sob o StrictMode deste runner,
-        # e o check só não saiu verde porque outro teste falhava ao mesmo tempo. O que conta é
-        # `FailedContainersCount` — teste que não roda não pode passar por teste que passou.
-        # O mesmo contador pega erro de TEARDOWN (o `curation-nudge.Tests.ps1`, com o handle preso no
-        # TestDrive: os `It` rodaram e passaram), então o detalhe não afirma "não rodou" — diz que o
-        # erro foi fora dos `It` e mostra a 1ª linha dele, que é o que distingue um caso do outro.
-        # Sob `-Quiet` o Pester não imprime nada, e sem isto a causa se perdia (2026-09-26).
+        # Container que falha na DISCOVERY não conta em `FailedCount`: os `It` dele nunca chegam a existir, e o
+        # container sai com `Result = Passed` (Pester 5.7.1). O que conta é `FailedContainersCount`. O mesmo
+        # contador pega erro de TEARDOWN (os `It` rodaram e passaram), então o detalhe não afirma "não rodou": diz
+        # que o erro foi fora dos `It` e mostra a 1ª linha dele.
         if ($null -eq $falhos) {
             $falhos = @($r.FailedContainers | ForEach-Object {
                     $er = $_.PSObject.Properties['ErrorRecord']
@@ -465,9 +447,8 @@ function Invoke-PesterCheck {
         }
         $detail = "$($r.PassedCount) passed / $($r.FailedCount) failed / $($r.SkippedCount) skipped"
         if (@($Exclude | Where-Object { $_ }).Count -gt 0) { $detail += " / fora do escopo: $($fora.Count) arquivo(s)" }
-        # PUBLISH_VERIFICACAO_REPETIDA (2026-12-21): o publish roda o check com -Quiet, e os `[-] nome`
-        # acima só saem sem ele. O log da v1.0.30 dizia `1 failed` sem nome, e descobrir o teste custou
-        # um check inteiro a mais. O nome vai no detalhe, que o resumo imprime sempre.
+        # O publish roda o check com -Quiet, e os `[-] nome` acima só saem sem ele. O nome vai no detalhe, que o
+        # resumo imprime sempre.
         if ($r.FailedCount -gt 0) {
             $nomes = @(Get-PesterFailedTestName -Result $r)
             if ($nomes.Count -gt 0) {
@@ -490,19 +471,11 @@ function Invoke-PesterCheck {
 }
 
 # --- Check: coletor do Apps Script (lógica pura, em Node) --------------------------------------
-# Por que entrou no runner em 2026-09-06: `docs/apps-script/collector.test.js` existia desde
-# 2026-07 e NADA o rodava. Era o mesmo padrão do command-lint e do command-table-lint acima — um
-# teste escrito, versionado, citado no README ("valida a lógica pura") e nunca executado por
-# ninguém além de quem o digitasse à mão. O coletor é a ponta que grava o tráfego do site numa
-# planilha; a lógica dele (host-check, anti-fórmula, mapa de 26 colunas, reparo de cabeçalho)
-# passou a ser conferida a cada rodada, como tudo o mais.
+# O coletor grava o tráfego do site numa planilha. Roda em Node porque o alvo é um `.gs` de Apps Script:
+# `collector.test.js` o carrega com `new Function` e exercita só as funções puras; `doPost`/`doGet` são
+# DEFINIDOS e nunca chamados, então nenhum runtime do Google é tocado.
 #
-# Roda em Node porque o alvo é um `.gs` de Apps Script: `collector.test.js` o carrega com
-# `new Function` e exercita só as funções puras — `doPost`/`doGet` são DEFINIDOS e nunca chamados,
-# então nenhum runtime do Google é tocado. Custo medido: ~0,1s.
-#
-# Sem `node` no PATH o check REPROVA em vez de passar em silêncio. Um check que fica verde por não
-# ter conseguido rodar é a pior das duas falhas: some da vista justamente quando deixou de medir.
+# Sem `node` no PATH o check REPROVA em vez de passar em silêncio.
 function Invoke-CollectorCheck {
     param([string]$Root = $script:RepoRoot)
     $sw = [System.Diagnostics.Stopwatch]::StartNew()
@@ -550,7 +523,8 @@ function Get-LintPlan {
     @(
         @{ Name = 'config-lint'; Tool = 'config-lint.ps1'
             Findings = {
-                $files = Get-ChildItem -Path (Join-Path $script:RepoRoot 'templates') -Recurse -Filter '*settings*.json' -File
+                # -Force: sem ele o settings.json do scaffold, em .claude/, não é lido no Unix.
+                $files = Get-ChildItem -Path (Join-Path $script:RepoRoot 'templates') -Recurse -Filter '*settings*.json' -File -Force
                 @($files | ForEach-Object { Get-ConfigLintFindings -Text (Get-Content $_.FullName -Raw) -Source (Resolve-Path -Relative $_.FullName) })
             }
             Gate = { param($f) Test-ConfigLintGate -Findings $f }; Report = { param($f) Format-ConfigLintReport -Findings $f }
@@ -563,86 +537,60 @@ function Get-LintPlan {
             Findings = { Invoke-AgentLint -Dir "$script:Scaffold/agents" }
             Gate = { param($f) Test-AgentLintGate -Findings $f }; Report = { param($f) Format-AgentLintReport -Findings $f }
         }
-        # command-lint EXISTIA mas NÃO era chamado por ninguém (nem aqui, nem no CI) — enquanto o
-        # rules/tooling.md afirmava "Verificado por command-lint.ps1: dot-source cru BLOQUEIA o CI".
-        # A promessa era falsa: o lint que mecanizaria a regra era ele próprio uma regra sem
-        # mecanismo. Ligado em 2026-07-13. Cobre: missing-description, raw-tools-dotsource e
-        # orphan-posture (postura que nenhum command lê).
+        # Mecaniza a regra do rules/tooling.md (dot-source cru bloqueia). Cobre: missing-description,
+        # raw-tools-dotsource e orphan-posture (postura que nenhum command lê).
         @{ Name = 'command-lint'; Tool = 'command-lint.ps1'
             Findings = { Invoke-CommandLint -Dir "$script:Scaffold/commands" }
             Gate = { param($f) Test-CommandLintGate -Findings $f }; Report = { param($f) Format-CommandLintReport -Findings $f }
         }
-        # Mesmo caso do command-lint: o CHANGELOG (v0.5.x) o anuncia como "9º lint do check.ps1", mas
-        # ele NUNCA foi ligado — e o próprio header dizia "trava essa divergência no CI". Ligado em
-        # 2026-07-13. Pega drift entre a tabela de commands do CLAUDE.md e .claude/commands/ real.
+        # Drift entre a tabela de commands do CLAUDE.md e .claude/commands/ real.
         @{ Name = 'command-table-lint'; Tool = 'command-table-lint.ps1'
             # $script:Scaffold já aponta para .../project-scaffold/.claude — o CLAUDE.md é o irmão dele.
             Findings = { Invoke-CommandTableLint -ClaudeMd (Join-Path (Split-Path $script:Scaffold -Parent) 'CLAUDE.md') -CommandsDir "$script:Scaffold/commands" }
             Gate = { param($f) Test-CommandTableLintGate -Findings $f }; Report = { param($f) Format-CommandTableLintReport -Findings $f }
         }
-        # O irmao que faltava do de cima, ligado em 2026-08-16. A tabela de agentes do
-        # rules/agent-routing.md e escrita a mao, e always-on e NAO tinha lint nenhum: a coluna
-        # "Quando usar" tinha virado uma segunda copia do `description` que o harness ja injeta
-        # (1 568 b dos 2 561 b da secao), e o unico dado nao-duplicado dela -- "usado pelo /review-diff e
-        # ao fim do /build" -- estava FALSO (nenhum dos dois menciona o code-reviewer; quem invoca e
-        # /doubt, /iterate e /orchestrate). Trava o CONJUNTO de nomes (error) e o orcamento de ~12
-        # palavras/linha (warn). Custo: ~0,01 s.
+        # A tabela de agentes do rules/agent-routing.md é escrita à mão e always-on: trava o CONJUNTO de nomes
+        # (error) e o orçamento de ~12 palavras/linha (warn), para a coluna "Quando usar" não virar uma segunda
+        # cópia do `description` que o harness já injeta.
         @{ Name = 'agent-table-lint'; Tool = 'agent-table-lint.ps1'
             Findings = { Invoke-AgentTableLint -RulePath "$script:Scaffold/rules/agent-routing.md" -AgentsDir "$script:Scaffold/agents" }
             Gate = { param($f) Test-AgentTableLintGate -Findings $f }; Report = { param($f) Format-AgentTableLintReport -Findings $f }
         }
-        # O terceiro irmao, ligado em 2026-08-22. A lista de rules do AGENTS.md (bloco marcado
-        # `rules`) e a UNICA porta para harness que nao varre .claude/rules/ -- Codex e Antigravity,
-        # ambos confirmados na doc de cada um. Ela estava com 10 de 12: faltavam documentation.md e
-        # orchestration.md, e a segunda carrega o gate de regime. No Claude Code o drift e' invisivel
-        # (o diretorio auto-carrega), e era por isso que ninguem via. O bloco e' escrito pelo AGENTE
-        # (prosa no /sync-context), nao pelo Invoke-Resync, entao o resync-lint nao o cobria.
+        # A lista de rules do AGENTS.md (bloco marcado `rules`) é a ÚNICA porta para harness que não varre
+        # .claude/rules/ (Codex e Antigravity). No Claude Code o drift é invisível, porque o diretório
+        # auto-carrega. O bloco é escrito pelo AGENTE, não pelo Invoke-Resync, então o resync-lint não o cobre.
         @{ Name = 'rules-list-lint'; Tool = 'rules-list-lint.ps1'
             # $script:Scaffold aponta para .../project-scaffold/.claude -- o AGENTS.md e' o irmao dele.
             Findings = { Invoke-RulesListLint -AgentsMdPath (Join-Path (Split-Path $script:Scaffold -Parent) 'AGENTS.md') -RulesDir "$script:Scaffold/rules" }
             Gate = { param($f) Test-RulesListLintGate -Findings $f }; Report = { param($f) Format-RulesListLintReport -Findings $f }
         }
-        # Ligado em 2026-09-25 (REGRA_DE_AREA_SEM_DESTINO). Rule com `paths:` so' carrega quando o
-        # modelo le arquivo casado -- glob que nao casa nada e' rule que nunca chega, sem erro nenhum.
-        # Aqui guarda as do scaffold (docs-first, kb-taxonomy); no projeto, a secao `rules` do /check.
-        # Advisory: so' warn. Custo: um `git ls-files` do scaffold.
+        # Rule com `paths:` só carrega quando o modelo lê arquivo casado: glob que não casa nada é rule que nunca
+        # chega, sem erro nenhum. Aqui guarda as do scaffold (docs-first, kb-taxonomy); no projeto, a seção
+        # `rules` do /check. Advisory: só warn.
         @{ Name = 'path-rules-lint'; Tool = 'path-rules-lint.ps1'
             Findings = { @(Invoke-PathRulesLint -Root (Split-Path $script:Scaffold -Parent)) }
             Gate = { param($f) Test-PathRulesLintGate -Findings $f }; Report = { param($f) Format-PathRulesLintReport -Findings $f }
         }
-        # Ligado em 2026-07-13, REVERTENDO a decisão de 2026-06-20 (ficar fora do CI, postura
-        # low-friction) — com evidência: o AGENT_MAP.md COMMITADO no scaffold estava stale (faltava
-        # /complementary-repos), então TODO projeto novo nascia com o mapa velho, e nada avisou. Um
-        # artefato derivado que entra no template errado é defeito de produto, não fricção de dev.
-        # Custo real: ~0,1 s (o driver gera em memória, escreve 0 bytes).
+        # Derivado velho no template faz TODO projeto novo nascer com o mapa errado. O driver gera em memória e
+        # escreve 0 bytes.
         @{ Name = 'resync-lint'; Tool = 'resync-lint.ps1'
             Findings = { Invoke-ResyncLint -ClaudeDir $script:Scaffold }
             Gate = { param($f) Test-ResyncLintGate -Findings $f }; Report = { param($f) Format-ResyncLintReport -Findings $f }
         }
-        # Ligado em 2026-07-20, depois do dano: VERSION dizia 0.9.0 e o CHANGELOG documentava 0.9.0,
-        # 0.8.32 e 0.8.31 — a última tag era v0.8.30. Três releases sem tag, e nada avisou porque
-        # NENHUM script criava tag (taguear era ato de disciplina). Cobre só do baseline 0.8.10 para
-        # cima e isenta a versão ATUAL — a janela entre bumpar VERSION e taguear é legítima; ver o
-        # .DESCRIPTION do lint, que registra as duas isenções e por que sem elas ele nasceria
-        # vermelho (39 versões históricas). Inerte sem git. Custo: ~0,1 s (um `git tag -l`).
+        # Versão no CHANGELOG sem tag. Cobre só do baseline 0.8.10 para cima e isenta a versão ATUAL, porque a
+        # janela entre bumpar VERSION e taguear é legítima (ver o .DESCRIPTION do lint). Inerte sem git.
         @{ Name = 'release-lint'; Tool = 'release-lint.ps1'
             Findings = { Invoke-ReleaseLint -RepoRoot $script:RepoRoot }
             Gate = { param($f) Test-ReleaseLintGate -Findings $f }; Report = { param($f) Format-ReleaseLintReport -Findings $f }
         }
-        # Ligado em 2026-07-20, depois do dano: um usuário rodou o bootstrap remoto e a instalação
-        # morreu no parse — 97 scripts tinham acento SEM BOM UTF-8, e o Windows PowerShell 5.1 (o
-        # host onde a maioria cola o `irm | iex` do README) lê arquivo sem BOM como ANSI. Nada
-        # avisou porque dev e CI rodam em pwsh 7, que assume UTF-8 e NUNCA reproduz a falha: é um
-        # defeito que só existe no runtime do usuário. Custo: ~0,1 s (3 bytes por arquivo).
+        # O Windows PowerShell 5.1 (onde a maioria cola o `irm | iex` do README) lê arquivo sem BOM como ANSI, e
+        # script com acento morre no parse. Dev e CI rodam em pwsh 7, que assume UTF-8 e nunca reproduz a falha.
         @{ Name = 'encoding-lint'; Tool = 'encoding-lint.ps1'
             Findings = { Invoke-EncodingLint -RepoRoot $script:RepoRoot }
             Gate = { param($f) Test-EncodingLintGate -Findings $f }; Report = { param($f) Format-EncodingLintReport -Findings $f }
         }
-        # Ligado em 2026-07-23, depois do dano: um projeto scaffolded viu o /status listar como
-        # "build em andamento" uma feature já encerrada — o BUILD_REPORT tinha ficado em reports/
-        # porque o passo 3 do /sdd-ship dizia "mova/APONTE" e nada verificava a invariante. A redação do
-        # command virou imperativa no mesmo ciclo; este lint é o backstop. Roda no dogfood (a própria
-        # raiz tem .claude/sdd/) e no alvo via /check. Custo: ~0,01 s (dois Get-ChildItem).
+        # Feature encerrada com artefato esquecido em reports/ aparece no /status como "build em andamento". Este
+        # lint é o backstop do passo 3 do /sdd-ship. Roda na própria raiz e no alvo via /check.
         @{ Name = 'sdd-lint'; Tool = 'sdd-lint.ps1'
             Findings = { Invoke-SddLint -Root $script:RepoRoot }
             Gate = { param($f) Test-SddLintGate -Findings $f }; Report = { param($f) Format-SddLintReport -Findings $f }
@@ -698,11 +646,9 @@ function Format-CheckSummary {
 }
 
 # --- PURA: anotações do GitHub Actions para o que não passou ----------------------------------
-# O veredito é ADVISORY (exit 0 sempre), e no CI isso escondia a falha: o run saía verde e só quem
-# abrisse o log via o [FAIL]. Medido em 2026-09-13: o teste do release-lint reprovou nos 10 últimos
-# runs "verdes" do ci.yml. Uma linha `::warning` por check aparece no resumo do run sem mudar a
-# postura (continua não bloqueando). O n/a também avisa, com outra frase: no CI ele quer dizer que
-# o runner ficou cego para aquele check, e foi exatamente essa a classe do release-lint.
+# O veredito é ADVISORY (exit 0 sempre), e no CI isso esconderia a falha: o run sai verde. Uma linha
+# `::warning` por check aparece no resumo do run sem mudar a postura. O n/a também avisa, com outra frase:
+# no CI ele quer dizer que o runner ficou cego para aquele check.
 function Format-CheckAnnotation {
     param([Parameter(Mandatory)][AllowEmptyCollection()][object[]]$Results)
     $isNa = { param($r) $r.PSObject.Properties['Status'] -and $r.Status -eq 'n/a' }
@@ -841,9 +787,9 @@ function Invoke-Check {
 # ADVISORY (postura low-friction): reporta o veredito mas NUNCA bloqueia (exit 0 sempre). Quem quiser
 # tratar como gate lê $sum.AllOk via dot-source. CI/local ficam informativos, não impeditivos.
 if ($MyInvocation.InvocationName -ne '.') {
-    # A branch é lida da raiz do repo (não do diretório atual): o `sddcheck` roda de qualquer pasta.
-    # Sem `| Select-Object -First 1` (ver Get-CheckChangedFile): com ele o $LASTEXITCODE não é definido
-    # num processo novo, e o CI da main falhou em 1 s por isso (2026-11-03).
+    # A branch é lida da raiz do repo (não do diretório atual): o `sddcheck` roda de qualquer pasta. Sem
+    # `| Select-Object -First 1` (ver Get-CheckChangedFile): com ele o $LASTEXITCODE não é definido num
+    # processo novo.
     $branchOut = @(git -C $script:RepoRoot symbolic-ref --short -q HEAD 2>$null)
     $branch = if ($LASTEXITCODE -eq 0) { $branchOut | Select-Object -First 1 } else { $null }
     $auto = Test-CheckAutoScope -Branch $branch -Full:$Full -Changed:$Changed -SkipPester:$SkipPester `

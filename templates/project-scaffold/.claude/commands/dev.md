@@ -1,25 +1,36 @@
 ---
-description: "Dev Loop — tarefa pequena sem o ciclo SDD completo"
+description: "Dev Loop — direto ao código, quando nada falta decidir"
 argument-hint: "<descrição da tarefa>"
 ---
 
 # /dev — Dev Loop
 
-Atalho para tarefas pequenas: utilitários, scripts de um arquivo, ajustes, protótipos.
-Use quando o SDD de 5 fases seria peso demais.
+Direto ao código, quando nada falta decidir: ajuste, correção, script, protótipo ou funcionalidade com as regras
+já escritas no pedido.
 
 ## Quando NÃO usar
-Se a tarefa pede decisão de arquitetura ou tem requisito novo a definir, prefira o SDD: comece por
-`/brainstorm` ou `/define`. Tocar vários arquivos, sozinho, não é motivo.
+Se a tarefa pede decisão de arquitetura ou tem requisito a descobrir com o usuário, prefira o SDD: comece por
+`/brainstorm` ou `/define`. Tocar vários arquivos, sozinho, não é motivo. Funcionalidade nova com as regras já
+escritas no pedido também não.
 
 ## Processo
 1. Confirme o objetivo de `$ARGUMENTS` em 1 frase e os critérios de "pronto".
-2. Leia `project-context.md` para respeitar stack e convenções.
-3. Implemente de forma enxuta, em branch de trabalho.
-4. **Verifique:** rode os comandos da seção `## Verificação` do `project-context.md` (lint, depois
+2. Leia `project-context.md` para respeitar stack e convenções, e veja como o código vizinho faz. O que o
+   projeto mantém junto (teste, documentação, controle de acesso) faz parte da tarefa. Leia também
+   `docs/combinados.md`, se existir: são as regras que o usuário já disse valerem para os próximos pedidos.
+   Pedido que contraria uma delas é lacuna do passo 3.
+3. **Feche as lacunas antes do código.** Para o que o pedido não diz e muda o resultado (quem pode,
+   limite, caso vazio ou repetido, dado que já existe, relatório ou total que já soma esse dado), procure a resposta no código, na documentação e
+   em `.claude/sdd/`. Só o que continuar sem resposta e for caro de errar vira pergunta, em uma rodada só
+   (`AskUserQuestion`, com a sua recomendação). O resto você decide e declara no passo 6. Se nada faltar,
+   siga sem perguntar.
+4. Implemente de forma enxuta, em branch de trabalho. Regra que o usuário disse valer além deste pedido
+   ("todo relatório", "daqui pra frente") vai também para `docs/combinados.md`, criado na primeira: uma linha
+   com a data, sem perguntar e sem esperar a KB. Regra que mudou, corrija a linha dela. Suposição sua não entra.
+5. **Verifique:** rode os comandos da seção `## Verificação` do `project-context.md` (lint, depois
    teste); mostre a saída real. Sem a seção ou sem teste declarado, diga que deduziu o comando, rode
    o que deduziu e ofereça gravá-lo lá.
-5. Resuma o que mudou e os arquivos afetados.
+6. Resuma o que mudou, os arquivos afetados e o que você decidiu sem estar no pedido.
 
 ## Trilha de manutenção
 

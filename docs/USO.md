@@ -25,8 +25,16 @@ Deixa o PC pronto para dev/dados com Claude Code: instala dependências e monta 
 `~/.claude` pessoal. **Windows, Linux e macOS** implementados. O runtime é o
 **PowerShell 7+** em todo SO — no Linux e no macOS, o `install.sh` o instala (no macOS, deps via
 Homebrew + tarball oficial do `pwsh`) e delega o miolo ao mesmo código testado do Windows. O macOS é
-validado no CI, não num Mac físico: no runner arm64 `macos-26` a cada mudança e no `macos-15` sob
-demanda.
+validado no CI no runner arm64 `macos-26` a cada mudança e no `macos-15` sob demanda, e em Intel num
+Mac físico (macOS 26).
+
+**Mac Intel:** o Homebrew parou de publicar pacotes prontos para Intel em setembro de 2026 e deixa de
+rodar nele a partir de setembro de 2027 ([Support Tiers](https://docs.brew.sh/Support-Tiers)). Por isso
+o instalador baixa o binário oficial de cada projeto, confere o SHA-256 publicado e o liga em
+`~/.local/bin`, sem Homebrew e sem senha. Só `git` e `python3` vêm da Apple (Command Line Tools). O que
+já estiver no PATH, por `mise`, `asdf` ou Homebrew, é mantido. No Apple Silicon, `NO_BREW=1` escolhe
+esse mesmo caminho, útil numa conta sem senha de administrador. Para atualizar o que o
+instalador pôs ali: `bash ./onboarding/install.sh --upgrade-clis` (com `--check`, só mostra o que mudaria).
 
 Um PC Windows recém-formatado costuma ter só o **Windows PowerShell 5.1** com `ExecutionPolicy`
 restrita. O instalador é compatível com 5.1 e **instala o PowerShell 7** entre as deps:
@@ -37,7 +45,7 @@ powershell -ExecutionPolicy Bypass -NoProfile -File .\onboarding\install.ps1
 ```
 
 ```bash
-# Linux (apt/dnf/pacman, auto-detectado)
+# Linux e macOS (o SO e o gerenciador são detectados)
 bash ./onboarding/install.sh            # --check / --dry-run / --skip-clis também valem
 ```
 
@@ -65,52 +73,50 @@ bash ./onboarding/install.sh            # --check / --dry-run / --skip-clis tamb
 ### Bootstrap remoto — instalar sem clonar (1 comando)
 
 Alternativa ao fluxo clonado acima (**não** o substitui — é camada nova em cima):
-`bootstrap.ps1`/`bootstrap.sh` baixam o conteúdo da **última release** (tag) do espelho público
-via `codeload.github.com` (zip/tar.gz, sem exigir `git`/`gh`), extraem num diretório temporário e
+`bootstrap.ps1`/`bootstrap.sh` baixam o pacote da **última release** (tag) do espelho público
+(sem exigir `git`/`gh`), conferem o SHA-256 contra o que a API do GitHub publica para ele, extraem num diretório temporário e
 delegam ao `install.ps1`/`install.sh` — mesmo estado final, mesma idempotência versionada
 (rodar 2× não duplica nada). A tag sai da API do GitHub (`releases/latest`) e o script imprime qual
 baixou (`[INFO   ] release: vX.Y.Z`); um push na `main` não muda o que você instala.
 
 ```powershell
 # Windows (PowerShell 5.1+) — sem flags
-irm https://raw.githubusercontent.com/Phenrique-DataDev/Native-sdd/v1.0.36/onboarding/bootstrap.ps1 | iex
+irm https://raw.githubusercontent.com/Phenrique-DataDev/Native-sdd/v1.0.37/onboarding/bootstrap.ps1 | iex
 
 # com flags do install.ps1: baixa o texto, embrulha num scriptblock e aplica os parâmetros
-iex "& { $(irm https://raw.githubusercontent.com/Phenrique-DataDev/Native-sdd/v1.0.36/onboarding/bootstrap.ps1) } -Check"
+iex "& { $(irm https://raw.githubusercontent.com/Phenrique-DataDev/Native-sdd/v1.0.37/onboarding/bootstrap.ps1) } -Check"
 
 # branch main em vez da última release (opt-in explícito; combina com os outros flags)
-iex "& { $(irm https://raw.githubusercontent.com/Phenrique-DataDev/Native-sdd/v1.0.36/onboarding/bootstrap.ps1) } -Ref main"
+iex "& { $(irm https://raw.githubusercontent.com/Phenrique-DataDev/Native-sdd/v1.0.37/onboarding/bootstrap.ps1) } -Ref main"
 ```
 
 ```bash
-# Linux — sem flags
-curl -fsSL https://raw.githubusercontent.com/Phenrique-DataDev/Native-sdd/v1.0.36/onboarding/bootstrap.sh | bash
+# Linux e macOS — sem flags
+curl -fsSL https://raw.githubusercontent.com/Phenrique-DataDev/Native-sdd/v1.0.37/onboarding/bootstrap.sh | bash
 
 # com flags do install.sh: `bash -s --` repassa os args ao script vindo do pipe
-curl -fsSL https://raw.githubusercontent.com/Phenrique-DataDev/Native-sdd/v1.0.36/onboarding/bootstrap.sh | bash -s -- --check
+curl -fsSL https://raw.githubusercontent.com/Phenrique-DataDev/Native-sdd/v1.0.37/onboarding/bootstrap.sh | bash -s -- --check
 
 # branch main em vez da última release (opt-in explícito)
-curl -fsSL https://raw.githubusercontent.com/Phenrique-DataDev/Native-sdd/v1.0.36/onboarding/bootstrap.sh | bash -s -- --ref main
+curl -fsSL https://raw.githubusercontent.com/Phenrique-DataDev/Native-sdd/v1.0.37/onboarding/bootstrap.sh | bash -s -- --ref main
 ```
 
 > **Três URLs, papéis distintos:** as URLs acima (`raw.githubusercontent.com/...`) servem o
 > **texto do script** de bootstrap — é o que você cola no terminal. A URL é **fixada na tag** da
 > release (`.../vX.Y.Z/onboarding/bootstrap.*`), então um push na `main` não muda o que você executa.
-> Não há verificação de hash: o texto e o conteúdo vêm do mesmo repositório, e um hash publicado ao lado
-> cobriria corrupção, não um repositório comprometido.
+> O texto do script não tem hash para conferir; o pacote que ele baixa, sim.
 > Por dentro, o script pergunta a última release a `api.github.com/repos/Phenrique-DataDev/Native-sdd/releases/latest`
-> e baixa o **conteúdo do repositório** daquela tag por outra URL
-> (`codeload.github.com/Phenrique-DataDev/Native-sdd/.../refs/tags/<tag>`; com `-Ref`/`--ref`,
-> `refs/heads/<branch>`). HTTPS em toda a cadeia; sem `sudo` oculto; o temporário é removido ao
+> e baixa o pacote anexado a ela (`releases/download/<tag>/native-sdd-<tag>`), abortando se o SHA-256
+> não bater. Com `-Ref`/`--ref`, baixa a branch por `codeload.github.com/.../refs/heads/<branch>`, que
+> não tem hash para conferir. HTTPS em toda a cadeia; sem `sudo` oculto; o temporário é removido ao
 > final, mesmo em falha.
 
 > **Se a API do GitHub falhar** (limite anônimo de 60 consultas/hora por IP, rede, espelho sem
 > release), o bootstrap **para com erro** e sugere o `-Ref main`/`--ref main` — ele nunca troca a
 > release pela `main` por conta própria.
 
-> **Limitação conhecida:** não há verificação de checksum/assinatura do conteúdo baixado — a
-> confiança é a mesma de qualquer instalador `curl\|bash`/`irm\|iex` (HTTPS + a URL ser realmente do
-> GitHub). Se preferir, dá pra abrir o `bootstrap.ps1`/`bootstrap.sh` pela URL acima e ler antes de
+> **Limitação conhecida:** o SHA-256 vem do mesmo GitHub que serve o pacote. Ele pega download
+> corrompido ou trocado no caminho, não um repositório comprometido, e não há assinatura. Se preferir, dá pra abrir o `bootstrap.ps1`/`bootstrap.sh` pela URL acima e ler antes de
 > colar no terminal.
 
 **Pré-requisito real:** `winget` (App Installer). Se faltar, o script aponta
@@ -190,26 +196,19 @@ merge de `.json` do instalador.
 .\onboarding\new-project.ps1 -Path C:\dev\x -Profile full
 ```
 
-> **`-Profile mvp` (default desde 2026-09-19) · `full`.** O `mvp` entrega o **núcleo**
-> (`workflow-sdd`, `project-context`, `cli-first`, `tooling`) mais o predicado do
-> `/complementary-repos` e as 2 rules de área (`docs-first`, `kb-taxonomy`, que têm `paths:` e custam
-> 0 de always-on), dos hooks instala o `curation-nudge` e o `complementary-repo-guard` (o
-> backstop read-only do `/complementary-repos`, que entra junto com o command), e não entrega
-> `/orchestrate`, `/max`, `/peers` (o hook `peer-heartbeat`, que o alimenta, fica fora) nem as
-> posturas da orquestração. O `full`
-> entrega tudo — **~19,3k tokens** de always-on do produto contra **~14,0k** do `mvp` (sem contar o
-> seu `~/.claude`), medidos com `tools/rules-budget.ps1` em 2026-12-24: economia de **~10k chars
-> (~5k tokens)** por sessão.
+> **`-Profile mvp` (default) · `full`.** O `mvp` entrega as rules do **núcleo** (`workflow-sdd`,
+> `project-context`, `cli-first`, `tooling`), o predicado do `/complementary-repos` e as 2 rules de área
+> (`docs-first`, `kb-taxonomy`, que têm `paths:` e custam 0 de always-on); dos hooks, o `curation-nudge`,
+> o `supplement-hint` e o `complementary-repo-guard`. Não entrega `/orchestrate`, `/max`, `/peers` nem as
+> posturas da orquestração. O `full` entrega tudo: **~19,2k tokens** de always-on do produto contra
+> **~13,9k** do `mvp` (sem contar o seu `~/.claude`), medidos com `tools/rules-budget.ps1` em 2026-12-29:
+> economia de **~10k chars (~5k tokens)** por sessão.
 >
-> **Por que o default trocou.** Três medições independentes, e juntas elas dissolvem o trade-off que
-> sustentava o `full`: em 9 tarefas pareadas ele custou **+32,9%** com obediência **idêntica** às três
-> regras do núcleo (e com *menos* turnos — 26 contra 32); em fan-out de subagentes, **+40% por
-> subagente**, porque 73% do bloco always-on se propaga a cada um; numa tarefa pequena, **3,6×** o
-> custo para entregável equivalente. Não é "mais barato, porém menos disciplina": a disciplina medida
-> é a mesma.
+> **Por que o `mvp` é o default.** Em 9 tarefas pareadas o `full` custou **+32,9%** com obediência
+> **idêntica** às três regras do núcleo; em fan-out de subagentes, **+40% por subagente**; numa tarefa
+> pequena, **3,6×** o custo para entregável equivalente ([medições](MEDICOES.md)).
 >
-> **E o escopo do número, porque ele não vale para tudo.** O imposto é fixo e o denominador cresce —
-> o overhead do `full` cai conforme a sessão fica grande:
+> O imposto é fixo, então o overhead do `full` cai conforme a sessão fica grande:
 >
 > | Contexto por turno | Overhead do `full` | Leitura |
 > |---|---|---|
@@ -219,9 +218,8 @@ merge de `.json` do instalador.
 > | 300k tok | 6,9% | refactor amplo, sessão longa |
 > | 600k tok | **3,5%** | trabalho de escala empresarial |
 >
-> A coluna da direita é projeção aritmética a partir das sessões medidas, não medição — e ela **não**
-> cobre fan-out, onde o imposto volta como multiplicador. Em sessão grande sem fan-out, este eixo
-> deixa de decidir: escolha `full` pela disciplina que você quer, não pelo custo.
+> A tabela é projeção aritmética a partir das sessões medidas, e **não** cobre fan-out, onde o imposto
+> volta como multiplicador. Em sessão grande sem fan-out, escolha pelo que você quer usar, não pelo custo.
 >
 > **O que o `mvp` NÃO corta, de propósito:** o **pre-commit anti-segredo** (`.githooks/`) continua —
 > é a única peça de segurança do scaffold, e MVP é justo onde se commita segredo com pressa. O perfil
@@ -246,14 +244,14 @@ merge de `.json` do instalador.
 > sai com rc=0, o arquivo grande não vai, e o clone seguinte falha com
 > `smudge filter lfs failed` (`remote missing object`). Com o hook, o arquivo chega inteiro.
 
-> **Atalho global:** o `install.ps1` registra a função `New-SddProject` (alias `nsp`) no
-> seu `$PROFILE` do PowerShell 7. Depois de reabrir o terminal, basta
+> **Atalho global:** o instalador registra o `nsp` no perfil do seu shell: no Windows, o
+> `$PROFILE` do PowerShell 7 (alias de `New-SddProject`); no Linux e no macOS, o rc do bash, do zsh e do fish. Depois de reabrir o terminal, basta
 > `nsp C:\dev\meu-projeto -Git -Open` de qualquer lugar — sem digitar o caminho do script.
 > O flag `-Open` abre o VS Code no projeto ao terminar (se o `code` estiver no PATH); cada projeto gerado grava
 > `.claude/.scaffold-version` (**versão** do template + commit do framework) — é o baseline que
 > permite responder "meu projeto está quantas versões atrás?" e o que `-Update` usa para comparar.
 
-O que chega no projeto (contagens de 2026-10-15; `+ full` é o que só o perfil `full` acrescenta):
+O que chega no projeto (contagens de 2026-12-29; `+ full` é o que só o perfil `full` acrescenta):
 
 ```text
 AGENTS.md            contrato canônico p/ qualquer agente (Claude, Codex…)
@@ -262,10 +260,10 @@ CLAUDE.md            aponta p/ AGENTS.md + específico do Claude Code
 ├── rules/           mvp (7): workflow-sdd · project-context · cli-first · tooling · complementary-repos
 │                    · docs-first e kb-taxonomy (condicionais, `paths:`)
 │                    + full (5): agent-routing · orchestration · documentation · artifact-first · semantic-search
-├── commands/        mvp 27 (fases SDD, curadoria, verificação, modos) · + full: /orchestrate /max /peers
+├── commands/        mvp 26 (fases SDD, curadoria, verificação, modos) · + full: /orchestrate /max /peers
 ├── agents/          12 experts de papel (explorer, code-reviewer, test-writer…) + AGENT_MAP.md
 ├── skills/          5 internas: decision-preview · page-to-markdown · grill-me · handoff · visual-check
-├── postures/        protocolos lidos sob demanda (mvp 5 · full 8)
+├── postures/        protocolos lidos sob demanda (mvp 6 · full 10)
 ├── hooks/           curation-nudge · complementary-repo-guard · supplement-hint · + full: peer-heartbeat
 ├── kb/              base de conhecimento (4 camadas, começa vazia)
 └── sdd/             templates das fases + features/ reports/ archive/
@@ -296,15 +294,21 @@ do contexto.
 
 ## 5. Executar com SDD
 
-Features maiores passam por **5 fases sequenciais**; cada uma consome o artefato da anterior.
-O Brainstorm sai quando o pedido já traz os requisitos. Tarefa pequena, bug, upgrade, performance e refactor
-usam o **Dev Loop**.
+A feature passa pelas fases que faltam decidir; cada uma consome o artefato da anterior. O Brainstorm sai quando o
+pedido já traz os requisitos, e o Design, quando não há decisão de arquitetura. Pedido com as regras já escritas,
+bug, upgrade, performance e refactor usam o **Dev Loop**.
+
+> **Dá para abrir sessão nova entre as fases** (`/clear`): cada command recebe o caminho do documento da fase
+> anterior, que leva o que a próxima precisa. O que ficou só na conversa se perde. Vale sobretudo no Haiku 5.5,
+> que cobra 5 vezes mais por chamada com mais de 100 mil tokens de contexto. **Estimado**, sem execução que o
+> confirme: de 35% a 55% menos no custo do ciclo, abrindo sessão nova no `/build` e no `/sdd-ship`. Em modelo de
+> preço único, a mesma conta dá quase zero.
 
 | Fase | Command | Artefato gerado |
 |------|---------|-----------------|
 | 0. Brainstorm | `/brainstorm` | `.claude/sdd/features/BRAINSTORM_<FEATURE>.md` |
-| 1. Define | `/define` | `.claude/sdd/features/DEFINE_<FEATURE>.md` (gate: Clarity Score ≥ 12/15) |
-| 2. Design | `/spec` | `.claude/sdd/features/DESIGN_<FEATURE>.md` |
+| 1. Define | `/define` | `.claude/sdd/features/DEFINE_<FEATURE>.md` (gate: nenhuma lacuna que mude valor, permissão ou dado sem resposta) |
+| 2. Design, se houver arquitetura a decidir | `/spec` | `.claude/sdd/features/DESIGN_<FEATURE>.md` |
 | 3. Build | `/build` | código + `.claude/sdd/reports/BUILD_REPORT_<FEATURE>.md` |
 | 4. Ship | `/sdd-ship` | `.claude/sdd/archive/<FEATURE>/SHIPPED_<DATE>.md` |
 
@@ -312,34 +316,15 @@ Atalhos fora do ciclo completo:
 
 | Command | Quando |
 |---------|--------|
-| `/dev` | Tarefa pequena, script de um arquivo ou protótipo (sem as 5 fases) |
+| `/dev` | Nada falta decidir: ajuste, script, protótipo ou funcionalidade com as regras já escritas |
 | `/review-diff` | Revisar um PR (`/review-diff <n>`) ou o diff atual da branch |
 
-> ### As fases SDD exigem sessão INTERATIVA — e isto é do harness, não nosso
->
-> Todo artefato de fase mora em `.claude/`, e o Claude Code trata esse caminho como **arquivo
-> sensível**: fora de uma sessão interativa a escrita ali é **negada**. Na prática, `claude -p
-> "/define ..."` roda, produz o conteúdo certo e **não consegue gravar** — o mesmo vale para
-> `/setup` e para o STATE do `/orchestrate`. Só `/dev` completa, porque escreve código normal.
->
-> **Medido em 2026-09-19, quatro sessões, e as duas saídas óbvias não funcionam:**
->
-> | O que se tenta | Resultado |
-> |---|---|
-> | `--permission-mode acceptEdits` (ou `dontAsk`) | negado |
-> | `permissions.allow` no `settings.json` do projeto | **ignorado**: *"this workspace has not been trusted"* — e projeto recém-criado nunca passou pelo trust dialog |
-> | idem, com o trust aceito | `Write(...)` **não é regra válida** para arquivo (*"only `Edit(path)` rules are"*); com `Edit(.claude/**)` válido, a escrita **continua negada** |
-> | `--dangerously-skip-permissions` | **grava** — é o caminho documentado pelo próprio Claude Code para escrever em `.claude/` |
->
-> **O que isso significa para você:** rode as fases SDD numa sessão interativa (o caminho normal).
-> Se precisar de automação — agendar uma fase, rodar em lote, CI —, a flag é a saída, e a decisão de
-> usá-la é **sua**: ela desliga as confirmações de tudo, não só de `.claude/`. O `/orchestrate` tem
-> uma saída própria e mais barata: quando o `Write` do STATE é negado, ele **cai para
-> `.sdd-orchestration/`** na raiz e anuncia o desvio, em vez de morrer no meio.
->
-> **Não entregamos uma allowlist no scaffold de propósito** — seria inerte (as duas linhas do meio
-> da tabela), e afrouxar escrita em `.claude/` por padrão é decisão de segurança que não cabe a um
-> template tomar pelo usuário.
+> **As fases SDD pedem sessão interativa.** Os artefatos moram em `.claude/`, que o Claude Code trata como
+> caminho sensível: em `claude -p "/define ..."` o conteúdo sai, mas a escrita é negada (o `/setup` também).
+> `/dev` completa, porque escreve código normal. `acceptEdits`, `dontAsk` e allowlist no `settings.json` não
+> resolvem (medido em 2026-09-19); só `--dangerously-skip-permissions` grava, e ela desliga as
+> confirmações de tudo, então a decisão de usá-la em lote ou CI é sua. O `/orchestrate`, quando a escrita é
+> negada, usa `.sdd-orchestration/` na raiz e avisa.
 
 ### Subagents
 

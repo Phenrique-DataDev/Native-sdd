@@ -1,13 +1,11 @@
 ﻿<#
 .SYNOPSIS
-    Gate + estado do H2 (/orchestrate): valida o resultado de uma task (gate determinístico) e
+    Gate + estado do /orchestrate: valida o resultado de uma task (gate determinístico) e
     deriva o estado resumível da orquestração a partir de um arquivo STATE. Sem engine — invocar/
     aguardar/paralelizar/resume é a ferramenta Agent nativa, conduzida pelo líder em runtime.
 
 .DESCRIPTION
-    Funções puras (read-only, determinísticas) usadas pela validação automática do H2 e pelo
-    comando em runtime. Espelham o PADRÃO do G1 (tools/init.ps1: Get-CurationStatus /
-    Test-CurationReadiness / Format-CurationReport) — molde, não dot-source.
+    Funções puras (read-only, determinísticas), salvo o ledger do predicado (Add-OrchestrationModeCall).
 
       ConvertFrom-OrchestrationState -> [pscustomobject[]]  { Id; Title; Dod; Model; Type; Deps[]; Status }
       Get-OrchestrationStatus       -> [pscustomobject]     { Objective; Total; Passed; Failed; Pending; Awaiting; IgnoredLines; Tasks[]; ReadyTasks[]; AwaitingApproval[]; NextTask }
@@ -37,14 +35,11 @@ function ConvertFrom-OrchestrationState {
         ver orchestration.md). Item sem `id` é ignorado. `deps` inline `[a, b]`. Read-only.
         -StatePath ausente/inexistente -> @() (não lança).
         `type` ausente/desconhecido -> 'agent' (retrocompat: STATE antigo continua carregando).
-        `output` ausente -> '' (idem). Ele guarda ONDE a saida bruta do subagente foi gravada; o
-        parser precisa conhece-lo mesmo sem usa-lo, senao cada linha `output:` viraria uma
-        "linha nao reconhecida" e o painel acusaria perda de task que nao houve.
-        `method` ausente -> '' (idem). Guarda COMO atacar a task -- o campo do pacote de contexto
-        que faltava (ORQUESTRA_PRESCREVE_TOPOLOGIA). Ele existe no STATE, e nao so na mensagem de
-        invocacao, porque a retomada le o STATE e nao a memoria da conversa: metodo decidido no
-        Passo 2 e nao gravado morre no primeiro `resume`. Mesma razao de `output`, mesma armadilha:
-        ensinar o parser vem ANTES de pedir o campo na doc.
+        `output` ausente -> '' (idem): ONDE a saída bruta do subagente foi gravada.
+        `method` ausente -> '' (idem): COMO atacar a task. Fica no STATE porque a retomada lê o STATE,
+        não a memória da conversa.
+        Campo novo no schema entra ANTES neste parser: sem isso, conta como linha não reconhecida e o
+        painel acusa perda de task que não houve.
     .PARAMETER IgnoredLines
         [ref] opcional que recebe a CONTAGEM de linhas sob `tasks:` que não casaram nenhum campo
         conhecido. O parser ignora o que não entende — e uma linha malformada (indentação errada,
@@ -155,24 +150,15 @@ function Get-OrchestrationStatus {
 
         STATE que não carregou (path ausente/inexistente, ou arquivo sem task nenhuma) -> NextTask
         'no-state', NUNCA 'done'. "Não consegui ler o STATE" e "a orquestração terminou" são fatos
-        opostos, e o segundo faz o líder parar de orquestrar. É o mesmo modo de falha que a contagem
-        não-terminal abaixo corrige por dentro (status desconhecido sumindo das contagens), só que
-        pela porta de fora: slug errado no nome, cwd diferente, pasta ainda não criada ou path em
-        formato que o PowerShell não resolve davam todos 'done' com 0/0.
+        opostos, e o segundo faz o líder parar de orquestrar.
     .OUTPUTS
         [pscustomobject] { Objective; Total; Passed; Failed; Pending; Awaiting; IgnoredLines; Tasks[]; ReadyTasks[]; AwaitingApproval[]; MissingOutputs[]; NextTask }
         NextTask: <id despachável> | 'awaiting-approval' | 'blocked' | 'done' | 'no-state'.
     .NOTES
-        POR QUE `MissingOutputs` É AVISO E NÃO GATE (2026-08-26). O texto final de um subagente
-        **não está no transcript** — ele chega pela notificação da task e morre com a sessão.
-        Duas perdas medidas neste laboratório, por caminhos diferentes: rodada 8, transcript de
-        subagente com 0 bytes (a métrica primária da rodada ficou sem instrumento); rodada 9, o
-        relatório do revisor do braço `M9` teve de ser reconstruído à mão a partir das citações.
-        O dano é **recuperável e assimétrico**: reprovar o gate por falta de `output` pararia uma
-        orquestração inteira por um arquivo que talvez nem devesse existir (task trivial), enquanto
-        avisar custa uma linha no painel que o líder já lê. A disciplina mora na postura
-        (§Ciclo do líder, passo 2.3: persistir ANTES de julgar); isto é o backstop que a torna
-        visível em vez de silenciosa.
+        `MissingOutputs` é AVISO, não gate. O texto final de um subagente não está no transcript: chega
+        pela notificação da task e some com a sessão. Reprovar por falta de `output` pararia a
+        orquestração por um arquivo que talvez nem devesse existir (task trivial); avisar custa uma
+        linha no painel. A regra (persistir ANTES de julgar) mora na postura, §Ciclo do líder.
     #>
     [CmdletBinding()]
     param([AllowNull()][string]$StatePath)
@@ -295,58 +281,30 @@ function Get-OrchestrationMode {
         Decide o REGIME antes de decompor: 'solo' | 'minimo' (+worktree/+checkpoint) | 'completo'.
         Puro, sem I/O.
 
-        O gatilho anterior ("objetivo que se decompõe em >=3 tasks com dependências") era
-        AUTO-REFERENTE: quem julgava se decompõe era o líder que já queria decompor — qualquer
-        objetivo passa. `workflow-sdd.md` §Match the Form to the Failure manda amarrar comportamento
-        condicional a um PREDICADO OBSERVÁVEL; este é o observável.
-
-        Medido (ORCHESTRATE_BASELINE, rodada 1, 2026-08-11): na carga que cabia num só contexto,
-        solo / 3x-sequencial / orquestrado marcaram os MESMOS 19/20, a 1x / 2,9x / 5,1x de tokens.
-        Orquestrar sem fronteira material não compra qualidade — compra custo.
+        O regime sai de um PREDICADO OBSERVÁVEL, e não de "o objetivo se decompõe em N tasks?": quem
+        julga isso é o líder que já quer decompor. Orquestrar sem fronteira material custa mais e não
+        compra qualidade; os números estão em postures/orchestration.md §O registro das medições.
 
     .PARAMETER Disciplines
         Disciplinas DISTINTAS que o objetivo toca (ex.: 'code','data','infra','doc','ui').
         Contagem >= 2 pede REVISÃO (modo mínimo). Não é fronteira de decomposição: contar disciplinas
-        não mede se o trabalho cabe — medido e reprovado na rodada 2.
+        não mede se o trabalho cabe.
     .PARAMETER FitsSingleContext
         $true se o material necessário (arquivos a ler + a produzir) cabe no contexto de UM agente.
-        $false é a ÚNICA fronteira de máquina de estado que sobrou: é a hipótese que a orquestração
-        de fato afirma.
-
-        SOZINHO ELE NÃO ABRE MAIS O 'completo' — precisa de -ReductionAttempted. Motivo em uma frase:
-        este parâmetro é AUTO-RELATO, e auto-relato foi exatamente o defeito que o gatilho anterior
-        tinha. Ver a nota do -ReductionAttempted.
+        $false é a ÚNICA fronteira de máquina de estado, mas é auto-relato: sozinho não abre o
+        'completo', precisa de -ReductionAttempted.
     .PARAMETER ReductionAttempted
         $true se a REDUÇÃO já foi tentada e falhou: você escreveu (ou tentou escrever) a ferramenta
         que resolveria o material e ela não deu conta. É o que destrava o 'completo'.
 
-        POR QUE ISTO EXISTE, e é o defeito que a correção anterior não pegou. O gatilho pré-2026-08-11
-        (">=3 tasks com dependências") foi trocado por ser AUTO-REFERENTE: quem julgava se decompõe era
-        o líder que já queria decompor. Mas -FitsSingleContext é auto-relato pela MESMA porta — quem
-        informa $false é o mesmo líder, e nada o contradiz. Trocou-se o nome da pergunta, não a
-        natureza dela; a prova é que a doc precisava pedir por escrito "antes de informar $false,
-        pergunte se um script resolveria", que é regra sem mecanismo no meio do que se anunciava como
-        mecanismo. Em nove rodadas do ORCHESTRATE_BASELINE o predicado nunca ganhou apoio — não havia
-        o que apoiar: era uma opinião com tipo [bool].
-
-        POR QUE A PERGUNTA É ESTA e não "quantos bytes tem o material". Rodada 3 (2026-08-11): três
-        corpora construídos para NÃO caber, os três derrotados pelo mesmo mecanismo — o agente acha a
-        estrutura do material e escreve ~100 linhas de parser. O pior deles (1200 funções únicas,
-        186k tok, defeitos a 1%) saiu 1230/1230 no braço SOLO, a 78k tokens, parseando docstrings.
-        VOLUME NÃO É A PERGUNTA; IRREDUTIBILIDADE É — e por isso a função não mede o material sozinha:
-        medir daria volume, que é justamente a métrica reprovada. Irredutibilidade não é computável;
-        "você tentou reduzir?" é um fato que o chamador tem ou não tem.
-
-        Rodada 9 (2026-08-25), a única que exerceu a fronteira: mesmo corpus, mesmo juiz, Opus nos três
-        braços — recall 1/14 (solo) · 0/14 (mínimo) · 1/14 (particionado), com o particionado gastando
-        4,5x. Não comprou recall. É o que sustenta cobrar um fato antes de liberar o regime caro.
+        VOLUME NÃO É A PERGUNTA; IRREDUTIBILIDADE É. Corpora feitos para não caber num contexto caíram
+        para ~100 linhas de parser (o pior, 1200 funções e 186k tokens, saiu 1230/1230 no braço solo), e
+        no único caso que exerceu a fronteira o regime particionado empatou em recall (1/14 contra 1/14)
+        gastando 4,5x. Irredutibilidade não é computável; "você tentou reduzir?" é um fato que o
+        chamador tem ou não tem, e por isso é ele que destrava o regime caro.
     .PARAMETER IsolationRequired
-        $true se tasks escrevem nos MESMOS arquivos em paralelo. Exige WORKTREE — não exige máquina
-        de estado, e por isso NÃO escala para 'completo'. Rodada 4 (2026-08-11), carga canônica do
-        isolamento (8 tarefas independentes tocando os mesmos dois arquivos): nem o braço paralelo
-        sem isolamento nem o isolado+merge usaram STATE ou gate — foi paralelismo puro, e a colisão
-        real que houve foi ruidosa e recuperável. Em quatro rodadas a máquina de estado nunca foi
-        necessária. Limite da evidência: n=1, e o conflito testado foi append em arquivo pequeno.
+        $true se tasks escrevem nos MESMOS arquivos em paralelo. Exige WORKTREE, não máquina de
+        estado, e por isso NÃO escala para 'completo'.
     .PARAMETER OutwardAction
         $true se o objetivo inclui ação outward (publicar, enviar, deploy, PR, push em repo público)
         — exige PARADA para o humano. Não escala para 'completo': a parada é barata, o STATE é caro.
@@ -378,32 +336,16 @@ function Get-OrchestrationMode {
         Disciplines       = $distinct
         FitsSingleContext = $FitsSingleContext
         ReductionAttempted = $ReductionAttempted
-        # Nasce SEMPRE, vazia quando nao houve negativa: propriedade que so existe as vezes LANCA
-        # sob Set-StrictMode, e todo command que dot-sourceia tools/ roda com ele ligado
-        # (rules/tooling.md). Consumidor nao deveria precisar de um Test-Path de propriedade.
+        # Nasce SEMPRE, vazia quando não houve negativa: propriedade que só existe às vezes LANÇA
+        # sob Set-StrictMode.
         CompletoNegado = ''
         IsolationRequired = $IsolationRequired
         OutwardAction     = $OutwardAction
     }
 
-    # A ÚNICA fronteira de máquina de estado: o material não cabe no contexto de um agente. É a
-    # hipótese que a orquestração de fato afirma, e a única coisa que o modo mínimo não contorna.
-    #
-    # A contagem de disciplinas NÃO está aqui — ela sozinha foi medida e reprovou. Rodada 2 do
-    # ORCHESTRATE_BASELINE (2026-08-11), carga de 3 disciplinas (code/data/doc): o ciclo completo
-    # (6 agentes, 363k tok) e o modo mínimo (3 agentes, 167k tok) marcaram o MESMO 24/25 no juiz
-    # cego. As 3 tasks extras não compraram um único check. Disciplina é sinal de que há revisão a
-    # fazer — não de que há trabalho que não cabe.
-    #
-    # O ISOLAMENTO também saiu daqui, e pela mesma régua (rodada 4, 2026-08-11): na carga canônica
-    # de escrita concorrente — 8 tarefas nos mesmos dois arquivos — nem o braço paralelo nem o
-    # isolado usaram STATE ou gate. O que a fronteira exige é worktree, e worktree é barato; STATE
-    # de N tasks é caro. Acoplar os dois repete a forma que a fronteira outward tinha antes do campo
-    # 01: cara amarrada ao barato. Em quatro rodadas a máquina de estado nunca foi necessária.
-    # ...mas 'não cabe' é AUTO-RELATO, e auto-relato foi o defeito do gatilho anterior. O regime caro
-    # exige o fato que a rodada 3 mostrou ser o único relevante: a redução foi tentada e falhou. Sem
-    # ele, cai para o que os demais sinais derem — o material continua grande, e continua sendo
-    # provável que ~100 linhas de parser o resolvam.
+    # A ÚNICA fronteira de máquina de estado: o material não cabe no contexto de um agente E a redução
+    # foi tentada e falhou. Disciplinas pedem revisão e isolamento pede worktree: os dois são baratos e
+    # não puxam STATE. Sem a tentativa de redução, cai para o que os demais sinais derem.
     if (-not $FitsSingleContext -and -not $ReductionAttempted) {
         $signals.CompletoNegado = 'reducao-nao-tentada'
     }
@@ -420,16 +362,8 @@ function Get-OrchestrationMode {
         }
     }
 
-    # Sufixos do modo mínimo: mecanismos ORTOGONAIS e baratos. Cada um nomeia UMA coisa que o par
-    # executor+revisor não faz sozinho — isolar escrita concorrente; parar para o humano — e nenhum
-    # deles pede máquina de estado. Compõem em vez de disputar: fazer um vencer o outro descartaria
-    # o mecanismo do perdedor, que é justamente o erro que 'outward -> completo' cometia.
-    #
-    # Observado em uso real (campo 01, 2026-08-11, setup-rustdesk): o trabalho terminou em push,
-    # PR e merge num repositório PÚBLICO — outward inequívoco — e eram 53 linhas, nenhuma de
-    # código. `completo` teria cobrado STATE e gate por task para isso. O que a ação outward de
-    # fato exigiu foram dois checkpoints (escolha da licença; autorização do PR/merge), e o ciclo
-    # rodou como 'minimo' com essas duas paradas.
+    # Sufixos do modo mínimo: mecanismos ORTOGONAIS e baratos (isolar escrita concorrente; parar para o
+    # humano). Compõem em vez de disputar: fazer um vencer o outro descartaria o mecanismo do perdedor.
     $sufixos = @()
     $porques = @()
     # Quando o 'completo' foi negado por falta do fato, o líder tem de saber DISSO — senão lê o
@@ -454,10 +388,7 @@ function Get-OrchestrationMode {
         }
     }
 
-    # Sem fronteira estrutural. O revisor fresh-context COM CHECKLIST se paga e é barato:
-    # medido na rodada 2, o modo mínimo empatou com o ciclo completo (24/25) a 46% do custo, e o
-    # checklist custou +10% no revisor. O que se paga é a revisão com repertório externo; o que
-    # cobra é a decomposição em N tasks.
+    # Sem fronteira estrutural: o que se paga é a revisão com repertório externo, não a decomposição.
     if ($distinct.Count -ge 2) {
         return [pscustomobject]@{
             Mode    = 'minimo'
@@ -480,31 +411,11 @@ function Get-OrchestrationStateDir {
         `.claude/sdd/orchestration/`, ou o fallback `.sdd-orchestration/` na raiz do projeto.
 
     .DESCRIPTION
-        POR QUE EXISTE (auditoria externa da v0.10.61, Anexo E.3). Medido: o líder leu as duas
-        posturas, rodou o predicado, recebeu `completo`, montou o STATE e tentou gravá-lo —
-        `Write` negado, porque `.claude/` é caminho protegido do harness. Ele respeitou a negação
-        (correto), não contornou por Bash (correto) e parou **antes do primeiro `Agent`**. Saldo:
-        US$ 0,4170 e ZERO arquivo, contra US$ 0,5589 e quatro arquivos do mesmo objetivo sem
-        comando nenhum. Todo o protocolo — STATE no Passo 2, saída bruta no Passo 3.3 — atravessa
-        `.claude/`.
+        Fora de sessão interativa, o harness nega a escrita em `.claude/` (caminho protegido): a
+        `permissions.allow` do projeto não resolve, e só `--dangerously-skip-permissions` grava, decisão
+        que é do usuário. Sem o fallback, a cadeia morreria no Passo 2, antes do primeiro `Agent`.
 
-        A CORREÇÃO QUE O RELATÓRIO PROPUNHA NÃO FUNCIONA, e isso foi MEDIDO em 2026-09-19, em
-        quatro sessões `claude -p`:
-          A) scaffold como entregue                        -> negado
-          B) + `permissions.allow` no settings.json        -> a allowlist é IGNORADA:
-             "Ignoring N permissions.allow entries: this workspace has not been trusted" — e um
-             projeto recém-criado NUNCA passou pelo trust dialog, que é justamente o caso de uso
-          C) + trust aceito                                -> `Write(...)` nem é regra válida para
-             arquivo ("only Edit(path) rules are"), e com `Edit(.claude/**)` válido a escrita
-             CONTINUA negada: a proteção de arquivo sensível vence a allowlist
-          D) `--dangerously-skip-permissions`              -> escreveu
-        Ou seja: entregar a allowlist no scaffold seria inerte em dois níveis. O caminho
-        não-interativo documentado é a flag — e é do usuário decidir usá-la, não nossa.
-
-        O que ESTE fallback compra: a cadeia deixa de morrer no Passo 2. `.sdd-orchestration/` é
-        área de ARTEFATO DE TRABALHO, não de configuração, e fica fora de `.claude/` de propósito.
-        Custa espalhar estado do SDD para fora da pasta que o organiza — por isso o preferido
-        continua sendo o canônico, e o fallback é anunciado, nunca silencioso.
+        O preferido continua sendo o canônico; o fallback é anunciado, nunca silencioso.
     .OUTPUTS
         [pscustomobject] { Path; IsFallback; Canonical }
     #>
@@ -538,22 +449,12 @@ function Add-OrchestrationModeCall {
         Registra UMA chamada de Get-OrchestrationMode (entrada + Mode devolvido) no ledger.
 
     .DESCRIPTION
-        POR QUE ISTO EXISTE, E POR QUE MORA AQUI E NÃO DENTRO DO PREDICADO (auditoria externa da
-        v0.10.61, 2026-09-19). Medido em sessão real: o líder rodou
-        `Get-OrchestrationMode -Disciplines @('doc') -FitsSingleContext $false -ReductionAttempted $true`
-        e recebeu `completo`; rodou A MESMA função de novo com `-FitsSingleContext $true`, recebeu
-        `solo`, e foi o `solo` que chegou ao usuário — com a justificativa "o completo também exige
-        `-FitsSingleContext $false`, e esse eu não consigo afirmar". A justificativa é razoável; o
-        que não existia era mecanismo. Nada no caminho registrava que houve duas chamadas com
-        respostas opostas, e quem lê a `Reason` acredita estar vendo um veredito de máquina.
+        O predicado é determinístico; a entrada dele, não: o líder pode chamá-lo de novo com um sinal
+        trocado e reportar só o segundo veredito. O ledger deixa o rastro, e o painel acusa a
+        divergência. Mora no CHAMADOR para Get-OrchestrationMode continuar pura e sem I/O.
 
-        O `.SYNOPSIS` de `Get-OrchestrationMode` declara a função PURA e sem I/O, e essa propriedade
-        é o que a torna testável e previsível — gravar lá dentro a quebraria. Por isso o ledger é do
-        CHAMADOR: o command registra, o painel acusa.
-
-        E ele REGISTRA, não trava. Travar a segunda chamada impediria o caso legítimo (o líder
-        descobre um fato novo e corrige um sinal) para pegar o caso ruim. O que faltava não era
-        impedir o re-roll — era que ele deixasse rastro.
+        Ele REGISTRA, não trava: travar a segunda chamada impediria o caso legítimo de um fato novo
+        corrigir um sinal.
     .OUTPUTS
         [string] caminho do ledger.
     #>
@@ -740,7 +641,7 @@ function ConvertTo-OrchestrationMermaid {
     $lines = [System.Collections.Generic.List[string]]::new()
     if ($Fenced) { $lines.Add('```mermaid') }
     $lines.Add('flowchart TD')
-    # accTitle/accDescr: sintaxe padrão do Mermaid, viram <title>/<desc> do SVG (MERMAID_LEGIVEL_NO_GITHUB).
+    # accTitle/accDescr: sintaxe padrão do Mermaid, viram <title>/<desc> do SVG.
     $lines.Add('  accTitle: Estado do orchestrate')
     $lines.Add("  accDescr: $($tasks.Count) tasks do STATE, uma aresta por dependência; o rótulo e a cor de cada nó dão o estado.")
     $lines.Add('  classDef passed fill:#d7f0dd,stroke:#2e7d32,color:#1b3d20')

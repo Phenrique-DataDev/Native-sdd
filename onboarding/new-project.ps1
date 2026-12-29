@@ -44,31 +44,23 @@
 .PARAMETER Profile
   Perfil do scaffold: mvp (default, desde 2026-09-19) | full.
 
-  mvp   O DEFAULT. Entrega só as rules do NÚCLEO (workflow-sdd, project-context, cli-first, tooling)
-        mais o predicado do /complementary-repos e as 2 rules de área (docs-first, kb-taxonomy, que
-        têm `paths:` e custam 0 de always-on), dos hooks instala o curation-nudge e o
-        complementary-repo-guard (o backstop do /complementary-repos, que entra junto com o command),
-        e não entrega /orchestrate, /max, /peers (o hook que o alimenta fica fora) nem as posturas da
-        orquestração. Economia medida com tools/rules-budget.ps1: ~10k chars
-        (~5k tokens) de contexto always-on — 19.300 tok no full contra 14.046 no mvp, sem o ~/.claude de quem mede (2026-12-24).
-  full  Tudo — o scaffold completo (~19k tokens de rules always-on + os 3 hooks de processo).
-        Opt-in, para projeto que já sabe que vai viver sob SDD por muito tempo.
+  mvp   O DEFAULT. Entrega as rules do NÚCLEO (workflow-sdd, project-context, cli-first, tooling), o
+        predicado do /complementary-repos e as 2 rules de área (docs-first, kb-taxonomy, que têm
+        `paths:` e custam 0 de always-on); dos hooks, o curation-nudge, o supplement-hint e o
+        complementary-repo-guard. Não entrega /orchestrate, /max, /peers nem as posturas da
+        orquestração. São ~10k chars (~5k tokens) a menos de contexto always-on: ~19,2k tok no full
+        contra ~13,9k no mvp (tools/rules-budget.ps1, 2026-12-29, sem o ~/.claude de quem mede).
+  full  Tudo. Opt-in, para projeto que já sabe que vai viver sob SDD por muito tempo.
 
-  POR QUE O DEFAULT TROCOU (auditoria externa da v0.10.61, 2026-09-19). Três medições independentes
-  convergiram, e juntas dissolveram o trade-off que sustentava o full: em 9 tarefas pareadas o full
-  custou +32,9% com obediência IDÊNTICA às três regras do núcleo (e com MENOS turnos, 26 contra 32);
-  em fan-out, +40% por subagente, porque 73% do delta always-on se propaga a cada um; numa tarefa
-  pequena, 3,6x o custo para entregável equivalente. Não é "economiza contexto mas perde disciplina":
-  a disciplina medida é a mesma. Quem quiser o full tem uma flag; quem não sabe o que quer paga menos.
-  O número por tamanho de sessão está no docs/USO.md — em contexto grande o overhead cai a ~3,5%, e aí
-  este eixo deixa de decidir.
+  POR QUE mvp É O DEFAULT: nas medições pareadas o full custou mais (+32,9% em 9 tarefas, +40% por
+  subagente em fan-out) com obediência idêntica às regras do núcleo. O número por tamanho de sessão está
+  no docs/USO.md: em contexto grande o overhead cai a ~3,5%, e aí este eixo deixa de decidir.
 
   O que o mvp NÃO corta (de propósito): o pre-commit anti-segredo (.githooks/) continua — é a única
   peça de segurança do scaffold, e MVP é justo onde se commita segredo com pressa. Os guards
   secret-guard/destructive-guard vivem em ~/.claude (nível de usuário) e são herdados de qualquer jeito.
 
-  O perfil é GRAVADO em .claude/.scaffold-version e o -Update o respeita — sem isso o primeiro
-  upgrade traria de volta tudo que o mvp cortou. Para migrar depois: nsp <path> -Update -Profile full.
+  O perfil é GRAVADO em .claude/.scaffold-version e o -Update o respeita. Para migrar depois: nsp <path> -Update -Profile full.
 
 .PARAMETER Git
   Inicializa git (init + commit inicial) se ainda não for um repositório.
@@ -96,16 +88,16 @@
   .\new-project.ps1 -Path C:\dev\x -Update -Force   # sobrescreve TAMBÉM o customizado (com backup)
 
 .NOTES
-  Depois de criado, abra o Claude Code no projeto e rode /setup para preencher o contexto.
+  Depois de criado, abra o Claude Code no projeto e rode /setup para preencher o contexto (ou /adapt, se o
+  projeto já tem código).
 #>
 [CmdletBinding()]
 param(
     [string]$Path = '.',
     # '$ScaffoldProfile' com Alias 'Profile': o usuário segue digitando `-Profile mvp`, mas a variável
     # NÃO se chama $Profile — isso colidiria com a automática $PROFILE (PSAvoidAssignmentToAutomaticVariable).
-    # Default 'mvp' desde 2026-09-19 — ver o .PARAMETER Profile para as três medições que o trocaram.
-    # Projeto JÁ CRIADO não muda de vida: o -Update herda o perfil do .scaffold-version (linha ~297),
-    # e só um -Profile explícito o altera.
+    # Projeto JÁ CRIADO não muda de perfil: o -Update herda o do .scaffold-version, e só um -Profile
+    # explícito o altera.
     [ValidateSet('full', 'mvp')][Alias('Profile')][string]$ScaffoldProfile = 'mvp',
     [switch]$Update,
     [switch]$Force,
@@ -130,12 +122,9 @@ if ($Help) {
 
 # --- Guarda de runtime: Windows PowerShell 5.1 -> relança em pwsh --------
 # O 5.1 é uma PORTA DE ENTRADA legítima (é o `powershell.exe` que ainda abre por padrão em muita
-# máquina), mas NÃO é um runtime suportado aqui: verificado em 2026-07-16, o script quebra nele
-# (`[string[]]@($null)` -> $null só no 5.1, e o manifest não gravava — projeto sem baseline). Em vez
-# de prometer compatibilidade que nenhum CI cobre, detectamos e reexecutamos tudo em pwsh.
+# máquina), mas NÃO é um runtime suportado: detectamos e reexecutamos tudo em pwsh.
 # Este bloco só é alcançável porque o arquivo tem BOM UTF-8: sem ele o 5.1 lê o script como ANSI e o
-# PARSER morre antes de qualquer linha rodar — inclusive esta. O BOM não é estilo, é o que faz o
-# guard existir. Ver Get-RelaunchArgList em windows/lib.ps1.
+# PARSER morre antes de qualquer linha rodar. Ver Get-RelaunchArgList em windows/lib.ps1.
 if ($PSVersionTable.PSVersion.Major -lt 6) {
     $pwshCmd = Get-Command pwsh -ErrorAction SilentlyContinue
     if (-not $pwshCmd) {
@@ -223,11 +212,9 @@ if (-not $valid.Valid) {
 }
 
 # --- Guarda de aninhamento por nome duplicado -----------------------------
-# `nsp meu-projeto` rodado de DENTRO de 'meu-projeto\' cria 'meu-projeto\meu-projeto' (o -Path é
-# relativo ao cwd). Achado em uso real (2026-07-12): comando copiado/colado sem atenção → a raiz do
-# projeto não é a que o usuário pensa, e o Claude Code carrega dois CLAUDE.md/AGENTS.md. Antes isso
-# passava em silêncio, enterrado em 101 linhas de [OK] baseline. Agora: confirma (interativo) ou
-# recusa (não-interativo, salvo -AllowNested) — nunca cria a estrutura errada sem o usuário saber.
+# `nsp meu-projeto` rodado de DENTRO de 'meu-projeto\' cria 'meu-projeto\meu-projeto' (o -Path é relativo
+# ao cwd), e o Claude Code carrega dois CLAUDE.md/AGENTS.md. Confirma (interativo) ou recusa
+# (não-interativo, salvo -AllowNested): nunca cria a estrutura errada sem o usuário saber.
 $cwd = (Get-Location).Path
 if (-not $Update -and
     -not (Test-Path -LiteralPath $Path -PathType Container) -and
@@ -306,9 +293,7 @@ if ($Update) {
     $prev = Read-ScaffoldVersion -Path $DestRoot
 
     # O -Update HERDA o perfil gravado no projeto, salvo se o usuário pedir outro explicitamente.
-    # Sem isto, um `nsp <path> -Update` num projeto mvp usaria o default 'full' e traria de volta
-    # todas as rules cortadas — desfazendo a escolha do usuário em silêncio, que é exatamente o tipo
-    # de "upgrade destrutivo" que a v0.8.18 existe para impedir.
+    # Assim o -Update não desfaz em silêncio a escolha de perfil do usuário.
     # PSBoundParameters usa o nome CANÔNICO do parâmetro ('ScaffoldProfile'), não o alias '-Profile':
     # mesmo quando o usuário digita `-Profile mvp`, a chave é 'ScaffoldProfile'.
     if (-not $PSBoundParameters.ContainsKey('ScaffoldProfile')) {
@@ -317,20 +302,16 @@ if ($Update) {
             Write-Step INFO "perfil do projeto: $ScaffoldProfile (do .scaffold-version; use -Profile para mudar)"
         }
         else {
-            # SEM marcador (projeto anterior à v0.8.29) o default NOVO não vale: 'mvp' aqui recortaria
-            # o plano e faria os contratos anunciarem como ausente uma rule que está no disco desde
-            # sempre. A ausência de marcador já é tratada como 'full' pelo Read-ScaffoldVersion; este
-            # ramo é o mesmo fail-safe para quando não há marcador NENHUM.
+            # SEM marcador NENHUM (projeto anterior a ele) o default não vale: 'mvp' recortaria o plano e faria os
+            # contratos anunciarem como ausente uma rule que está no disco. Mesmo fail-safe do Read-ScaffoldVersion.
             $ScaffoldProfile = 'full'
             Write-Step INFO 'sem perfil gravado (projeto anterior à v0.8.29): tratando como full — use -Profile mvp para enxugar'
         }
     }
     if (-not $prev) {
-        # ADOÇÃO (achado no IAIMG, 2026-07-13): projeto scaffolded que nasceu ANTES do marcador (A6).
-        # Recusá-lo deixava o upgrade inútil justamente nos projetos ANTIGOS — os que mais precisam —
-        # e a mensagem antiga ("rode sem -Update") empurrava o usuário para o modo CRIAÇÃO, que
-        # sobrescreve tudo que difere SEM classificar. Adotar é seguro por construção: sem manifest,
-        # todo arquivo que difere cai em 'desconhecido' -> preservado.
+        # ADOÇÃO: projeto scaffolded que nasceu ANTES do marcador. Mandá-lo ao modo CRIAÇÃO sobrescreveria tudo
+        # que difere SEM classificar. Adotar é seguro por construção: sem manifest, todo arquivo que difere cai em
+        # 'desconhecido' -> preservado.
         if (Test-ScaffoldedProject -Path $DestRoot) {
             Write-Step WARN "sem .claude\.scaffold-version, mas isto É um projeto scaffolded (tem .claude\rules\)."
             Write-Step OK   'ADOTANDO: nada que você tenha editado será sobrescrito; o marcador e o manifest são gravados ao fim.'
@@ -395,7 +376,7 @@ if ($Update) {
     $script:UpgradeClass = @{}
     foreach ($p in $upgrade) { $script:UpgradeClass[$p.Rel] = $p.Class }
 
-    # RETIRADAS (v0.8.23): o template deixou de entregar o arquivo. 'removido' = nós entregamos e o
+    # RETIRADAS: o template deixou de entregar o arquivo. 'removido' = nós entregamos e o
     # usuário não mexeu -> sai. 'orfao' = ele editou -> só sai com -Force (e com backup), senão fica.
     $script:UpgradeDelete = @($upgrade |
         Where-Object { $_.Action -eq 'delete' -or ($_.Class -eq 'orfao' -and $Force) } |
@@ -405,17 +386,12 @@ if ($Update) {
     # vira baseline e o próximo -Update a sobrescreve achando que é 'intacto'). Com -Force nada é
     # preservado -> lista vazia.
     #
-    # 'em-dia' NÃO entra aqui, e a distinção importa: o disco já é EXATAMENTE o que o template
-    # entrega, então "o que entregamos" É o hash do disco — registrá-lo é a verdade. Mantendo o hash
-    # ANTIGO (bug até v0.8.21), um arquivo que alguém deixou em dia À MÃO viraria FALSO 'conflito' no
-    # próximo update do template (baseline velho ≠ disco ≠ template novo). Achado ao corrigir o
-    # curation-nudge.ps1 do IAIMG à mão — o merge cirúrgico é justamente o caso que produz isso.
+    # 'em-dia' NÃO entra aqui: o disco já é EXATAMENTE o que o template entrega, então registrar o hash do
+    # disco é a verdade. Manter o antigo daria falso 'conflito' no próximo update.
     #
-    # 'dispensado' ENTRA, embora a ação dele seja 'skip' e não 'hold' (2026-10-13): o arquivo não está
-    # no disco, então fotografar o disco OMITIA a linha — e o próximo update, sem baseline, o via como
-    # 'novo' e o recriava. A recusa do usuário durava um update. Com -Force ele é reescrito e hasheado
-    # como qualquer outro, por isso o -Force o tira daqui.
-    #
+    # 'dispensado' ENTRA, embora a ação dele seja 'skip' e não 'hold': o arquivo não está no disco, então
+    # fotografar o disco omitiria a linha, e o próximo update o veria como 'novo' e o recriaria. Com -Force ele
+    # é reescrito e hasheado como qualquer outro.
     # ForEach-Object e não @(...).Rel: sob Set-StrictMode -Latest, acessar .Rel numa coleção VAZIA lança.
     $script:ManifestSkip = @($upgrade | Where-Object { ($_.Action -eq 'hold' -or $_.Class -eq 'dispensado') -and -not $Force } | ForEach-Object { $_.Rel })
     $script:ManifestPrev = $manifest
@@ -500,8 +476,7 @@ if (-not $map -or @($map).Count -eq 0) {
 else {
     foreach ($item in $map) {
         # No -Update, só escreve o que a classificação liberou ('apply'). O que o usuário customizou
-        # ('hold') é PRESERVADO — antes da v0.8.18 era sobrescrito com backup, o que na prática
-        # significava "seu trabalho vira um .bak-* que ninguém vai reabrir".
+        # ('hold') é PRESERVADO.
         if ($Update -and -not $script:UpgradeApply.ContainsKey($item.Rel)) {
             # A mensagem sai da CLASSE, nunca de "não é apply" — ver $script:UpgradeClass acima.
             $classe = $script:UpgradeClass[$item.Rel]
@@ -518,10 +493,9 @@ else {
             $summary.Skipped++
             continue
         }
-        # Sem -Update, sobre projeto existente (ONB-01): o Install-BaselineItem compara com o template
-        # BRUTO, e todo arquivo que o perfil reescreve parecia diferente — backup + regravação, e o
-        # pós-passo do mvp o devolvia ao mesmo conteúdo (18 .bak idênticos, medido 2026-10-15). Igual
-        # ao que o perfil entrega (CRLF não conta) = nada a fazer.
+        # Sem -Update, sobre projeto existente: o Install-BaselineItem compara com o template BRUTO, e todo
+        # arquivo que o perfil reescreve pareceria diferente (backup + regravação do mesmo conteúdo). Igual ao que
+        # o perfil entrega (CRLF não conta) = nada a fazer.
         if (-not $Update -and (Test-Path -LiteralPath $item.Dst -PathType Leaf)) {
             try {
                 [byte[]]$entregue = Get-ScaffoldDeliveredBytes -Item $item -RemovedRel $RemovidosDoPerfil -ProfileName $ScaffoldProfile
@@ -540,10 +514,9 @@ else {
     }
 }
 
-# --- Retiradas: o template deixou de entregar o arquivo (v0.8.23) ---------
-# Sem isto o upgrade só sabia ADICIONAR, e uma rule que o framework removeu ficava no projeto para
-# sempre — o corte de always-on nunca chegava a quem já tinha projeto. Só apagamos o que ESTÁ NO
-# BASELINE (nós entregamos) e o usuário não editou; o resto é dele (ver Get-ScaffoldFileClass).
+# --- Retiradas: o template deixou de entregar o arquivo -------------------
+# Só apagamos o que ESTÁ NO BASELINE (nós entregamos) e o usuário não editou; o resto é dele (ver
+# Get-ScaffoldFileClass).
 if ($Update -and $script:UpgradeDelete.Count -gt 0) {
     foreach ($rel in $script:UpgradeDelete) {
         $target = Join-Path $DestRoot $rel
@@ -570,7 +543,7 @@ if ($Update -and $script:UpgradeDelete.Count -gt 0) {
 # Roda ANTES do manifest, de propósito: o hash precisa refletir o arquivo COMO FICOU.
 if ($ScaffoldProfile -eq 'mvp' -and -not $Check -and -not $DryRun) {
     # A transformação mora em Get-ScaffoldProfileContent (lib.ps1), a MESMA que o plano do -Update usa
-    # para saber o que o perfil entrega — escrita e comparação não podem divergir (2026-09-25).
+    # para saber o que o perfil entrega — escrita e comparação não podem divergir.
     $settingsFile = Join-Path $DestRoot '.claude\settings.json'
     if (Test-Path -LiteralPath $settingsFile -PathType Leaf) {
         try {
@@ -621,15 +594,12 @@ if ($ScaffoldProfile -eq 'mvp' -and -not $Check -and -not $DryRun -and @($Removi
 }
 
 # --- Perfil mvp: os DERIVADOS descrevem o projeto que o perfil entregou ---
-# O AGENT_MAP.md e o graph.json saem do template com o conteúdo do 'full' e são derivados — a
-# reescrita acima não os alcança (um nó de mermaid não é link), e o -Update os pula por serem do
-# /sync-context. Resultado medido no /verify de 2026-09-24: todo mvp recém-criado listava /max,
-# /orchestrate e /peers, e o curation-nudge da PRIMEIRA sessão mandava rodar /sync-context num
-# projeto que ninguém tocou. Regenera pela fonte única (tools/resync.ps1 — a mesma que o nudge
-# consulta), e SÓ o que já está no disco e diverge: artefato ausente é sinal de curadoria que o
-# nudge trata à parte (/curate), e criá-lo aqui mudaria o que a primeira sessão ouve.
+# O AGENT_MAP.md e o graph.json saem do template com o conteúdo do 'full', e a reescrita acima não os
+# alcança (um nó de mermaid não é link). Regenera pela fonte única (tools/resync.ps1, a mesma que o nudge
+# consulta), e SÓ o que já está no disco e diverge: artefato ausente é sinal de curadoria que o nudge trata
+# à parte (/curate).
 # Roda num processo filho: resync.ps1 liga Set-StrictMode -Latest e dot-sourcea quatro bibliotecas.
-# Roda ANTES do manifest pelo motivo de sempre: o hash gravado é o do arquivo COMO FICOU.
+# Roda ANTES do manifest: o hash gravado é o do arquivo COMO FICOU.
 if ($ScaffoldProfile -eq 'mvp' -and -not $Update -and -not $Check -and -not $DryRun -and @($RemovidosDoPerfil).Count -gt 0) {
     $resyncPs1 = Join-Path $PSScriptRoot '..\tools\resync.ps1'
     if (-not (Test-Path -LiteralPath $resyncPs1 -PathType Leaf)) {
@@ -643,11 +613,14 @@ if ($ScaffoldProfile -eq 'mvp' -and -not $Update -and -not $Check -and -not $Dry
             . $ResyncPs1
             $content = Get-ResyncContent -ClaudeDir $ClaudeDir
             $enc = [System.Text.UTF8Encoding]::new($false)
-            foreach ($d in @(Invoke-Resync -ClaudeDir $ClaudeDir -Check | Where-Object Reason -eq 'content-drift')) {
-                foreach ($p in @($d.Paths | Where-Object { Test-Path -LiteralPath $_ -PathType Leaf })) {
-                    [System.IO.File]::WriteAllText($p, [string]$content[$p], $enc)
-                    Split-Path $p -Leaf
-                }
+            # A mesma regra de 'content-drift' do Invoke-Resync -Check, sem chamá-lo: ele geraria
+            # de novo o conteúdo que já está em $content.
+            foreach ($p in @(Get-ResyncPlan -ClaudeDir $ClaudeDir | ForEach-Object { $_.Paths })) {
+                if (-not (Test-Path -LiteralPath $p -PathType Leaf)) { continue }
+                $disco = (Get-Content -LiteralPath $p -Raw) -replace "`r`n", "`n"
+                if ($disco -eq [string]$content[$p]) { continue }
+                [System.IO.File]::WriteAllText($p, [string]$content[$p], $enc)
+                Split-Path $p -Leaf
             }
         } -args $resyncPs1, (Join-Path $DestRoot '.claude') 2>&1
         if ($LASTEXITCODE -ne 0) {
@@ -679,10 +652,8 @@ else {
         $summary.Installed++
     }
     catch {
-        # NÃO é um warning qualquer: sem manifest não há baseline, e sem baseline o próximo -Update
-        # não consegue distinguir "o template evoluiu" de "o usuário editou" — tudo cai em
-        # 'desconhecido' e o upgrade vira chute. Isto já degradou MUDO uma vez (v0.8.25: um .gitkeep
-        # vazio quebrava o hash e o resumo ainda dizia "Falhou: 0"), então aqui grita.
+        # NÃO é um warning qualquer: sem manifest não há baseline, e o próximo -Update não distingue "o template
+        # evoluiu" de "o usuário editou". Tudo cairia em 'desconhecido', então aqui grita.
         Write-Step FAIL ".scaffold-manifest NÃO gravado — $($_.Exception.Message)"
         Write-Step FAIL 'Sem baseline, o próximo -Update não saberá o que você customizou. Isto precisa ser corrigido.'
         $summary.Failed++
@@ -716,13 +687,10 @@ else {
 }
 
 # --- -Update: a tabela de commands do CLAUDE.md preservado ainda bate? -----
-# O CLAUDE.md quase sempre cai em 'conflito' (o /setup e o /sync-context o editam) e é preservado
-# inteiro, inclusive a região `sync-context:start:commands`. Quando o template renomeia ou retira um
-# command, o arquivo some do disco e a tabela continua anunciando-o. Medido no youtube-downloader
-# (0.9.1 -> 0.11.57, 2026-10-17): o CLAUDE.md seguia listando /design, /init, /review e /doctor,
-# já apagados, sem /spec, /curate, /review-diff e /guards-check, e a saída só dizia "compare à mão".
-# Não reescrevemos a região: ela pode listar commands locais do projeto, e o /sync-context é o dono
-# dela. Aqui só dizemos, pelo nome, o que divergiu.
+# O CLAUDE.md quase sempre cai em 'conflito' (o /setup e o /sync-context o editam) e é preservado inteiro,
+# inclusive a região `sync-context:start:commands`, que pode seguir anunciando command renomeado ou
+# retirado. Não reescrevemos a região: ela pode listar commands locais, e o /sync-context é o dono dela.
+# Aqui só dizemos, pelo nome, o que divergiu.
 $tableLintPs1 = Join-Path $RepoRoot 'tools\command-table-lint.ps1'
 $projClaudeMd = Join-Path $DestRoot 'CLAUDE.md'
 if ($Update -and -not $Check -and -not $DryRun -and
@@ -739,11 +707,9 @@ if ($Update -and -not $Check -and -not $DryRun -and
 }
 
 # --- pre-commit EXECUTÁVEL (Linux/macOS) ----------------------------------
-# O git IGNORA hook sem bit de execução — só um "hint" no stderr — e o pre-commit anti-segredo ficava
-# inativo em SILÊNCIO no Unix: o commit com token passava (runner macos-15 e as 3 distros do e2e
-# Linux, 2026-09-10). A cópia não garante o bit (o template era 100644 no git; no Windows o bit nem
-# existe). Roda também no -Update: conserta o disco de projeto criado antes disto.
-# O pre-merge-commit (2026-12-20) segue o mesmo caminho: sem +x, o merge automatico passaria sem a rede.
+# O git IGNORA hook sem bit de execução (só um "hint" no stderr), e o pre-commit anti-segredo ficaria
+# inativo em SILÊNCIO no Unix. A cópia não garante o bit. Roda também no -Update, para consertar projeto já
+# criado. O pre-merge-commit segue o mesmo caminho: sem +x, o merge automático passaria sem a rede.
 $gitHookNames = @('pre-commit', 'pre-merge-commit')
 if ((Get-OnboardingOS) -ne 'Windows' -and -not $Check -and -not $DryRun) {
     foreach ($hookName in $gitHookNames) {
@@ -773,19 +739,30 @@ if ($Git) {
     elseif ($DryRun) { Write-Step DRY  'git init + commit inicial' }
     else {
         # git é exe nativo: não lança exceção, só seta $LASTEXITCODE.
-        # --initial-branch=main (2026-09-19): sem isto a branch ficava a cargo do init.defaultBranch
-        # do usuário — ausente numa máquina nova —, e o projeto nascia em 'master' nos dois SOs. O
-        # AGENTS.md que este mesmo comando acabou de entregar diz "main protegida: trabalho em branch
-        # de feature", e o agente git-workflow repete três vezes que não se toca na main: a guarda
-        # mais importante do scaffold apontava para uma branch que não existia no projeto. Regra sem
-        # alvo é regra que não roda. Suportado desde git 2.28; o produto já exige gh e winget.
-        git -C $DestRoot init --quiet --initial-branch=main 2>&1 | Out-Null
+        # --initial-branch=main: sem isto a branch ficaria a cargo do init.defaultBranch do usuário, e a regra
+        # "main protegida" do AGENTS.md apontaria para uma branch que não existe no projeto. Git 2.28+.
+        $saidaInit = @(git -C $DestRoot init --quiet --initial-branch=main 2>&1 | ForEach-Object { "$_" } | Where-Object { $_.Trim() })
         if ($LASTEXITCODE -ne 0) {
-            Write-Step FAIL "git init (exit $LASTEXITCODE)"
+            $motivo = if ($saidaInit.Count -gt 0) { ": $($saidaInit[0].Trim())" } else { '' }
+            Write-Step FAIL "git init (exit $LASTEXITCODE)$motivo"
+            # No macOS sem as Command Line Tools o /usr/bin/git existe, mas é um stub que só falha: o
+            # ramo 'git ausente' acima não o pega.
+            if (($saidaInit -join "`n") -match 'xcode-select|xcrun') {
+                Write-Step INFO 'faltam as Command Line Tools do macOS — rode: xcode-select --install; depois repita este comando com -Git'
+            }
             $summary.Failed++
             $summary.Failures += 'git:init'
         }
         else {
+            # O Finder larga .DS_Store em toda pasta que abre, e o 'add -A' abaixo o levava ao commit
+            # inicial. No info/exclude, não no .gitignore: lixo de SO não é assunto do projeto (ver
+            # agents/git-workflow.md). Vale só para este clone. O `n inicial: o exclude pode vir de um
+            # init.templateDir sem quebra no fim, e a linha nova grudaria no último padrão dele.
+            if ((Get-OnboardingOS) -eq 'macOS') {
+                $infoDir = Join-Path $DestRoot '.git/info'
+                New-Item -ItemType Directory -Path $infoDir -Force | Out-Null
+                Add-Content -LiteralPath (Join-Path $infoDir 'exclude') -Value "`n# lixo do Finder (macOS)`n.DS_Store"
+            }
             git -C $DestRoot add -A 2>&1 | Out-Null
             # O hook entra no commit inicial como 100755 em QUALQUER SO: no Windows o git grava arquivo
             # novo como 100644, e o clone num Mac/Linux teria o pre-commit inativo em silêncio.
@@ -818,8 +795,7 @@ if (Test-Path -LiteralPath (Join-Path $DestRoot '.git')) {
         $summary.Warn++
     }
     else {
-        # Consulta ANTES de ramificar: o -DryRun e o -Check planejavam o git config mesmo com o
-        # hooksPath ja certo e somavam em "Planejado" (NITS_UPDATE_E_SHIP_GATE, 2026-12-19).
+        # Consulta ANTES de ramificar: com o hooksPath já certo, o -DryRun e o -Check não planejam nada.
         $current = (git -C $DestRoot config --local --get core.hooksPath 2>$null)
         $jaAponta = ($LASTEXITCODE -eq 0 -and $current -and $current.Trim() -eq '.githooks')
         # O git lê uma pasta de ganchos só: apontar para .githooks desligava calado os do Husky, do
@@ -855,11 +831,9 @@ if (Test-Path -LiteralPath (Join-Path $DestRoot '.git')) {
         }
     }
 
-    # Backups do -Update fora do git status. O .claude/.gitignore só cobre o .claude/, e o -Update
-    # também faz backup em .githooks/, docs/ e na raiz (CLAUDE.md, AGENTS.md): medido no
-    # youtube-downloader (2026-10-17), 3 .bak-* ficaram como não rastreados, prontos para entrar
-    # num `git add -A`. O .gitignore da raiz é do projeto; o info/exclude é local do clone, e é
-    # onde o backup também vive. --git-path resolve o caminho certo dentro de worktree.
+    # Backups do -Update fora do git status. O .claude/.gitignore só cobre o .claude/, e o -Update também faz
+    # backup em .githooks/, docs/ e na raiz: sem isto, um `git add -A` os levaria. O .gitignore da raiz é do
+    # projeto; o info/exclude é local do clone. --git-path resolve o caminho certo dentro de worktree.
     if ($Update -and -not $Check -and -not $DryRun -and (Test-CommandExists 'git')) {
         $exclude = git -C $DestRoot rev-parse --git-path info/exclude 2>$null
         if ($LASTEXITCODE -eq 0 -and $exclude) {
@@ -914,7 +888,7 @@ if (-not $Check -and -not $DryRun) {
         Write-Step INFO "Scaffold atualizado em '$DestRoot'. Revise o git diff; arquivos alterados têm backup (.bak-*)."
     }
     else {
-        Write-Step INFO "Pronto. Abra o Claude Code em '$DestRoot' e rode /setup para preencher o contexto."
+        Write-Step INFO "Pronto. Abra o Claude Code em '$DestRoot' e rode /setup para preencher o contexto (ou /adapt, se o projeto já tem código)."
     }
 }
 

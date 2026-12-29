@@ -40,12 +40,15 @@ if ($toolsRoot) {
 hook precisa; **(2)** `~/.claude/settings.json` existe e registra os guards, e cada command-path
 aponta para um `.ps1` que **existe em disco**; **(3)** invoca cada guard via `pwsh -NoProfile -File
 <ps1>` com um **payload sintético** que deve disparar `ask` (`secret` → `cat .env`; `destructive` →
-`rm -rf /`) e confere a `permissionDecision`. Cada achado é `ok` · `fail` (gate reprova) · `skip`
-(não-aplicável).
+`rm -rf /`) e confere a `permissionDecision`; **(4)** no macOS e no Linux, roda a linha exata do
+`settings.json` com o `PATH` mínimo que um app aberto pelo Dock recebe (`guard-sh`); **(5)** no macOS,
+avisa se `git`/`python3` são os atalhos da Apple sem as Command Line Tools (`apple-clt`). Cada achado é
+`ok` · `fail` (gate reprova) · `warn` (avisa, não reprova) · `skip` (não-aplicável).
 
 **Como ler:** todo `[ OK ]` → os guards disparam no runtime. Qualquer `[FAIL]` → **aja**: `pwsh-no-path`
-→ reinstale/conserte o PATH do PowerShell; `guard:<nome>` → reinstale o onboarding (`install.ps1`)
-para reescrever o `settings.json` e recopiar os hooks.
+→ reinstale/conserte o PATH do PowerShell; `guard:<nome>` → reinstale o onboarding
+(`install.ps1` no Windows, `install.sh` no macOS e no Linux) para reescrever o `settings.json` e recopiar os hooks; `guard-sh:<nome>` → os guards não agem num
+Claude Code aberto fora do terminal: siga a mensagem do achado (falta de `jq` não se resolve reinstalando).
 
 ---
 

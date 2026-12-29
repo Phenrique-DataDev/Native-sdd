@@ -9,22 +9,19 @@
   "irm <raw>/bootstrap.ps1 | iex"). Por isso NAO faz dot-source de lib.ps1/bootstrap-lib.ps1 nem
   da cascata tools/ - as funcoes puras (Split-BootstrapArgs, Get-BootstrapTagName,
   Get-BootstrapDownloadUrl, Test-BootstrapNonInteractive) ficam inline neste arquivo, copias
-  exatas das de bootstrap-lib.ps1 (duplicacao intencional; ver DESIGN_BOOTSTRAP_REMOTO, Decisao 6
-  + nota de auto-suficiencia). O teste de paridade compara as duas copias pelo AST.
+  exatas das de bootstrap-lib.ps1 (duplicacao intencional, porque este arquivo roda sozinho). O teste de paridade compara as duas copias pelo AST.
 
   APENAS CARACTERES ASCII NESTE ARQUIVO (excecao deliberada as convencoes pt-BR do resto do repo):
   e o unico script buscado como texto cru via HTTP e avaliado com Invoke-Expression ANTES de
-  qualquer arquivo tocar o disco. Confirmado por teste: no Windows PowerShell 5.1,
-  Invoke-RestMethod + Invoke-Expression NAO decodifica UTF-8 corretamente (nem com BOM) - um
-  travessao/acento vira um caractere "smart quote" (ex.: U+201D), que o parser do PowerShell
-  reconhece como delimitador de string e quebra o parse inteiro do script. No plano real,
-  raw.githubusercontent.com serve o arquivo como "text/plain; charset=utf-8" e mesmo assim o
-  problema se reproduz. Por isso: nada de acento, travessao, aspas curvas ou caixa de desenho
-  (bloco Unicode) aqui - nem em comentario, nem em string.
+  qualquer arquivo tocar o disco. No Windows PowerShell 5.1, Invoke-RestMethod + Invoke-Expression NAO
+  decodifica UTF-8 corretamente (nem com BOM, nem com "charset=utf-8" no cabecalho): um travessao ou
+  acento vira "smart quote" (ex.: U+201D), que o parser reconhece como delimitador de string, e o parse
+  inteiro quebra. Por isso: nada de acento, travessao, aspas curvas ou caixa de desenho aqui - nem em
+  comentario, nem em string.
 
   Fluxo: resolve a ultima release pela API do GitHub (releases/latest, campo tag_name), baixa o
   asset native-sdd-<tag>.zip da release (HTTPS, anonimo), confere o sha256 contra o digest que a
-  propria API devolve (BOOTSTRAP_SEM_PIN_NEM_HASH) e so entao extrai; imprime a tag. Sem o asset
+  propria API devolve e so entao extrai; imprime a tag. Sem o asset
   ou sem o digest, falha. Cobre corrupcao ou troca do arquivo no download; NAO cobre repositorio
   comprometido (o digest vem do mesmo GitHub). Com -Ref <branch> (opt-in explicito, ex.: -Ref
   main) pula a API e baixa refs/heads/<branch> do codeload, SEM verificacao. Se a API
@@ -38,11 +35,8 @@
 
   POR QUE UM CACHE PERMANENTE (nao so temporario): o install.ps1, ao rodar, grava no $PROFILE do
   usuario um atalho global (New-SddProject / nsp) que aponta de volta para a pasta de onde ele foi
-  executado ($env:SDD_WORKFLOW_HOME). Se essa pasta fosse o diretorio temporario (que este script
-  apaga ao terminar), o atalho ficaria orfao - apontando para um caminho que deixa de existir
-  assim que o bootstrap termina. Achado em uso real (2026-07-07): rodar o bootstrap sem -Check
-  deixava o New-SddProject/nsp quebrado logo em seguida. O cache permanente resolve isso: o
-  atalho aponta para um caminho que sobrevive.
+  executado ($env:SDD_WORKFLOW_HOME). Se essa pasta fosse o diretorio temporario, que este script
+  apaga ao terminar, o atalho ficaria orfao.
 
   Sem flags:
     irm https://raw.githubusercontent.com/Phenrique-DataDev/Native-sdd/vX.Y.Z/onboarding/bootstrap.ps1 | iex
@@ -52,18 +46,16 @@
     iex "& { $(irm https://raw.githubusercontent.com/Phenrique-DataDev/Native-sdd/vX.Y.Z/onboarding/bootstrap.ps1) } -Ref main"
 
 .NOTES
-  Release, nao main (BOOTSTRAP_BAIXA_A_MAIN, 2026-10-18): reverte a Decisao 1 do
-  DESIGN_BOOTSTRAP_REMOTO ("codeload de main, sem pinar versao"). Com main, qualquer push mudava o
-  que o usuario executava. O custo aceito e o que a Decisao 1 evitava: uma chamada anonima a
-  api.github.com (limite de 60/h por IP) e um modo de falha a mais - tratado falhando alto, com a
-  saida -Ref main na mensagem.
+  Release, nao main: com a main, qualquer push mudaria o que o usuario executa. O custo aceito e uma
+  chamada anonima a api.github.com (limite de 60/h por IP) e um modo de falha a mais - tratado falhando
+  alto, com a saida -Ref main na mensagem.
 
   Sem Set-StrictMode/$ErrorActionPreference globais de proposito: via "irm | iex" o texto roda no
   ESCOPO DA SESSAO do usuario - preferencias globais vazariam para o shell dele. Erros sao
   garantidos por -ErrorAction Stop em cada chamada + try/catch cobrindo o corpo inteiro, que fixa
   o exit code do PROCESSO (nao so de $LASTEXITCODE) - sem isso, um erro de rede/extracao
-  terminava o script mas o processo pwsh.exe/powershell.exe ainda saia com codigo 0 (achado de
-  revisao adversarial: quebra qualquer automacao/CI que confie no exit code de "irm | iex").
+  terminaria o script mas o processo ainda sairia com codigo 0, e quebraria a automacao que confia no
+  exit code de "irm | iex".
   O exit so roda quando o processo foi aberto para executar e sair (Test-BootstrapNonInteractive,
   no fim do arquivo): colado num terminal interativo, ele fecharia a janela de quem colou, entao
   ali o codigo vai so para o $LASTEXITCODE.
@@ -81,7 +73,7 @@
   (ninguem roda o mesmo bootstrap 2x ao mesmo tempo por acaso) - sem lock/mutex por YAGNI.
 #>
 
-# URL do conteudo - inline de proposito (Decisao 6): owner/repo fixos no espelho publico;
+# URL do conteudo - inline de proposito: owner/repo fixos no espelho publico;
 # trocar o destino exige editar este arquivo, nunca um parametro/env solto.
 $bootstrapOwner = 'Phenrique-DataDev'
 $bootstrapRepo = 'Native-sdd'

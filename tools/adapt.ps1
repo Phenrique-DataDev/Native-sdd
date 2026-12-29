@@ -18,9 +18,8 @@
     Nada escreve no repo-alvo. Gravar o project-context.md e delegar ao /curate são ações de
     runtime (sob confirmação), fora deste módulo. Determinismo: ordenação estável; sem datas.
 
-    Feature ABSORVER (2026-07-05): quando o repo-alvo JÁ tem .claude/ não-trivial, inventaria os
-    ativos contra o baseline do scaffold em vez de só avisar — ver
-    .claude/sdd/features/DESIGN_ABSORVER.md.
+    Quando o repo-alvo JÁ tem .claude/ não-trivial, inventaria os ativos contra o baseline do scaffold
+    em vez de só avisar:
 
       Test-AbsorptionApplicable -> [bool]              .claude/ não-trivial no repo-alvo?
       Resolve-AdaptBaselineRoot -> [string] | $null     raiz do baseline (cascata)
@@ -41,7 +40,7 @@ $script:StackMap = [ordered]@{
     dbt       = @('dbt_project.yml')
     go        = @('go.mod')
     dotnet    = @('*.csproj', '*.fsproj', '*.sln', '*.slnx')
-    # Linguagens fora do trio Python/Node/Go (ADAPT_NAO_CONHECE_RUST, 2026-12-23). jvm cobre Java,
+    # Linguagens fora do trio Python/Node/Go. jvm cobre Java,
     # Kotlin e Scala: o manifesto é do build, não da linguagem.
     rust      = @('Cargo.toml')
     jvm       = @('pom.xml', 'build.gradle', 'build.gradle.kts', 'build.sbt')
@@ -55,7 +54,7 @@ $script:StackMap = [ordered]@{
     docker    = @('Dockerfile', 'Containerfile', 'compose.yml', 'compose.yaml', 'docker-compose.yml', 'docker-compose.yaml')
     terraform = @('*.tf', '*.tofu')
     prisma    = @('schema.prisma')
-    # Engine de jogo (STACK_SEM_ENGINE_DE_JOGO, 2026-10-21): o marcador que só a engine grava.
+    # Engine de jogo: o marcador que só a engine grava.
     # O do Unity leva a pasta porque ProjectVersion.txt sozinho é nome genérico.
     unity     = @('ProjectSettings/ProjectVersion.txt')
     godot     = @('project.godot')
@@ -68,7 +67,7 @@ $script:TestPatterns = [ordered]@{
     powershell = @('*.Tests.ps1')
     go         = @('*_test.go')
     python     = @('test_*.py', '*_test.py')
-    # .test e .spec em toda extensão que o Vitest/Jest casam por padrão (rodada de jogos, 2026-12-23).
+    # .test e .spec em toda extensão que o Vitest/Jest casam por padrão.
     node       = @(foreach ($kind in 'test', 'spec') { foreach ($ext in $jsExt) { "*.$kind.$ext" } })
     deno       = @(foreach ($ext in $jsExt) { "*_test.$ext"; "*.test.$ext" })
     dotnet     = @('*Test.cs', '*Tests.cs', '*Test.fs', '*Tests.fs')
@@ -89,15 +88,14 @@ $script:TestMarkers = [ordered]@{
     cpp  = @{ Glob = 'CMakeLists.txt'; Regex = '(?im)^\s*(?:enable_testing\s*\(|include\s*\(\s*CTest\b)' }
 }
 
-# Monorepo (ADAPT_STACK_PLANA_EM_MONOREPO, 2026-10-17): marcadores na raiz que dizem "isto é um
+# Monorepo: marcadores na raiz que dizem "isto é um
 # conjunto de pacotes". Sem eles, os package.json dos apps viravam só evidência de um único node.
 # Framework web (Next etc.) fica fora de propósito: é a lista que cresce sem fim.
 $script:WorkspaceMarkers = @('pnpm-workspace.yaml', 'turbo.json')
 
-# Fora do JavaScript (DETECCAO_STACKS_E_CI, 2026-12-24): só vale com um pacote (Manifest) em subpasta,
-# porque um go.work com `use .` e a biblioteca do vizinho não faz monorepo. Marcar monorepo
-# tira a oferta de CI, então entra só a ferramenta cujo teste na raiz não cobre os pacotes. Maven,
-# Gradle e .sln agregam pela raiz; Cargo ficou fora por decisão de 2026-12-23.
+# Fora do JavaScript: só vale com um pacote (Manifest) em subpasta, porque um go.work com `use .` e a
+# biblioteca do vizinho não faz monorepo. Marcar monorepo tira a oferta de CI, então entra só a
+# ferramenta cujo teste na raiz não cobre os pacotes: Maven, Gradle, .sln e Cargo ficam fora.
 $script:WorkspaceDeclarations = @(
     @{ Label = 'go.work';                          File = 'go.work';        Regex = '(?m)^\s*use\b';                       Manifest = 'go.mod' }
     @{ Label = 'pyproject.toml#tool.uv.workspace'; File = 'pyproject.toml'; Regex = '(?m)^\s*\[\s*tool\.uv\.workspace\s*\]'; Manifest = 'pyproject.toml' }
@@ -105,8 +103,8 @@ $script:WorkspaceDeclarations = @(
     @{ Label = 'melos.yaml';                       File = 'melos.yaml';     Regex = '(?m)^packages\s*:';                   Manifest = 'pubspec.yaml' }   # Melos < 7
 )
 
-# CI fora do GitHub Actions: o arquivo que cada serviço lê por padrão (nomes novos conferidos na
-# doc de cada um em 2026-12-24). O Woodpecker também lê a pasta .woodpecker/, tratada no Get-OtherCiFile.
+# CI fora do GitHub Actions: o arquivo que cada serviço lê por padrão. O Woodpecker também lê a pasta
+# .woodpecker/, tratada no Get-OtherCiFile.
 $script:OtherCiFiles = @('.gitlab-ci.yml', 'azure-pipelines.yml', '.circleci/config.yml', 'Jenkinsfile',
     'bitbucket-pipelines.yml', '.travis.yml', '.drone.yml', '.woodpecker.yml', '.woodpecker.yaml',
     '.buildkite/pipeline.yml', '.buildkite/pipeline.yaml', 'appveyor.yml', '.appveyor.yml', '.semaphore/semaphore.yml')
@@ -116,12 +114,10 @@ $script:OtherCiFiles = @('.gitlab-ci.yml', 'azure-pipelines.yml', '.circleci/con
 $script:PackageManifests = @('package.json', 'pyproject.toml', 'go.mod', 'dbt_project.yml', '*.csproj', 'Cargo.toml',
     'pom.xml', 'build.gradle', 'build.gradle.kts', 'composer.json', 'Gemfile', 'Package.swift', 'pubspec.yaml', 'mix.exs', 'deno.json')
 
-# Feature ABSORVER — escopo de ativos inventariados (DEFINE_ABSORVER.md): pastas soltas dentro
-# de .claude/ (arquivo a arquivo) + os 2 arquivos de contexto na raiz. settings.json é tratado
-# à parte (Compare-ClaudeSettingsKeys, diff por chave — JSON estruturado, não arquivo solto).
-# commands entrou em 2026-10-17 (ADAPT_IGNORA_COMMANDS_DO_PROJETO): fora do inventário, um repo
-# com commands próprios ganhava os do scaffold sem aviso e ficava com dois caminhos para o mesmo
-# pedido. .claude/sdd/ continua fora (é estado do ciclo, não ativo).
+# Absorção: ativos inventariados = pastas soltas dentro de .claude/ (arquivo a arquivo) + os 2 arquivos de
+# contexto na raiz. settings.json é tratado à parte (Compare-ClaudeSettingsKeys, diff por chave). Commands
+# entram: sem isso, um repo com commands próprios ganharia os do scaffold sem aviso. .claude/sdd/ fica fora
+# (é estado do ciclo, não ativo).
 $script:AbsorptionAssetDirs  = @('skills', 'agents', 'kb', 'rules', 'hooks', 'commands')
 $script:AbsorptionRootFiles  = @('CLAUDE.md', 'AGENTS.md')
 $script:AbsorptionSettingsFile = 'settings.json'
@@ -159,8 +155,8 @@ function Get-GitFileList {
         .gitignore não exclui. $null se -Root não está num repo git ou o git não lista nada; aí o
         chamador volta à varredura do disco.
     .NOTES
-        ADAPT_DETECTA_UNITY_COMO_NODE (2026-10-21): a varredura lia Library/PackageCache do Unity e
-        relatava node. A lista do git também não desce na pasta ignorada, que no Unity é a maior.
+        A lista do git não desce na pasta ignorada (Library/PackageCache do Unity, node_modules), que
+        distorceria a detecção.
         Submódulo aparece como uma entrada só (o git não lista o conteúdo dele junto com --others).
     #>
     [CmdletBinding()]
@@ -193,10 +189,16 @@ function Get-DiskFileList {
 
     $rootFull = (Resolve-Path -LiteralPath $Root).ProviderPath
     # target/vendor/... só aqui: em repo git eles são ignorados, ou versionados de propósito.
-    $ignore = '(^|/)(\.git|node_modules|\.venv|venv|__pycache__|dist|build|target|vendor|\.gradle|\.dart_tool|_build|Pods)/'
-    $files = foreach ($f in Get-ChildItem -LiteralPath $Root -File -Recurse -ErrorAction SilentlyContinue) {
-        $rel = $f.FullName.Substring($rootFull.Length).TrimStart('\', '/') -replace '\\', '/'
-        if ($rel -notmatch $ignore) { $rel }
+    $ignore = '^(\.git|node_modules|\.venv|venv|\.tox|\.mypy_cache|\.next|__pycache__|dist|build|target|vendor|\.gradle|\.dart_tool|_build|Pods)$'
+    # -Force: no Unix, nome com ponto é oculto, e sem ele o .github/ não aparecia. Pasta a pasta, e não
+    # com -Recurse, para podar .venv e node_modules antes de descer neles. Link não é seguido.
+    $pastas = [System.Collections.Generic.Stack[string]]::new()
+    $pastas.Push($rootFull)
+    $files = while ($pastas.Count -gt 0) {
+        foreach ($f in Get-ChildItem -LiteralPath $pastas.Pop() -Force -ErrorAction SilentlyContinue) {
+            if (-not $f.PSIsContainer) { $f.FullName.Substring($rootFull.Length).TrimStart('\', '/') -replace '\\', '/' }
+            elseif ($f.Name -notmatch $ignore -and -not $f.LinkType) { $pastas.Push($f.FullName) }
+        }
     }
     return @($files)
 }
@@ -238,9 +240,8 @@ function Get-FilesMatching {
     $globs = foreach ($p in $Pattern) { [regex]::Escape($p) -replace '\\\*', '[^/]*' }
     $opts = if ($CaseSensitive) { 'None' } else { 'IgnoreCase' }
     $rx = [regex]::new("(?:^|/)(?:$($globs -join '|'))`$", [System.Text.RegularExpressions.RegexOptions]$opts)
-    # ADAPT_LE_O_PROPRIO_SCAFFOLD (2026-10-25): o .claude/ do projeto é o scaffold, não a stack dele.
-    # O visual-check entrega um project.godot de calibração, e todo projeto virava Godot. O filtro
-    # olha o caminho relativo: o inventário de absorção chama com -Root dentro do .claude/.
+    # O .claude/ do projeto é o scaffold, não a stack dele (o visual-check entrega um project.godot de
+    # calibração). O filtro olha o caminho relativo: a absorção chama com -Root dentro do .claude/.
     $noise = '(^|/)(\.claude|\.git|node_modules|\.venv|venv|__pycache__|dist|build)/'
     $hits = foreach ($f in $FileList) {
         # Entrada do índice apagada do disco não é evidência.
@@ -481,7 +482,7 @@ function Format-AdaptReport {
 }
 
 # ─────────────────────────────────────────────────────────────────────────
-# Feature ABSORVER (2026-07-05) — absorção de ativos .claude/ pré-existentes
+# Absorção de ativos .claude/ pré-existentes
 # ─────────────────────────────────────────────────────────────────────────
 
 function Test-AbsorptionApplicable {
@@ -521,9 +522,7 @@ function Resolve-AdaptBaselineRoot {
         $env:SDD_WORKFLOW_HOME/... -> $null (degradação consciente, ver rules/tooling.md — mesma
         cascata, aplicada ao CONTEÚDO do scaffold, não só à camada tools/).
         $env:SDD_WORKFLOW_HOME é a raiz do repo clonado (onboarding/windows/lib.ps1).
-        Até 2026-10-17 devolvia a própria .claude/, e o Get-ClaudeAssetInventory, que junta
-        '.claude/<dir>' à raiz, procurava em .claude/.claude/ — o baseline real nunca tinha
-        nenhum item Additive.
+        Devolve a pasta que CONTÉM .claude/, porque o Get-ClaudeAssetInventory junta '.claude/<dir>' à raiz.
     .OUTPUTS
         [string] ou $null
     #>
@@ -547,9 +546,8 @@ function Get-ScaffoldManifestMap {
         Lê <Root>/.claude/.scaffold-manifest (SHA-256 de cada arquivo COMO o new-project entregou) e
         devolve hashtable caminho relativo com / -> hash. $null se o projeto não tem manifest.
     .NOTES
-        ADAPT_IGNORA_O_PERFIL (2026-10-25): num projeto mvp, o inventário comparava com o template
-        bruto e oferecia de volta o que o perfil corta, e dava como divergente o que o perfil
-        reescreve. O manifest já diz o que foi entregue, e com que bytes.
+        O manifest diz o que foi entregue, e com que bytes: comparar com o template bruto ofereceria de
+        volta o que o perfil corta e daria como divergente o que o perfil reescreve.
     #>
     [CmdletBinding()]
     param([Parameter(Mandatory)][string]$Root)
@@ -593,10 +591,9 @@ function Get-AdaptBaselineSettingsJson {
         O settings.json do baseline como o scaffold o entregaria a este projeto: com manifest, sem as
         entradas dos hooks que não estão nele. Sem manifest, o do template. $null se não há arquivo.
     .NOTES
-        Rodada Unity/Unreal de JOGO_SEM_CICLO_MEDIDO (2026-10-26): o mvp reescreve o settings.json
-        (new-project.ps1, "Perfil mvp") e o Compare-ClaudeSettingsKeys dava SessionStart e
-        UserPromptSubmit como Conflict num projeto recém-criado. A poda é a Get-ScaffoldProfileContent
-        do onboarding/windows/lib.ps1, a mesma da escrita: as duas não podem divergir.
+        O mvp reescreve o settings.json (new-project.ps1, "Perfil mvp"). A poda é a
+        Get-ScaffoldProfileContent do onboarding/windows/lib.ps1, a mesma da escrita: as duas não podem
+        divergir.
     #>
     [CmdletBinding()]
     param(

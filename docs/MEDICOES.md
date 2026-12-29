@@ -194,15 +194,15 @@ Mesmo cenário `locadora`, mesmo juiz e script da cadeia longa, só o braço com
 
 ## Custo de contexto por perfil
 
-| | `mvp` (default) | `full` |
+| Contexto fixo por sessão, só o que o projeto entrega | `mvp` (default) | `full` |
 |---|---|---|
-| Contexto fixo por sessão, só o que o projeto entrega | **~15.002 tok** | **~21.107 tok** |
+| 2026-12-29 (depois da v1.0.36) | **~13.919 tok** | **~19.200 tok** |
+| 2026-10-18 (v1.0.2) | ~15.002 tok | ~21.107 tok |
 
 - **Como:** dois projetos novos criados com `onboarding/new-project.ps1 <pasta> -Profile mvp` e
   `-Profile full`, e depois `pwsh tools/rules-budget.ps1 -Root <pasta>` em cada um. O número é a
   parcela "produto" da saída. O resto vem do `~/.claude` de quem mede e não entra.
-- **Quando:** 2026-10-18, v1.0.2. Quem quiser conferir roda os mesmos dois comandos, porque os dois
-  vêm no template.
+- Quem quiser conferir roda os mesmos dois comandos, porque os dois vêm no template.
 - **Escopo:** é estimativa por caracteres (2,2 chars por token, calibrada contra o `/context`), não a
   contagem do modelo. O overhead relativo cai conforme a sessão cresce. A tabela por tamanho de
   sessão está no [`USO.md`](USO.md), e ali a projeção vem marcada como projeção.

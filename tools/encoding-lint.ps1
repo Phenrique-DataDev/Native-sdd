@@ -3,18 +3,13 @@
     Acusa script PowerShell que tem caractere não-ASCII mas NÃO tem BOM UTF-8 — a combinação que
     quebra o parser do Windows PowerShell 5.1.
 
-    ACHADO EM USO REAL (2026-07-20): um usuário rodou o bootstrap remoto e a instalação morreu na
-    etapa final. Causa: `onboarding/windows/lib.ps1` (e mais 96 arquivos) tinham acento SEM BOM. O
-    5.1 lê arquivo sem BOM como ANSI (code page do sistema), então "órfãos" vira "Ã³rfÃ£os", a aspa
-    curva U+201D vira delimitador de string, e o parse do arquivo INTEIRO explode antes de qualquer
-    linha executar. O bootstrap delega ao install.ps1 usando o MESMO host que o invocou — e a porta
-    de entrada documentada no README é `irm | iex`, que a maioria cola num powershell.exe 5.1.
-
-    Por que ninguém viu antes: todo o desenvolvimento e o CI rodam em pwsh 7, que assume UTF-8 sem
-    BOM por padrão e nunca reproduz a falha. O bug só existe no runtime do usuário.
+    O 5.1 lê arquivo sem BOM como ANSI (code page do sistema): "órfãos" vira "Ã³rfÃ£os", a aspa curva
+    U+201D vira delimitador de string, e o parse do arquivo INTEIRO falha antes de qualquer linha
+    executar. O desenvolvimento e o CI rodam em pwsh 7, que assume UTF-8 e nunca reproduz a falha; o
+    usuário que cola o `irm | iex` num powershell.exe 5.1 reproduz.
 
 .DESCRIPTION
-    Regra única, binária e barata (lê 3 bytes + faz um match por arquivo):
+    Duas regras binárias e baratas (3 bytes + um match por arquivo):
 
       no-bom-utf8 : arquivo .ps1/.psd1/.psm1 contém byte >= 0x80 e não começa com EF BB BF.
 
@@ -24,17 +19,11 @@
                                  .md com frontmatter ele é FATAL — o parser do harness exige `---` no
                                  byte 0, e o BOM ocupa os três primeiros.
 
-                                 MEDIDO EM RUNTIME (2026-08-19), com dois arquivos idênticos exceto
-                                 pelo BOM: em `.claude/commands/` o command com BOM é listado com
-                                 `description` = "---" (o parser caiu para a 1ª linha do corpo) e
-                                 TODO o frontmatter é ignorado; empacotado como plugin, ele nem
-                                 aparece na lista de skills. Seis commands do scaffold estavam assim,
-                                 e um deles (`supplements.md`) carregava `disable-model-invocation`
-                                 desde a v0.10.6 — decisão de produto medida, e inerte no disco.
+                                 Efeito medido: o command é listado com `description` = "---" e TODO
+                                 o frontmatter é ignorado (`disable-model-invocation` fica inerte).
 
     Escopo: `.ps1` / `.psd1` / `.psm1` / `.md` que o git reconhece como NOSSOS — rastreados **e** untracked
-    não-ignorados (ver `Get-EncodingLintTarget`; o untracked entrou na v0.9.7, depois de um arquivo
-    novo sem BOM atravessar um gate verde). Arquivos 100% ASCII são ignorados de
+    não-ignorados (ver `Get-EncodingLintTarget`). Arquivos 100% ASCII são ignorados de
     propósito — sem caractere não-ASCII não há ambiguidade de encoding, e exigir BOM neles só criaria
     ruído (é o caso de `onboarding/bootstrap.ps1`, que é ASCII-only por decisão de design justamente
     porque é servido como texto cru via HTTP e avaliado com Invoke-Expression).
@@ -47,8 +36,8 @@
     reencodar ou normalizar EOL. RECUSA arquivo cujos bytes não sejam UTF-8 válido: ali o BOM
     mentiria sobre o encoding. Ver a seção `-Fix` no fim deste arquivo.
 
-    O -Fix existe porque a causa NÃO é esquecimento: a ferramenta de escrita do agente não emite
-    BOM (medido, 2026-08-04 — `BOM_NAO_NASCE_COM_ARQUIVO`). Lembrete não muda o que ela grava.
+    O -Fix existe porque a ferramenta de escrita do agente não emite BOM: lembrete não muda o que ela
+    grava.
 
     Sem pwsh à mão, o equivalente manual (só para arquivo comprovadamente UTF-8):
       $b = [System.IO.File]::ReadAllBytes(<arquivo>)
@@ -132,18 +121,12 @@ function Get-EncodingLintTarget {
         `.venv/Scripts/activate.ps1` de dependência de terceiro entraria no gate e o reprovaria por
         um arquivo que não podemos consertar (achado ao montar este lint).
 
-        DUAS listas, não uma (v0.9.7): `ls-files` sozinho enumera só o RASTREADO, e um arquivo novo
-        ainda fora do índice ficava INVISÍVEL para o gate — justo na janela em que consertar é
-        barato. Foi o que aconteceu com `tools/tests/sdd-templates.Tests.ps1` na v0.9.5: gravado sem
-        BOM, `check.ps1` marcou "TUDO VERDE - 12 checks" e o defeito foi commitado; só apareceu no
-        gate seguinte, depois de entrar no índice. `--others` acrescenta o untracked e
-        `--exclude-standard` mantém de fora o que o .gitignore já exclui — ou seja, o `.venv` segue
-        excluído e o motivo original do `ls-files` continua honrado.
+        DUAS listas: `ls-files` sozinho enumera só o RASTREADO, e um arquivo novo ainda fora do índice
+        ficaria INVISÍVEL para o gate, justo na janela em que consertar é barato. `--others` acrescenta
+        o untracked e `--exclude-standard` mantém de fora o que o .gitignore já exclui.
 
-        Por que NÃO reusar `Select-NotGitIgnored` (pii-lint), que é fonte única para "o que o git
-        ignora": ela filtra uma lista JÁ enumerada do disco, o que exigiria varrer a working tree
-        inteira (incluindo os ~3k arquivos do `.venv`) só para descartá-los depois. Aqui o próprio
-        git faz a exclusão na origem, sem enumerar. Caminhos diferentes para necessidades diferentes.
+        Não reusa `Select-NotGitIgnored` (pii-lint): ela filtra uma lista JÁ enumerada do disco, o que
+        exigiria varrer a working tree inteira (`.venv` incluído) só para descartá-la depois.
     .OUTPUTS   [string[]]
     #>
     [CmdletBinding()]
@@ -152,12 +135,15 @@ function Get-EncodingLintTarget {
     # `.md` entra pela regra `bom-antes-do-frontmatter` — o BOM lá é o oposto do que se quer. As duas
     # regras convivem no mesmo lint porque a pergunta é a mesma (os 3 primeiros bytes); a resposta
     # certa é que muda com o formato.
-    $globs = @('*.ps1', '*.psd1', '*.psm1', '*.md')
+    # O filtro é por extensão AQUI, e não por pathspec do git: fora do Windows o pwsh expande
+    # `*.ps1` vindo de variável contra a pasta ATUAL antes de chamar o git. Rodado da raiz, o lint só via os
+    # arquivos da raiz e saía "OK (0 achados)".
+    $exts = @('.ps1', '.psd1', '.psm1', '.md')
 
-    $tracked = & git -C $RepoRoot ls-files @globs 2>$null
+    $tracked = & git -C $RepoRoot ls-files 2>$null
     if ($LASTEXITCODE -ne 0) { return @() }
     # untracked NÃO-ignorado: o arquivo novo que ainda não foi `git add`-ado entra no gate igual.
-    $untracked = & git -C $RepoRoot ls-files --others --exclude-standard @globs 2>$null
+    $untracked = & git -C $RepoRoot ls-files --others --exclude-standard 2>$null
     if ($LASTEXITCODE -ne 0) { $untracked = @() }
 
     $all = @($tracked) + @($untracked)
@@ -167,6 +153,8 @@ function Get-EncodingLintTarget {
     $seen = @{}
     foreach ($rel in $all) {
         if ([string]::IsNullOrWhiteSpace($rel)) { continue }
+        # O git põe entre aspas o nome com caractere especial: tira só para olhar a extensão.
+        if ([System.IO.Path]::GetExtension($rel.TrimEnd('"')) -notin $exts) { continue }
         if ($seen.ContainsKey($rel)) { continue }   # um path não pode ser rastreado E untracked, mas não dependa disso
         $seen[$rel] = $true
         $full = Join-Path $RepoRoot $rel
@@ -193,8 +181,7 @@ function Get-EncodingFindings {
 
         $rel = if ($RepoRoot) { $file.Substring($RepoRoot.TrimEnd('\', '/').Length).TrimStart('\', '/') } else { $file }
 
-        # `.md`: a regra é a INVERSA da de baixo. O BOM antes de `---` cega o parser de frontmatter
-        # do harness — medido em runtime, não deduzido (ver o cabeçalho).
+        # `.md`: a regra é a INVERSA da de baixo (ver o cabeçalho).
         if ([System.IO.Path]::GetExtension($file) -eq '.md') {
             if (Test-BomBeforeFrontmatter -Bytes $bytes) {
                 $findings.Add((New-EncodingFinding -Severity error -Rule bom-antes-do-frontmatter -Path "$rel#/" `
@@ -245,20 +232,10 @@ function Invoke-EncodingLint {
 }
 
 # =================================================================================================
-#  -Fix — a contramedida NA ORIGEM (BOM_NAO_NASCE_COM_ARQUIVO, direção (a), 2026-08-04)
+#  -Fix — correção determinística do que o lint acusa
 # =================================================================================================
-#  POR QUE EXISTE, e por que NÃO é "lembrar de gravar com BOM": a ferramenta de escrita do agente
-#  NÃO EMITE BOM. Medido por sonda em 2026-08-04 — um `.ps1` com acento gravado por ela começa em
-#  `23 20 73…`, sem `EF BB BF`, e `Test-FileNeedsBom` devolve `$true`. É propriedade do ESCRITOR,
-#  não da memória de quem escreve; por isso a forma é uma correção determinística, não um aviso.
-#
-#  4 ocorrências registradas: `sdd-templates.Tests.ps1` (v0.9.5, COMMITADO sem BOM),
-#  `destructive-patterns.ps1`, `harness-export.Tests.ps1` e `baseline-junk.Tests.ps1` (2026-08-04).
-#  O lint acusou as 4 — o que faltava era o passo seguinte.
-#
-#  O QUE ISTO NÃO É: não torna o `check.ps1` bloqueante (a postura low-friction fica), não roda
-#  sozinho (é opt-in por flag, porque escreve em arquivo) e não toca arquivo ASCII-puro — senão
-#  reprovaria a decisão de design do `onboarding/bootstrap.ps1`, que é ASCII por ser servido cru.
+#  Opt-in por flag, porque escreve em arquivo. Não toca arquivo ASCII puro: o `onboarding/bootstrap.ps1`
+#  é ASCII por decisão, porque é servido cru.
 
 function Test-IsValidUtf8 {
     <#
@@ -290,11 +267,9 @@ function Repair-FileBom {
     .SYNOPSIS  EFEITO (1 arquivo): prefixa o BOM UTF-8, se e só se faltar e os bytes forem UTF-8 válido.
     .DESCRIPTION
         ADITIVA POR CONSTRUÇÃO — lê os BYTES, prefixa `EF BB BF`, grava os bytes. Não decodifica
-        para string, não reencoda, não normaliza EOL. A receita antiga do cabeçalho deste arquivo
-        (`Get-Content -Raw` + `WriteAllText`) faz um roundtrip decode/encode que PRESSUPÕE que o
-        arquivo já é UTF-8 — para um arquivo ANSI ela corrompe em silêncio, e é justamente o caso
-        que `Test-IsValidUtf8` recusa aqui. Prefixar bytes declara o encoding que o arquivo já tem,
-        sem inventar nenhum.
+        para string, não reencoda, não normaliza EOL. Um roundtrip `Get-Content -Raw` + `WriteAllText`
+        PRESSUPÕE que o arquivo já é UTF-8 e corromperia um ANSI em silêncio; esse caso é o que
+        `Test-IsValidUtf8` recusa aqui.
     .OUTPUTS   [pscustomobject] Path · Repaired [bool] · Reason [string]
     #>
     [CmdletBinding(SupportsShouldProcess)]
@@ -397,19 +372,15 @@ function Format-EncodingFixReport {
 }
 
 # --- Execução como script (`pwsh tools/encoding-lint.ps1 -Fix`) ----------------------------------
-# O guard existe porque este arquivo é DOT-SOURCED pelo `check.ps1` — sem ele, o gate passaria a
-# escrever em arquivo. MEDIDO em 2026-08-04, porque eu tinha escrito aqui o contrário e era falso:
-# sob dot-source o `InvocationName` é `'.'` mesmo quando o caminho vem de `Join-Path` (a forma que
-# o `check.ps1` usa); executado como script, é o caminho completo. Ou seja, este teste basta — é o
-# mesmo dos outros 7 tools do repo, e não há motivo para divergir. Removê-lo reprova FIX-14.
+# O guard existe porque este arquivo é DOT-SOURCED pelo `check.ps1`: sem ele, o gate passaria a escrever
+# em arquivo. Removê-lo reprova FIX-14.
 if ($MyInvocation.InvocationName -ne '.') {
     $root = if ($RepoPath) { (Resolve-Path -LiteralPath $RepoPath).Path } else { (Resolve-Path (Join-Path $PSScriptRoot '..')).Path }
     # O `@()` em volta das duas chamadas NÃO é cosmético: `return $x.ToArray()` com array VAZIO não
     # emite nada no pipeline, e a variável fica `$null` — não uma lista de 0 itens. Os `Format-*`
     # aceitam coleção vazia (`AllowEmptyCollection`) mas NÃO `$null`, então o caminho FELIZ (nada a
     # reparar) explodia com "Cannot bind argument to parameter 'Results' because it is null".
-    # Achado ao rodar o `-Fix` neste próprio repositório, que está limpo — o caso que nenhum teste
-    # cobria porque todos os cenários tinham achado. Trava: FIX-15/FIX-16.
+    # Trava: FIX-15/FIX-16.
     if ($Fix) {
         $res = @(Invoke-EncodingLintFix -RepoRoot $root)
         Format-EncodingFixReport -Results $res | Write-Host

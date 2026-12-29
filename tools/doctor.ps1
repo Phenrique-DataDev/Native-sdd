@@ -18,13 +18,17 @@
       3. dry-run sintetico — invoca cada guard via `pwsh -NoProfile -File <ps1>` com um payload que
                             DEVE disparar `ask` (secret: `cat .env`; destructive: `rm -rf /`) e
                             confere a `permissionDecision`. Prova o COMPORTAMENTO, nao so a config.
+      4. dispatch-line    — (macOS/Linux) roda o `command` EXATO do settings por `/bin/sh` com o PATH
+                            minimo que o app aberto pelo Dock recebe. Ali o pwsh costuma sumir e quem
+                            responde e' o `.sh`, que o passo 3 nunca toca.
+      5. stub da Apple    — (macOS) `git`/`python3` em /usr/bin sem as Command Line Tools: so avisa.
 
     Funcoes PURAS (texto/dados, sem disco) + I/O fino, dot-sourceaveis p/ teste; espelha o padrao
     dos tools/*.ps1. Read-only: nao escreve em `~/.claude` nem em produção. Compativel com
     PowerShell 7+.
 
-    Status de cada achado: `ok` (verde) · `fail` (bloqueia o gate) · `skip` (nao-aplicavel). Como
-    script: `pwsh tools/doctor.ps1 [-SettingsPath <p>]` (exit 0/1).
+    Status de cada achado: `ok` (verde) · `fail` (bloqueia o gate) · `warn` (avisa, nao bloqueia) ·
+    `skip` (nao-aplicavel). Como script: `pwsh tools/doctor.ps1 [-SettingsPath <p>]` (exit 0/1).
 #>
 
 param(
@@ -47,11 +51,31 @@ function Get-PropOrNull {
 function New-DoctorFinding {
     [CmdletBinding()]
     param(
-        [Parameter(Mandatory)][ValidateSet('ok', 'fail', 'skip')][string]$Status,
+        [Parameter(Mandatory)][ValidateSet('ok', 'fail', 'warn', 'skip')][string]$Status,
         [Parameter(Mandatory)][string]$Check,
         [Parameter(Mandatory)][string]$Message
     )
     [pscustomobject]@{ Status = $Status; Check = $Check; Message = $Message }
+}
+
+# --- I/O fino: o SO, num ponto so ---------------------------------------------------------------
+# `$IsWindows` e' constante e o Pester nao a troca; a funcao e' o que deixa testar o ramo dos outros SOs.
+function Get-DoctorPlatform {
+    [CmdletBinding()] param()
+    if ($IsWindows) { return 'windows' }
+    if ($IsMacOS) { return 'macos' }
+    return 'linux'
+}
+
+# --- PURA: o comando que reinstala o onboarding neste SO ---------------------------------------
+# Caminho resolvido, e nao `$env:SDD_WORKFLOW_HOME`: no bash/zsh `$env:` vira texto quebrado. Fora do
+# Windows o install.ps1 se recusa a rodar (exit 2) e manda usar o install.sh.
+function Get-ReinstallCommand {
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][string]$Platform)
+    $root = (Split-Path -Parent $PSScriptRoot) -replace '\\', '/'
+    if ($Platform -eq 'windows') { return "pwsh -NoProfile -File `"$root/onboarding/install.ps1`"" }
+    return "bash `"$root/onboarding/install.sh`""
 }
 
 # --- PURA: extrai o path do .ps1 de um command de hook -----------------------------------------
@@ -95,7 +119,7 @@ function Get-GuardCheck {
     }
 }
 
-# --- PURA: gate — $false se ha >=1 achado 'fail' ('skip' nao reprova) --------------------------
+# --- PURA: gate — $false se ha >=1 achado 'fail' ('skip' e 'warn' nao reprovam) ---------------
 function Test-DoctorGate {
     [CmdletBinding()]
     param([Parameter(Mandatory)][AllowEmptyCollection()][object[]]$Findings)
@@ -106,7 +130,7 @@ function Test-DoctorGate {
 function Format-DoctorReport {
     [CmdletBinding()]
     param([Parameter(Mandatory)][AllowEmptyCollection()][object[]]$Findings)
-    $tag = @{ ok = '[ OK ]'; fail = '[FAIL]'; skip = '[SKIP]' }
+    $tag = @{ ok = '[ OK ]'; fail = '[FAIL]'; warn = '[WARN]'; skip = '[SKIP]' }
     $lines = [System.Collections.Generic.List[string]]::new()
     foreach ($f in $Findings) {
         $lines.Add(('{0} {1,-20} {2}' -f $tag[$f.Status], $f.Check, $f.Message))
@@ -176,6 +200,137 @@ function Invoke-GuardDryRun {
     catch {
         return [pscustomobject]@{ Ran = $false; Decision = $null; Reason = $null; Error = $_.Exception.Message }
     }
+}
+
+# --- I/O: roda um command por `/bin/sh -c` com o ambiente que o app do Dock entrega ------------
+# Ambiente limpo (= `env -i`): so HOME, o PATH minimo e um TMPDIR descartavel. O TMPDIR proprio nao e'
+# enfeite: os guards .sh avisam que estao degradados 1x/dia por um marcador no temp. No temp real, o
+# doctor gastaria o aviso do dia do usuario, e a 2a execucao do doctor ja nao o veria.
+function Invoke-MinimalShell {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)][string]$Command,
+        [AllowEmptyString()][string]$StdIn = '',
+        [Parameter(Mandatory)][string]$MinimalPath,
+        [int]$TimeoutMs = 60000
+    )
+    $tmp = Join-Path ([System.IO.Path]::GetTempPath()) ('sdd-doctor-' + [guid]::NewGuid().ToString('N'))
+    $utf8 = [System.Text.UTF8Encoding]::new($false)
+    $psi = [System.Diagnostics.ProcessStartInfo]::new('/bin/sh')
+    $psi.ArgumentList.Add('-c')
+    $psi.ArgumentList.Add($Command)
+    $psi.UseShellExecute = $false
+    $psi.RedirectStandardInput = $true
+    $psi.RedirectStandardOutput = $true
+    $psi.RedirectStandardError = $true
+    $psi.StandardInputEncoding = $utf8
+    $psi.StandardOutputEncoding = $utf8
+    $psi.StandardErrorEncoding = $utf8
+    $psi.Environment.Clear()
+    $psi.Environment['HOME'] = $HOME
+    $psi.Environment['PATH'] = $MinimalPath
+    $psi.Environment['TMPDIR'] = $tmp
+
+    $p = $null
+    try {
+        $null = New-Item -ItemType Directory -Path $tmp -Force -ErrorAction Stop
+        $p = [System.Diagnostics.Process]::Start($psi)
+        $out = $p.StandardOutput.ReadToEndAsync()
+        $err = $p.StandardError.ReadToEndAsync()
+        # Command que morre sem ler o stdin (ex.: 127) quebra o pipe; o que vale e' o rc e o stderr.
+        try { $p.StandardInput.Write($StdIn); $p.StandardInput.Close() }
+        catch { Write-Verbose "stdin do hook fechado cedo: $($_.Exception.Message)" }
+        if (-not $p.WaitForExit($TimeoutMs)) {
+            try { $p.Kill($true) } catch { Write-Verbose "falha ao matar o hook: $($_.Exception.Message)" }
+            return [pscustomobject]@{ ExitCode = $null; StdOut = ''; StdErr = ''; Error = "nao respondeu em ${TimeoutMs}ms" }
+        }
+        $stdout = if ($out.Wait(2000)) { ([string]$out.Result).Trim() } else { '' }
+        $stderr = if ($err.Wait(2000)) { ([string]$err.Result).Trim() } else { '' }
+        return [pscustomobject]@{ ExitCode = $p.ExitCode; StdOut = $stdout; StdErr = $stderr; Error = $null }
+    }
+    catch {
+        return [pscustomobject]@{ ExitCode = $null; StdOut = ''; StdErr = ''; Error = $_.Exception.Message }
+    }
+    finally {
+        if ($p) { $p.Dispose() }
+        Remove-Item -LiteralPath $tmp -Recurse -Force -ErrorAction SilentlyContinue
+    }
+}
+
+# --- I/O: a dispatch-line REAL do settings pede confirmacao com o PATH do Dock? ----------------
+# O dry-run do passo 3 chama o .ps1 direto. Medido em 2026-12-24: sem o bash-guards.sh em disco ele dizia
+# OK, enquanto o app aberto pelo Dock recebia rc=127, que nao e' exit 2 -- o comando seguia sem pergunta.
+function Get-DispatchLineFinding {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)][string]$Command,
+        [Parameter(Mandatory)]$GuardCheck,
+        [Parameter(Mandatory)][string]$Platform,
+        [string]$MinimalPath = '/usr/bin:/bin:/usr/sbin:/sbin',
+        [int]$TimeoutMs = 60000
+    )
+    $check = "guard-sh:$($GuardCheck.Name)"
+    $r = Invoke-MinimalShell -Command $Command -StdIn $GuardCheck.Payload -MinimalPath $MinimalPath -TimeoutMs $TimeoutMs
+    # Sem resposta nao ha o que diagnosticar: mandar reinstalar aqui seria chute. Medido em 2026-12-24: o
+    # caminho integro leva ~2s, e ate 69s em prioridade baixa com a maquina saturada.
+    if ($r.Error) {
+        return New-DoctorFinding -Status fail -Check $check -Message "sem resposta da linha do settings.json com PATH minimo ($MinimalPath): $($r.Error) -- com a maquina sobrecarregada, rode de novo"
+    }
+
+    $dec = $null; $rea = ''; $aviso = ''
+    if ($r.StdOut) {
+        try {
+            $obj = $r.StdOut | ConvertFrom-Json -ErrorAction Stop
+            $hso = Get-PropOrNull $obj 'hookSpecificOutput'
+            $dec = Get-PropOrNull $hso 'permissionDecision'
+            $rea = [string](Get-PropOrNull $hso 'permissionDecisionReason')
+            $aviso = [string](Get-PropOrNull $obj 'systemMessage')
+        }
+        catch { $aviso = "saida nao-JSON: $($r.StdOut)" }
+    }
+
+    # rc=0 faz parte da prova: o Claude Code so le o JSON do hook que termina em 0.
+    $pediu = $r.ExitCode -eq 0 -and $dec -eq $GuardCheck.Expect
+    if ($pediu -and (-not $GuardCheck.ExpectReasonMatch -or $rea -match $GuardCheck.ExpectReasonMatch)) {
+        return New-DoctorFinding -Status ok -Check $check -Message "a linha do settings.json dispara ($dec) com PATH minimo ($MinimalPath)"
+    }
+
+    # Sem pwsh nem jq o .sh nao tem como ler o payload. Causa mais comum (o macOS 14 nao traz jq), e a
+    # correcao nao e' reinstalar o onboarding -- por isso vem antes das mensagens genericas.
+    if (-not $pediu -and (Invoke-MinimalShell -Command 'command -v pwsh || command -v jq' -MinimalPath $MinimalPath).ExitCode -gt 0) {
+        $saida = if ($Platform -eq 'macos') { 'o macOS 15+ traz /usr/bin/jq; em versao anterior, abra o Claude Code pelo terminal' }
+        else { 'instale o jq pelo gerenciador de pacotes da distro' }
+        return New-DoctorFinding -Status fail -Check $check -Message "falta o jq no PATH minimo ($MinimalPath) e sem ele os guards .sh ficam INATIVOS -- $saida"
+    }
+
+    $detalhe = (@($r.StdErr, $aviso) | Where-Object { $_ }) -join ' | '
+    $motivo = if ($pediu) { 'disparou, mas a razao nao cita os dois guards' } else { "NAO disparou (decisao='$dec'; rc=$($r.ExitCode))" }
+    return New-DoctorFinding -Status fail -Check $check -Message "$motivo com PATH minimo ($MinimalPath), o de um app aberto fora do terminal: '$detalhe' -- para recopiar os hooks: $(Get-ReinstallCommand -Platform $Platform)"
+}
+
+# --- I/O: as Command Line Tools da Apple estao mesmo em disco? ---------------------------------
+# O rc sozinho mente: `xcode-select -p` devolve 0 e imprime a pasta configurada mesmo que ela nao exista
+# (medido em 2026-12-24 com DEVELOPER_DIR=/nao/existe). Por isso a pasta tambem e' conferida.
+function Test-AppleDeveloperTools {
+    [CmdletBinding()] param([string]$XcodeSelect = '/usr/bin/xcode-select')
+    try {
+        $dir = (& $XcodeSelect -p 2>$null | Out-String).Trim()
+        return ($LASTEXITCODE -eq 0 -and $dir -and (Test-Path -LiteralPath $dir -PathType Container))
+    }
+    catch { return $false }
+}
+
+# --- I/O fino: git/python3 que sao so o atalho da Apple ----------------------------------------
+# Nunca executa a ferramenta para testar: sem as Command Line Tools, o stub abre a janela de instalacao.
+function Get-AppleStubFinding {
+    [CmdletBinding()]
+    param([string[]]$Tools = @('git', 'python3'))
+    $stubs = @(foreach ($t in $Tools) {
+            $app = Get-Command -Name $t -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
+            if ($app -and $app.Source -eq "/usr/bin/$t") { $t }
+        })
+    if ($stubs.Count -eq 0 -or (Test-AppleDeveloperTools)) { return }
+    New-DoctorFinding -Status warn -Check 'apple-clt' -Message "$($stubs -join ' e ') em /usr/bin e' so o atalho da Apple: as Command Line Tools nao estao instaladas -- rode ``xcode-select --install``"
 }
 
 # --- PURA: os MCPs que ESTE repositorio registra (fonte unica) --------------------------------
@@ -359,6 +514,7 @@ function Invoke-SddDoctor {
         [string]$ClaudeJsonPath = (Join-Path $HOME '.claude.json')
     )
     $findings = [System.Collections.Generic.List[object]]::new()
+    $platform = Get-DoctorPlatform
 
     # 1. pwsh resolve no PATH? (o que o spawn nativo do hook precisa)
     $pw = Get-Command pwsh -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
@@ -372,7 +528,7 @@ function Invoke-SddDoctor {
     # 2. settings instalado + guards registrados
     $cmds = Read-SettingsHookCommands -SettingsPath $SettingsPath
     if ($null -eq $cmds) {
-        $findings.Add((New-DoctorFinding -Status fail -Check 'settings' -Message "settings.json nao encontrado em '$SettingsPath' — rode o onboarding (install.ps1)"))
+        $findings.Add((New-DoctorFinding -Status fail -Check 'settings' -Message "settings.json nao encontrado em '$SettingsPath' — rode o onboarding: $(Get-ReinstallCommand -Platform $platform)"))
         $arr = $findings.ToArray()
         return [pscustomobject]@{ Findings = $arr; AllOk = (Test-DoctorGate -Findings $arr); SettingsPath = $SettingsPath }
     }
@@ -385,12 +541,15 @@ function Invoke-SddDoctor {
         $findings.Add((New-DoctorFinding -Status ok -Check 'hooks-registrados' -Message "$($known.Count) guard(s) em hooks.PreToolUse"))
     }
 
-    # 3. dry-run sintetico de cada guard
+    # 3. dry-run sintetico de cada guard. O mesmo dispatcher vem registrado nos grupos Bash e PowerShell:
+    # rodar de novo o mesmo .ps1 com o mesmo payload so repetiria a linha.
+    $vistos = [System.Collections.Generic.HashSet[string]]::new()
     foreach ($cmd in $cmds) {
         $hookPath = Get-HookPs1Path $cmd
         if (-not $hookPath) { continue }
         $gc = Get-GuardCheck $hookPath
         if (-not $gc) { continue }   # hook desconhecido — sem payload sintetico
+        if (-not $vistos.Add($hookPath)) { continue }
 
         if (-not (Test-Path -LiteralPath $hookPath -PathType Leaf)) {
             $findings.Add((New-DoctorFinding -Status fail -Check "guard:$($gc.Name)" -Message "arquivo do hook nao existe em disco: $hookPath"))
@@ -412,8 +571,21 @@ function Invoke-SddDoctor {
         }
     }
 
-    # 4. os MCPs que o NOSSO onboarding registra sobem e listam tools?
-    # O passo 3 prova os guards; este fecha o mesmo raciocinio para o resto do que instalamos.
+    # 4. a dispatch-line como o app do Dock a roda. Dedup pela LINHA, e nao pelo .ps1: dois grupos com
+    # commands diferentes sao dois caminhos a provar. Fora do Windows, onde nao ha /bin/sh nem Dock.
+    if ($platform -ne 'windows') {
+        foreach ($cmd in @($known | Select-Object -Unique)) {
+            $findings.Add((Get-DispatchLineFinding -Command $cmd -GuardCheck (Get-GuardCheck (Get-HookPs1Path $cmd)) -Platform $platform))
+        }
+    }
+
+    # 5. macOS: git/python3 que existem mas nao rodam
+    if ($platform -eq 'macos') {
+        foreach ($f in @(Get-AppleStubFinding)) { $findings.Add($f) }
+    }
+
+    # 6. os MCPs que o NOSSO onboarding registra sobem e listam tools?
+    # Os passos 3 e 4 provam os guards; este fecha o mesmo raciocinio para o resto do que instalamos.
     foreach ($mcpName in (Get-FrameworkMcpNames)) {
         $srv = Read-RegisteredMcpServer -ClaudeJsonPath $ClaudeJsonPath -Name $mcpName
         if ($null -eq $srv) {

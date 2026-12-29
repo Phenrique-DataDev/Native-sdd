@@ -15,10 +15,10 @@ emit_context() {
 main() {
   command -v jq >/dev/null 2>&1 || exit 0
   local raw; raw="$(cat)" || exit 0
-  [ -z "${raw//[[:space:]]/}" ] && exit 0
+  [[ $raw != *[![:space:]]* ]] && exit 0
   local ev; ev="$(printf '%s' "$raw" | jq -r '.hook_event_name // "SessionStart"' 2>/dev/null)"
   [ "$ev" = "SessionStart" ] || exit 0   # so no baseline de sessao; UserPromptSubmit -> silencio
-  emit_context "$ev" "curation-nudge: avisos de staleness da curadoria indisponiveis sem PowerShell (pwsh) neste ambiente (J4). Rode no Windows/local com pwsh, ou use /curate e /sync-context manualmente."
+  emit_context "$ev" "curation-nudge: avisos de staleness da curadoria indisponiveis: o PowerShell (pwsh) nao esta no PATH desta sessao. Instale-o pelo onboarding do Native-SDD (install.sh; no Windows, install.ps1) ou abra o Claude Code de um terminal em que o pwsh rode. Enquanto isso, use /curate e /sync-context manualmente."
   exit 0
 }
 

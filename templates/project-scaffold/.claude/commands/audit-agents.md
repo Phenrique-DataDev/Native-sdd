@@ -118,18 +118,16 @@ Rodar o `/audit-agents` já é o pedido de gerar. Mostre as lacunas em uma lista
 ## Passo 5 — Gerar cada agente (padrão avançado, sempre)
 
 Salve em `.claude/agents/domain/<nome>.md` (crie a pasta `domain/` se não existir). Use
-contexto **real** — **nunca** deixe placeholders `{...}` no arquivo final. Este é o
-**padrão-alvo sempre** para agente de domínio novo — a mesma densidade dos 12 agentes base do
-scaffold (`designer`, `security-reviewer`, `documenter`…): "Conhecimento extra" explicando o
-**mecanismo** por trás da regra (não só a regra), "Regras críticas" em pares concretos e
-"Referências" citando fonte real. Não é uma opção entre "rápido" e "completo" — é o único modo.
+contexto **real**: **nunca** deixe placeholders `{...}` no arquivo final.
 
-**Pesquise antes de escrever a seção "Conhecimento extra" — nunca da memória.** `context7`
-(`resolve-library-id`→`query-docs`) para a lib/framework/CLI **versionável** do domínio real
-(mesma disciplina de [`docs-first.md`](../rules/docs-first.md)); `WebSearch`/`WebFetch` para
-prática de mercado sem fornecedor único (ex.: padrão de revisão de PR, convenção de nomeação).
-Toda afirmação técnica precisa aparecer em `## Referências` (título + URL/doc) — sem fonte
-citável, não vire regra no arquivo final.
+**Escreva só o que o modelo não saberia sozinho:** as convenções deste projeto, o que o agente não pode fazer,
+o que ele lê antes, o formato da entrega e o que pega de surpresa na stack. Boa prática geral da linguagem não
+entra: ela ocupa contexto e não muda o resultado.
+
+**O que for de lib, framework ou CLI versionável vem de fonte, não da memória:** `context7`
+(`resolve-library-id` → `query-docs`), pela disciplina de [`docs-first.md`](../rules/docs-first.md);
+`WebSearch`/`WebFetch` para prática sem fornecedor único. Cite a fonte em `## Referências`; sem fonte, a
+afirmação não vira regra.
 
 Frontmatter obrigatório, no mesmo formato dos agentes do núcleo, **mais** o marcador de origem:
 
@@ -154,10 +152,8 @@ Você é um <especialista em X para {DOMÍNIO}>. <Responsabilidade em 1–2 linh
 - <processo concreto na stack real: {LINGUAGEM}/{FRAMEWORK}/{DADOS}>
 - Siga as convenções: {CONVENÇÕES do contexto}.
 
-## Conhecimento extra: <subtema do domínio que exige explicação, não só regra>
-<O MECANISMO por trás da prática — por que funciona assim, não só "faça X". Derivado da pesquisa
-do passo anterior (context7/WebSearch), citado em Referências. Repita esta seção (com subtítulo
-diferente) para cada subtema que o domínio real justificar — não force se não houver o que explicar.>
+## O que pega de surpresa em <subtema> (só se houver)
+<fato não óbvio da versão em uso, com o mecanismo em uma linha e a fonte em Referências.>
 
 ## Regras críticas (faça / não faça)
 | Faça | Não faça |
@@ -171,10 +167,8 @@ diferente) para cada subtema que o domínio real justificar — não force se n�
 - <título da fonte — URL/doc/RFC/versão da lib citada acima via context7 ou WebSearch>
 ```
 
-O `name` deve ser **único** em todo `.claude/agents/`. Alvo de tamanho: proporcional à
-profundidade real do domínio (os agentes base variam de ~80 a ~180 linhas) — não encha por
-encher, mas um agente sem "Conhecimento extra"/"Regras críticas"/"Referências" está abaixo do
-padrão e não deve ser aceito no Passo 6.
+O `name` deve ser **único** em todo `.claude/agents/`. Tamanho: 30 a 60 linhas costumam bastar. Agente sem
+"Regras críticas" fica abaixo do padrão e não passa no Passo 6.
 
 ---
 

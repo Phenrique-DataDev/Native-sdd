@@ -4,24 +4,16 @@
     ARQUIVADA não pode continuar em `reports/`; (2) todo BUILD_REPORT declara o que NÃO exercitou.
 
 .DESCRIPTION
-    O `/sdd-ship` (passo 3) MOVE os artefatos da feature para `archive/<FEATURE>/`. Enquanto o passo
-    era ambíguo ("mova/aponte") e ninguém verificava, o relatório ficava para trás e o `/status`
-    passava a mentir: feature encerrada aparecendo como *build em andamento*, com o "próximo passo"
-    sugerindo `/sdd-ship` de algo já shipado (observado em uso real, 2026-07-23).
+    O `/sdd-ship` (passo 3) MOVE os artefatos da feature para `archive/<FEATURE>/`. Relatório que fica
+    para trás faz o `/status` mentir: feature encerrada aparece como *build em andamento*, com o "próximo
+    passo" sugerindo `/sdd-ship` de algo já shipado. Casca fina sobre a fonte única da detecção
+    (`Get-OrphanBuildReports`, em `status.ps1`), sem reimplementar o casamento de slug.
 
-    É a família "regra sem mecanismo" que esta metodologia batiza, aplicada ao próprio `/sdd-ship`:
-    a redação do command é a disciplina, este lint é o backstop determinístico. Molde do
-    `resync-lint.ps1` — casca fina sobre a fonte única da detecção (`Get-OrphanBuildReports`,
-    em `status.ps1`), sem reimplementar o casamento de slug.
+    --- Mapa de cobertura ---
 
-    --- Mapa de cobertura (2026-08-26) ---
-
-    A seção `## Não exercitado` do BUILD_REPORT é a peça mais barata do ciclo e a que mais dirige:
-    nas rodadas 5 e 6 do `ORCHESTRATE_BASELINE`, **todos** os checks que a revisão comprou estavam
-    na superfície que o executor havia declarado como não-coberta (R5: `R05` encoding e `CLI03`
-    traceback; R6: o único defeito que o juiz pegava, o delimitador diferente de vírgula). Custo:
-    dezenas de tokens. Enquanto isso vivia só na prosa do template, era **convenção** — e convenção
-    não é mecanismo (lição do `RULES_LIST_SEM_MECANISMO`).
+    A seção `## Não exercitado` do BUILD_REPORT custa dezenas de tokens e é de onde a revisão parte: os
+    defeitos que ela achou nas medições estavam na superfície que o executor havia declarado como
+    não coberta.
 
     Duas regras, porque colar o cabeçalho e deixar o placeholder do template embaixo é o modo de
     falha barato: `build-report-sem-mapa` (seção ausente) e `build-report-mapa-vazio` (seção sem
@@ -93,15 +85,9 @@ function Test-CoverageMapHeading {
     <#
     .SYNOPSIS  PURA: $true se a linha e o cabecalho da secao do mapa de cobertura (pt-BR ou ingles).
     .DESCRIPTION
-        Tolerante ao acento porque o predicado nao pode depender de encoding: este repositorio ja
-        perdeu o frontmatter de 6 commands para tres bytes invisiveis (`BOM_CEGA_FRONTMATTER`), e um
-        lint que so reconhecesse "Nao exercitado" com til deixaria passar o relatorio salvo sem ele.
-
-        Tolerante ao IDIOMA por uniao, e aqui a uniao e' segura -- diferente do par faca/nao-faca do
-        `agent-lint`, que precisou de SELECAO por heading. A diferenca e' o alvo: la o predicado
-        varre corpo livre (`\bdo\b` casou 31 vezes em portugues); aqui varre so' a linha de um
-        heading, e "not exercised" tem 0 ocorrencia no corpus pt-BR inteiro (medido 2026-08-28, 83
-        arquivos). Uniao onde nao colide, selecao onde colide -- nao o contrario.
+        Tolerante ao acento porque o predicado nao pode depender de encoding, e ao idioma por uniao:
+        so varre a linha de um heading, onde "not exercised" nao colide com o portugues. (No corpo livre
+        a uniao colidiria: por isso o `agent-lint` seleciona o idioma pelo heading.)
     #>
     [CmdletBinding()]
     param([Parameter(Mandatory)][AllowEmptyString()][string]$Line)

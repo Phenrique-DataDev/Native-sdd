@@ -7,7 +7,7 @@
 
 Use a ferramenta `Agent` quando a tarefa for **independente e focada** e se beneficiar de contexto
 próprio (investigação, testes, codebase desconhecida); as independentes rodam em paralelo, na mesma
-mensagem. As 5 fases SDD não têm agente: o slash command de cada uma é auto-contido.
+mensagem. As fases SDD não têm agente: o slash command de cada uma é auto-contido.
 
 ## Catálogo genérico (experts de papel)
 

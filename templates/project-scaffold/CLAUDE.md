@@ -96,7 +96,7 @@ Uma skill de usuário com o mesmo nome vence o command no `Skill` (o gstack tem 
 leia `.claude/commands/<fase>.md` e siga esse arquivo.
 
 Poder disparar não é pular fase ([`workflow-sdd.md`](.claude/rules/workflow-sdd.md)): `/build` sem
-DESIGN continua fora. Antes de um command que escreve, arquiva ou custa (`/build`, `/sdd-ship`,
+DEFINE continua fora. Antes de um command que escreve, arquiva ou custa (`/build`, `/sdd-ship`,
 `/train-kb`, `/iterate`), diga o que vai rodar e por quê; os read-only (`/status`, `/check`,
 `/doubt`) vão direto.
 
@@ -114,7 +114,7 @@ Já estão no contexto; não abra à mão. Rule de área (`paths:`) entra depois
 
 Pela `description`, o modelo aciona uma skill interna em só ~3–10% dos casos em que deveria (medido).
 Os caminhos confiáveis são o `/nome` digitado, o campo `skills:` de um subagente (injeta o conteúdo no
-startup) e um command que a chama por predicado (ex.: `/define` chama `grill-me` com Clarity < 12/15).
+startup) e um command que a chama por predicado (ex.: `/define` chama `grill-me` com pedido vago).
 `disable-model-invocation: true` fecha os dois últimos, então skill que outro command chama não pode
 declará-lo. `skills:` vale só para skill interna; para skill opcional de marketplace use `skills_used:`
 (metadado do nosso grafo, sem aviso de skill ausente).

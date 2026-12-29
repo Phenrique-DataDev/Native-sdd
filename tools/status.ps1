@@ -130,7 +130,7 @@ function Get-PhaseName {
 # --- I/O leitura: fase SDD de cada feature (in-flight = -not Shipped) --------------------------
 function Get-SddFeatureStatus {
     <#
-    .OUTPUTS [pscustomobject[]] { Feature; Phase; Shipped; OrphanReports } — uma por feature observada.
+    .OUTPUTS [pscustomobject[]] { Feature; Phase; Shipped; OrphanReports; SkipDesign } — uma por feature observada.
     .NOTES   OrphanReports: relatórios que o /sdd-ship deixou em reports/ (ver Get-OrphanBuildReports).
              Eles NÃO elevam a fase — uma feature encerrada não volta a "build" porque um arquivo
              ficou no lugar errado; o painel os mostra como órfãos e o sdd-lint os reprova.
@@ -154,7 +154,10 @@ function Get-SddFeatureStatus {
             if (-not $m.Success) { continue }
             $rank = switch ($m.Groups[1].Value) { 'BRAINSTORM' { 1 } 'DEFINE' { 2 } 'DESIGN' { 3 } }
             $name = $m.Groups[2].Value
-            $obs.Add([pscustomobject]@{ Key = (ConvertTo-SlugKey $name); Name = $name; Rank = $rank; Shipped = $false })
+            # DEFINE que declara não ter decisão de arquitetura pula o DESIGN (linha do Contexto técnico).
+            $skip = $rank -eq 2 -and
+                (Get-Content -LiteralPath $f.FullName -Raw -Encoding utf8) -match '(?mi)^\|\s*\*\*Decisão de arquitetura\*\*\s*\|\s*não\b'
+            $obs.Add([pscustomobject]@{ Key = (ConvertTo-SlugKey $name); Name = $name; Rank = $rank; Shipped = $false; SkipDesign = [bool]$skip })
         }
     }
 
@@ -164,7 +167,7 @@ function Get-SddFeatureStatus {
         foreach ($f in (Get-ChildItem -LiteralPath $reportsDir -Filter 'BUILD_REPORT_*.md' -File -ErrorAction SilentlyContinue)) {
             if ($orphanFiles -contains $f.Name) { continue }   # feature já arquivada -> não é build aberto
             $name = $f.BaseName -replace '^BUILD_REPORT_', ''
-            $obs.Add([pscustomobject]@{ Key = (ConvertTo-SlugKey $name); Name = $name; Rank = 4; Shipped = $false })
+            $obs.Add([pscustomobject]@{ Key = (ConvertTo-SlugKey $name); Name = $name; Rank = 4; Shipped = $false; SkipDesign = $false })
         }
     }
 
@@ -174,7 +177,7 @@ function Get-SddFeatureStatus {
         foreach ($d in (Get-ChildItem -LiteralPath $archiveDir -Directory -ErrorAction SilentlyContinue)) {
             $hasShipped = @(Get-ChildItem -LiteralPath $d.FullName -Filter 'SHIPPED_*.md' -File -ErrorAction SilentlyContinue).Count -gt 0
             if ($hasShipped) {
-                $obs.Add([pscustomobject]@{ Key = (ConvertTo-SlugKey $d.Name); Name = $d.Name; Rank = 0; Shipped = $true })
+                $obs.Add([pscustomobject]@{ Key = (ConvertTo-SlugKey $d.Name); Name = $d.Name; Rank = 0; Shipped = $true; SkipDesign = $false })
             }
         }
     }
@@ -189,7 +192,8 @@ function Get-SddFeatureStatus {
         $name = if ($named.Count -gt 0) { $named[0].Name } else { $grp[0].Name }
         $phase = if ($shipped) { 'shipped' } else { Get-PhaseName -Rank ([int]$rank) }
         $orph = @($orphans | Where-Object { $_.FeatureKey -eq $g.Name } | ForEach-Object { $_.Report })
-        $result.Add([pscustomobject]@{ Feature = $name; Phase = $phase; Shipped = $shipped; OrphanReports = $orph })
+        $result.Add([pscustomobject]@{ Feature = $name; Phase = $phase; Shipped = $shipped; OrphanReports = $orph
+                SkipDesign = [bool](@($grp | Where-Object { $_.SkipDesign }).Count -gt 0) })
     }
     return @($result | Sort-Object Feature)
 }
@@ -423,6 +427,7 @@ function Get-NextStep {
             Sort-Object @{ Expression = { if ($rankOf.ContainsKey([string]$_.Phase)) { $rankOf[[string]$_.Phase] } else { 0 } } }, Feature -Descending |
             Select-Object -First 1
         $cmd = if ($script:SddNextCommand.ContainsKey([string]$top.Phase)) { $script:SddNextCommand[[string]$top.Phase] } else { '/define' }
+        if ([string]$top.Phase -eq 'define' -and [bool](Get-PropOrNull $top 'SkipDesign')) { $cmd = '/build' }
         return [pscustomobject]@{ Command = $cmd; Reason = "continuar feature $($top.Feature) ($($top.Phase))" }
     }
     # 4) inbox pendente

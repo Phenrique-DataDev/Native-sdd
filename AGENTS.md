@@ -36,23 +36,22 @@ Trate como **dois níveis**, nunca só o primeiro:
 1. **Base (sempre):** `.\onboarding\install.ps1` (Windows) / `bash ./onboarding/install.sh` (Linux/macOS) —
    CLIs + Claude Code + `~/.claude` pessoal. Idempotente, faz backup antes de sobrescrever.
 2. **Opcionais do próprio onboarding (nunca pule em silêncio):**
-   - `-ExtraPlugins -Themes <tema>` (sem `-Themes` = todos) — repertório de suplementos
-     (skills/plugins por disciplina). Catálogo **atual** vive em `tools/supplements.psd1` — leia-o
-     (ou rode `Get-SupplementCatalog` depois de dot-source `tools/supplements.ps1`) antes de listar
-     os temas; não hardcode uma lista de memória, ela já mudou antes. Os **plugins nascem
-     desabilitados** — diga isso ao oferecer: depois de instalar, o usuário liga o que for usar pelo
-     `/plugin` e configura MCP pelo `/mcp`.
+   - `-ExtraPlugins -Themes <tema>` (sem `-Themes` = todos) — suplementos (skills/plugins por disciplina).
+     Leia o catálogo **atual** em `tools/supplements.psd1` antes de listar os temas. Os **plugins nascem
+     desabilitados**: depois de instalar, o usuário liga o que for usar pelo `/plugin` e configura MCP pelo
+     `/mcp`.
+   - `-WithHerdr` (multiplexador de agentes), `-WithMods` (mods do Claude Code) e `-SetDefaultShell`
+     (só Windows): detalhe no `-Help`.
    - `-Check` / `-DryRun` — mostra o que aconteceria, sem aplicar; ofereça se o pedido soar cauteloso.
 
 **Sempre pergunte antes de instalar os opcionais** (`AskUserQuestion`): liste os temas do catálogo
-atual (nome + `Reason` de cada) e deixe escolher "todos" · "nenhum" · um subconjunto. São opt-in
-de propósito — alguns baixam de marketplace de terceiro ou mudam o footprint da máquina
-(ex.: Ollama). **Nunca decida sozinho e nunca omita a existência deles** só porque exigem flag
-extra — "setup completo" inclui pelo menos **oferecer**, mesmo que a resposta seja "não, obrigado".
+atual (nome + `Reason` de cada) e deixe escolher "todos" · "nenhum" · um subconjunto. São opt-in de
+propósito: alguns baixam de marketplace de terceiro. **Nunca decida sozinho e nunca omita a existência
+deles** — "setup completo" inclui pelo menos **oferecer**.
 
 **Depois de instalar:** pergunte se o usuário quer criar o primeiro projeto agora
-(`New-SddProject <caminho> -Git -Open`, alias `nsp` — só existe **após reabrir o terminal**, pois é
-registrado no `$PROFILE` pelo passo 1). Ofereça, não force.
+(`nsp <caminho> -Git -Open` — só existe **após reabrir o terminal**, pois é registrado no perfil do
+shell pelo passo 1; no Windows é alias de `New-SddProject`). Ofereça, não force.
 
 ## Onde confirmar antes de citar uma flag
 `install.ps1`/`new-project.ps1` documentam os próprios parâmetros no cabeçalho
@@ -60,7 +59,7 @@ registrado no `$PROFILE` pelo passo 1). Ofereça, não force.
 não confirmou no `-Help` ou no arquivo, marque como não-verificado antes de recomendar.
 
 ## O que NÃO fazer
-- Não rode `-ExtraPlugins`/`-WithHerdr` sem perguntar antes — opt-in é opt-in, não "padrão oculto".
+- Não rode flag opt-in (`-ExtraPlugins`, `-WithHerdr`, `-WithMods`, `-SetDefaultShell`) sem perguntar antes.
 - Não confunda este arquivo com o `AGENTS.md` de `templates/project-scaffold/` — aquele é para
   projetos **criados** por este framework; este é só para quem abre **este** repositório.
 - Não invente conteúdo do catálogo de suplementos — leia `tools/supplements.psd1` no momento do pedido.

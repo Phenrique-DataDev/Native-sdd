@@ -8,20 +8,17 @@
     hooks.UserPromptSubmit matcher "*"), ao lado do curation-nudge. Em cada disparo:
       - SessionStart -> grava/atualiza a presença (id=session_id, branch, summary derivado) e emite
                         additionalContext: o PRÓPRIO id do peer + peers ativos + recados (habilita /peers).
-                        Fora do resume: ele mantém o session_id e o anúncio já está no contexto (~0,65 s
-                        a menos, medido 2026-10-15). O fork tem id novo e precisa do anúncio.
+                        Fora do resume: ele mantém o session_id e o anúncio já está no contexto. O fork
+                        tem id novo e precisa do anúncio.
       - UserPromptSubmit -> refresca o heartbeat, respeitando o cooldown, e recria a presença se ela
                         foi podada (silêncio). O settings.json só chama o pwsh quando o arquivo do
-                        peer falta ou tem 5 min ou mais (gate POSIX). Gatilho atual: 1x/turno. Era PostToolUse:Write|Edit até 2026-08-09, mas
-                        cada disparo custa ~510ms (367ms só de startup do pwsh) e >98% saíam
-                        calados pelo cooldown -- numa sessão real, ~9 min de wall-clock jogados
-                        fora. PostToolUse segue aceito (projetos com settings.json antigo).
+                        peer falta ou tem 5 min ou mais (gate POSIX). PostToolUse segue aceito, para
+                        projetos com settings.json antigo.
       - stdin inválido / fora de projeto / tools ausente / qualquer erro -> SILÊNCIO (exit 0).
 
     Toda a lógica determinística vive em tools/peers.ps1 (resolvido pela cascata $toolsRoot da
-    rules/tooling.md) e é coberta por Pester. NUNCA chama rede (corta o auto-summary OpenAI do
-    claude-peers original). Schema do input verificado via context7 (/anthropics/claude-code,
-    2026-06-21): todo hook recebe { session_id, cwd, hook_event_name, ... } no stdin.
+    rules/tooling.md) e é coberta por Pester. NUNCA chama rede. Todo hook recebe
+    { session_id, cwd, hook_event_name, ... } no stdin.
 
     O par peer-heartbeat.sh é degradação CONSCIENTE (sem pwsh, o peering não ativa) — molde J4
     (curation-nudge.sh): peering é conveniência, não guarda de segurança.
@@ -49,8 +46,8 @@ function Resolve-ToolsRoot {
     )
     $none = [pscustomobject]@{ Path = $null; Source = 'none'; Degraded = $true }
     if ([string]::IsNullOrWhiteSpace($StartDir)) { return $none }
-    # So aceita a tools/ relativa com o sentinela do framework: sem ele, e a tools/ do PROJETO, e
-    # dot-source dela executaria codigo do projeto (TOOLSROOT_PEGA_TOOLS_DO_PROJETO, 2026-12-19).
+    # Só aceita a tools/ relativa com o sentinela do framework: sem ele, é a tools/ do PROJETO, e o
+    # dot-source dela executaria código do projeto.
     $rel = Join-Path $StartDir 'tools'
     if (Test-Path -LiteralPath (Join-Path $rel 'native-sdd-tools.txt') -PathType Leaf) {
         return [pscustomobject]@{ Path = $rel; Source = 'relative'; Degraded = $false }
@@ -102,14 +99,9 @@ function Format-PeerAnnounce {
 
 # --- Fluxo principal --------------------------------------------------------------------------
 function Invoke-PeerHeartbeat {
-    # 0) Forca stdout em UTF-8 sem BOM: o texto emitido tem acentuacao (pt-BR) e o console do
-    #    pwsh no Windows NAO escreve UTF-8 em stdout redirecionado -- sem isto o JSON sai na
-    #    codepage OEM e chega corrompido ao modelo (medido byte a byte). Molde repetido em
-    #    todos os hooks que emitem texto -- auto-suficiente de proposito, sem apontar para um
-    #    arquivo vizinho: ate 2026-09-01 este comentario citava o agent-graph-context.ps1, que
-    #    foi REMOVIDO do scaffold, e o ponteiro teria sobrevivido ao alvo. Falha aqui NAO aborta
-    #    o hook: encoding ruim e' melhor que
-    #    hook desativado (num guard, o `return` viraria passthrough silencioso).
+    # 0) Força stdout em UTF-8 sem BOM: o texto emitido tem acentos e o pwsh no Windows não escreve UTF-8
+    #    em stdout redirecionado; sem isto o JSON chega corrompido ao modelo. Falha aqui NÃO aborta o hook:
+    #    encoding ruim é melhor que hook desativado.
     try { [Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false) } catch { }
 
     # 1) payload (falha -> silêncio)
@@ -140,7 +132,7 @@ function Invoke-PeerHeartbeat {
         try { Update-PeerHeartbeat -BoardDir $board -Id $selfId | Out-Null } catch { Write-Verbose "heartbeat não atualizado: $($_.Exception.Message)" }
         # Presença podada (sessão parada > TTL, ou retomada): o SessionStart não roda mais no
         # resume (matcher startup|clear|compact|fork), então é aqui que ela volta. O id já está
-        # no contexto: o resume mantém o session_id (medido 2026-10-15). Silêncio igual.
+        # no contexto: o resume mantém o session_id. Silêncio igual.
         $own = Join-Path $board ("{0}.json" -f ($selfId -replace '[^A-Za-z0-9_.-]', '_'))
         if ($eventName -eq 'UserPromptSubmit' -and -not (Test-Path -LiteralPath $own -PathType Leaf)) {
             try {

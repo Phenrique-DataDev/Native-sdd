@@ -21,7 +21,7 @@
 ---
 
 Native-SDD sets up your machine for Claude Code and gives every new project a Spec-Driven
-Development (SDD) workflow: five phases, each one writing an artifact the next one reads, so
+Development (SDD) workflow: up to five phases, each one writing an artifact the next one reads, so
 requirements and design are on disk before the code is. A small-task shortcut (`/dev`), a
 conformance check (`/check`) and a pre-commit hook that blocks secrets come with every project.
 
@@ -70,12 +70,12 @@ installs the latest tagged release, not `main`. You can read it first:
 
 ```powershell
 # Windows, in PowerShell
-irm https://raw.githubusercontent.com/Phenrique-DataDev/Native-sdd/v1.0.36/onboarding/bootstrap.ps1 | iex
+irm https://raw.githubusercontent.com/Phenrique-DataDev/Native-sdd/v1.0.37/onboarding/bootstrap.ps1 | iex
 ```
 
 ```bash
 # Linux and macOS (needs bash, curl and tar)
-curl -fsSL https://raw.githubusercontent.com/Phenrique-DataDev/Native-sdd/v1.0.36/onboarding/bootstrap.sh | bash
+curl -fsSL https://raw.githubusercontent.com/Phenrique-DataDev/Native-sdd/v1.0.37/onboarding/bootstrap.sh | bash
 ```
 
 **See what changes before installing.** `-Check` / `--check` only reports, `-DryRun` / `--dry-run`
@@ -83,17 +83,17 @@ lists each action without running it, and `-ProjectOnly` / `--project-only` leav
 configuration alone. A normal install backs up every file it overwrites (`<file>.bak-<date>`).
 
 ```powershell
-iex "& { $(irm https://raw.githubusercontent.com/Phenrique-DataDev/Native-sdd/v1.0.36/onboarding/bootstrap.ps1) } -DryRun"
+iex "& { $(irm https://raw.githubusercontent.com/Phenrique-DataDev/Native-sdd/v1.0.37/onboarding/bootstrap.ps1) } -DryRun"
 ```
 
-**2 · Create a project** (reopen the terminal first: the installer adds `New-SddProject`, alias
-`nsp`, to your shell profile).
+**2 · Create a project** (reopen the terminal first: the installer adds `nsp` to your shell
+profile).
 
 ```powershell
 nsp my-project -Open
 ```
 
-The default `mvp` profile brings the five phases, `/dev`, curation and the secret-blocking
+The default `mvp` profile brings the five phase commands, `/dev`, curation and the secret-blocking
 pre-commit. `-Profile full` adds orchestration (`/orchestrate`, `/max`, `/peers`) for long
 multi-agent sessions.
 
@@ -124,12 +124,14 @@ Details and how each was measured: [Ferramentas suportadas](README.md#nativo-no-
 
 ## Requirements
 
-Windows, Linux or macOS. The framework runs on PowerShell 7+, which the installer sets up. macOS is
-validated on Apple Silicon CI runners, not on a physical Mac. The installer also sets up `git`,
+Windows, Linux or macOS 15+. The framework runs on PowerShell 7+, which the installer sets up. macOS is
+validated on Apple Silicon CI runners and, for Intel, on a physical Mac (macOS 26). Homebrew no longer
+ships Intel bottles, so Intel Macs get each project's official binary in `~/.local`, SHA-256 checked,
+with no sudo. The installer also sets up `git`,
 `gh`, `node`, `python`, `uv`, `jq`, `yq` and `ripgrep`.
 
 ## License and author
 
-[MIT](LICENSE). Built by **Pedro Henrique Lopes** (data and automation engineering):
+[MIT](LICENSE). Built by **Pedro Henrique Lopes** (data engineer, analytics engineer, applied AI):
 [LinkedIn](https://www.linkedin.com/in/pedro-henrique-lopes-datadev/) ·
 [GitHub](https://github.com/Phenrique-DataDev).

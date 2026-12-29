@@ -13,7 +13,7 @@ Conteúdo que vai para `~/.claude/` (aplica-se a **todos** os projetos).
 | `hooks/destructive-guard.ps1` / `.sh` | `~/.claude/hooks/` | Lógica do guard destrutivo: `ask` em destrutivo não-git (`rm -rf`/`chmod -R 777` fora do cwd/TEMP, `curl\|sh`) e em git destrutivo (`clean -fdx`, `restore`, `stash drop`) fora do TEMP |
 | `hooks/lib/secret-patterns.ps1` / `.sh` | `~/.claude/hooks/lib/` | **Fonte única** de detecção de segredos (regex + paths), compartilhada por hooks e pre-commit |
 | `hooks/lib/destructive-patterns.ps1` / `.sh` | `~/.claude/hooks/lib/` | Padrões do destructive-guard |
-| `hooks/adapters/` | `~/.claude/hooks/adapters/` | Adapters dos guards para Cursor, Codex e OpenCode — ver [`docs/HARNESS-CONTRACT.md`](../../docs/HARNESS-CONTRACT.md) |
+| `hooks/adapters/` | `~/.claude/hooks/adapters/` | Adapters dos guards para Cursor, Codex, OpenCode e Antigravity — ver [`docs/HARNESS-CONTRACT.md`](../../docs/HARNESS-CONTRACT.md) |
 | `skills/native-sdd-*/` | `~/.claude/skills/` | Porta de entrada fora de um projeto: `native-sdd-novo-projeto` (roda o `new-project.ps1`), `native-sdd-doctor` (`install -Check`) e `native-sdd-atualizar` (`pull --ff-only` + `-DryRun`; só por `/`, com `disable-model-invocation`). Acham o checkout por `SDD_WORKFLOW_HOME` |
 | `settings.json` | `~/.claude/settings.json` | Liga `statusLine`, `env.SDD_WORKFLOW_HOME`, `enableWorkflows`, `permissions.defaultMode: "auto"` e o hook `PreToolUse` do Bash (instalado por **merge**, sem apagar sua config) |
 
@@ -149,14 +149,10 @@ confirmado) e seu `ask` **sobrepõe** o `auto`, e a
 > `auto`. O template não traz isso por padrão, para não pedir confirmação a cada push de quem trabalha
 > em branch.
 
-## Como instalar (manual)
+## Como instalar
 
-```powershell
-Copy-Item .\CLAUDE.md "$env:USERPROFILE\.claude\CLAUDE.md"
-```
-
-> O instalador (`onboarding/install.ps1`, passo A2 do `apply.ps1`) já faz isso para a pasta
-> inteira, com backup do arquivo existente antes de sobrescrever.
+`onboarding/install.ps1` (Windows) ou `onboarding/install.sh` (Linux/macOS) copia a pasta inteira para
+`~/.claude`, com backup do que já existir.
 
 ## Hierarquia de loading
 

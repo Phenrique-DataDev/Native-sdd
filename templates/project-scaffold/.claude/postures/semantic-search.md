@@ -34,8 +34,8 @@ commands e rules se buscam com `Grep`/`Glob`.
    comando ou arquivo), dentro do corpus.
 5. **Responda com caminhos**, do mais para o menos relevante. Trecho, só depois de ler o arquivo.
 
-**Catálogo desatualizado** (uma feature nova não aparece)? `Invoke-Resync -Check` diz se há drift, e
-`/sync-context` regenera.
+**Catálogo desatualizado** (uma feature nova não aparece)? `Invoke-Resync -ClaudeDir .claude -Check` diz se há
+drift, e `/sync-context` regenera.
 
 ## Quando NÃO aplica (siga com `Grep`/`Glob`)
 

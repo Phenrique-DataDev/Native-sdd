@@ -191,7 +191,7 @@ ensure_node() {
   # O setup do NodeSource precisa rodar como root; '-E' (preserva env) só faz sentido com sudo.
   local runner="bash -"
   [ -n "$SUDO" ] && runner="$SUDO -E bash -"
-  if run bash -c "curl -fsSL '$ns' | $runner"; then
+  if run bash -c "set -o pipefail; curl -fsSL '$ns' | $runner"; then
     PM_REFRESHED=0
     if pm_install nodejs; then step OK "Node.js"; mark_installed; else step FAIL "Node.js"; mark_failed node; fi
   else
@@ -215,7 +215,7 @@ ensure_uv() {
   if have uv; then step SKIP "uv já instalado"; mark_skipped; return 0; fi
   if [ "$CHECK" = "1" ]; then step INFO "uv faltando"; return 0; fi
   step RUN "instalando uv (script oficial astral.sh)"
-  if run bash -c "curl -LsSf https://astral.sh/uv/install.sh | sh"; then
+  if run bash -c "set -o pipefail; curl -LsSf https://astral.sh/uv/install.sh | sh"; then
     step OK uv; mark_installed
   else step FAIL uv; mark_failed uv; fi
 }
@@ -225,7 +225,7 @@ ensure_claude() {
   if have claude; then step SKIP "Claude Code já instalado"; mark_skipped; return 0; fi
   if [ "$CHECK" = "1" ]; then step INFO "Claude Code faltando"; return 0; fi
   step RUN "instalando Claude Code (script oficial)"
-  if run bash -c "curl -fsSL https://claude.ai/install.sh | bash"; then
+  if run bash -c "set -o pipefail; curl -fsSL https://claude.ai/install.sh | bash"; then
     step OK "Claude Code"; mark_installed
   else step FAIL "Claude Code"; mark_failed claude-code; fi
 }

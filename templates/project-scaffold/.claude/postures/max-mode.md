@@ -13,10 +13,9 @@ custa fluxo. O MAX compõe o que já existe (orquestração + modelo/effort + in
 **preset declarativo**: quando ligado, o agente opera no máximo **e** mantém **todas** as defesas. A
 autonomia vem de *menos prompts no não-crítico + orquestração*, **não** de *desligar guardas*.
 
-**Decisão de mecanismo (D-001, via context7):** hooks e settings carregam **no início da sessão**;
-editar em runtime **não** afeta a sessão corrente. Por isso o MAX **não** escreve `permissions`/settings/
-hooks. A redução de fricção do não-crítico vem do **modo de permissão `auto` da sessão** (default) + esta
-postura; os guardas já estão carregados e **intocados** → seguem interceptando o crítico (`deny`>`ask`>`allow`).
+**O MAX não escreve `permissions`, settings nem hooks:** mexer neles é mexer nos guardas. A redução de fricção
+vem do **modo de permissão `auto` da sessão** e desta postura; os guardas seguem interceptando o crítico
+(`deny`>`ask`>`allow`).
 
 ## O MAX eleva × o MAX nunca toca
 
@@ -57,38 +56,15 @@ Claude Code trata a palavra **`ultracode`** no pedido do usuário (ou a sessão 
 **opt-in explícito** para orquestração multiagente via `Workflow` nativo — independente do objetivo bater
 os sinais de escala da tabela acima. Ao ver `ultracode`:
 
-- **Prefira `Workflow`** mesmo para objetivo pequeno/sequencial que caberia em `/orchestrate` — o pedido
-  explícito do usuário **substitui** a regra de bolso, não a contradiz.
-- **Não** interprete a ausência de `ultracode` como proibição de `Workflow` — a heurística de escala
-  continua valendo por si; a palavra é **um** gatilho de opt-in a mais, não o único.
-- O **reconhecimento** da palavra é do harness (fora do controle desta regra); aqui só documentamos
-  **como o hub reage** quando o opt-in chega. Mesmo gatilho referenciado em
-  [`orchestration.md`](../rules/orchestration.md) e [`agent-routing.md`](../rules/agent-routing.md) — esta seção é a
-  **fonte única** da definição (não duplique).
+- **Prefira `Workflow`** mesmo para objetivo pequeno que caberia em `/orchestrate`: o pedido explícito do
+  usuário **substitui** a regra de bolso.
+- A ausência da palavra **não** proíbe `Workflow`: a heurística de escala continua valendo. Esta seção é a
+  **fonte única** da definição; [`orchestration.md`](../rules/orchestration.md) e
+  [`agent-routing.md`](../rules/agent-routing.md) só apontam para cá.
 
-**Por que multiagente ajuda — grounding, não hype.** A ferramenta `Workflow` nativa existe para
-combater três falhas que a **janela única** sofre em tarefa longa/complexa (Anthropic, *"A harness
-for every task"*, 2026-06):
-
-| Falha | O que acontece | Como o fan-out mitiga |
-|-------|-----------------|------------------------|
-| **Agentic laziness** | o agente para antes de terminar e declara "completo" após progresso parcial | cada etapa vira **um agente com DoD próprio** — o líder audita cada retorno, não confia no "terminei" |
-| **Self-preferential bias** | o agente tende a aprovar o próprio output quando pedido para verificá-lo | verificação por **subagente de fresh-context** separado — é por isso que o gate semântico do `/orchestrate` usa `code-reviewer`, não auto-avaliação (ver [`orchestration.md`](../rules/orchestration.md)) |
-| **Goal drift** | o objetivo original se perde ao longo de muitas iterações (piora após compactação de contexto) | **STATE resumível** + DoD explícito por task ancoram o objetivo a cada passo, em vez de reconstruí-lo da memória |
-
-Isso **não** é motivo para usar Workflow em tudo — o próprio artigo adverte: tarefa de codificação
-**regular** não precisa de painel de 5 revisores, e Workflow **custa mais tokens**. A regra de bolso
-acima (≥5 itens/pipeline/escala incerta) já filtra por isso; use-a antes de escalar.
-
-**Vocabulário de padrões (nomeado pela própria ferramenta `Workflow` nativa — não redefina aqui).**
-Ao desenhar um script, reconheça o padrão em vez de improvisar a estrutura: **classify-and-act**
-(um classificador roteia por tipo de tarefa), **fan-out-and-synthesize** (decompõe → 1 agente por
-parte → sintetiza), **generate-and-filter** (gera N candidatos → filtra por rubrica/dedup),
-**tournament** (comparação par-a-par até vencedor — mais confiável que score absoluto p/ ranking),
-**adversarial verify** (um segundo agente tenta **refutar**, não confirmar) e **loop-until-dry**
-(spawna até N rodadas seguidas sem achado novo, não um número fixo de passes). Detalhe/exemplos de
-cada um vêm da descrição da própria ferramenta `Workflow` ("quality patterns"/"canonical multi-stage
-pattern") — esta linha só nomeia o vocabulário para reconhecimento rápido.
+Tarefa de codificação **regular** não precisa de painel de revisores, e Workflow **custa mais tokens**: a regra
+de bolso acima já filtra. Os padrões de script (fan-out, pipeline, verificação adversarial, loop-until-dry)
+estão na descrição da própria ferramenta `Workflow`.
 
 **Quando o fan-out gera achados a verificar** (review amplo, auditoria), dois ajustes que o
 *adversarial verify* da ferramenta não traz:
@@ -100,9 +76,6 @@ pattern") — esta linha só nomeia o vocabulário para reconhecimento rápido.
 - **O veredito reescreve a recomendação.** Se o verificador corrige o achado, peça também a
   recomendação reescrita a partir da versão corrigida, e use essa no resultado. A do autor segue o
   achado original e passa a contradizer o corrigido.
-
-Numa auditoria de ~80 achados, os dois juntos cortaram 42% dos tokens da verificação, com a mesma
-taxa de derrubada (10%) e nenhuma recomendação contra o próprio achado.
 
 ### (b) Fronteira de disparo do Workflow — **só não-mutador / não-outward**
 
@@ -191,10 +164,6 @@ não um pipeline de promoção.
 | **Promoção a `tools/`** | só pelo **ciclo SDD normal** (`/dev` ou fase de build) — com **Pester + lint + PR**. **Sem `/promote` atalho**, sem tool não-testada entrando em `tools/` |
 | **Nunca-destrutivo** | o efêmero **lê/calcula/gera-em-scratch**; ação mutadora/outward segue a fronteira (b)/(c) |
 
-> Por que **sem engine de promoção**: todo `tools/*.ps1` entra com Pester + lint no CI (ciclo SDD). Um
-> atalho de promoção criaria o caminho de ferramenta não-revisada que o projeto evita. O efêmero
-> acelera **esta** task; o que merece virar permanente passa pela régua normal.
-
 ## Hub do grafo — orquestrador-mestre, ápice permanente; MAX **ativa todas as conexões**
 
 O **`:Hub`** (nó `max`) é o **orquestrador-mestre** e o **ápice permanente** do grafo: está **sempre** no
@@ -214,36 +183,18 @@ grafo unificado** (`.claude/agents/graph.json`, gerado por `/sync-context`) — 
 skill + a KB certos** do domínio, aterrado no grafo, não improvisado. **On-demand** (lido ao montar o
 pacote, não despejado no always-on; ver [`agent-routing.md`](../rules/agent-routing.md) §Consultar o grafo).
 
-## Como aplicar
-
-1. **Ligar (`/max`):** roda o **bootstrap de contexto** (reusa `/status`/inventários; G8 silenciado),
-   grava o flag de sessão e emite o **aviso obrigatório** (o que foi reduzido + potência recomendada +
-   contexto carregado + **guardas ativos**).
-2. **Durante:** recomende modelo/effort para tasks densas (não troque à força); aja como **hub** do grafo;
-   **consulte `/peers`** antes de orquestrar (consciência de peers — outro MAX na mesma área? coordene/avise);
-   monte o pacote da task **aterrado na KB** do domínio; escolha o orquestrador pela escala — `/orchestrate`
-   (poucas, sequenciais) ou **emitir Workflow** (fan-out/escala, **só não-mutador/não-outward**); **auto-fire**
-   só do arsenal **bounded/local** (outward confirma); registre cada auto-disparo (`Add-MaxDispatch`); **não**
-   interrompa no não-crítico; respeite guardas e prompts críticos.
-3. **Desligar (`/max off`):** limpa o flag; a postura cessa (novos disparos) — abortar um workflow **em voo**
-   é `TaskStop` do harness, não o `max.ps1`. Volta ao fluxo normal.
-
 ## O que NÃO fazer
 
 - **Não** usar `bypassPermissions`/`--dangerously-skip-permissions` (pula hooks; pode estar `disable`d).
-- **Não** editar `hooks`/settings/`permissions` (carregam no boot — sem efeito em runtime — e mexeria nos guardas).
-- **Não** relaxar **nenhum** guarda de segurança (main-push / secret / destructive / managed).
-- **Não** pular gate de qualidade ou **fase SDD** — o MAX acelera, não baixa a régua.
+- **Não** editar `hooks`/settings/`permissions`, nem relaxar **nenhum** guarda (main-push, secret, destructive,
+  managed).
+- **Não** pular gate de qualidade ou **fase SDD**: o MAX acelera, não baixa a régua.
 - **Não** trocar o **modelo à força** — potência é **recomendação** (B9 `inherit`).
-- **Não** persistir o modo entre sessões (flag é session-bound + TTL; fail-closed).
-- **Não** construir engine/daemon — orquestração é `Agent`/`Workflow` **nativo**.
-- **Não** auto-emitir Workflow **mutador/outward** em background (fica no loop principal — fronteira (b)).
-- **Não** auto-fire de skill **outward** (deep-research/browser/publicar) sem confirmar (roteamento (c)).
-- **Não** **declarar/inventar quota** de orçamento — o freio é o `budget` nativo do Workflow (do usuário).
-- **Não** promover script efêmero a `tools/` por **atalho** — promoção é pelo ciclo SDD (Pester+lint+PR); **sem `/promote` engine**.
-- **Não** deixar o **scratch acumular** nem versioná-lo — `.claude/.cache/scratch/` é gitignored e descartável (efêmero ≠ permanente).
-- **Não** depender de "o guarda dispara dentro do workflow" — a fronteira (b) não pode depender disso.
+- **Não** tratar o flag como permanente: ele tem TTL e, quando o harness expõe o `session_id`, vale só para a
+  sessão que o ligou (sem o id, o TTL é a única trava).
+- **Não** auto-emitir Workflow **mutador/outward** em background (fronteira (b)), nem disparar skill
+  **outward** sem confirmar (roteamento (c)).
+- **Não** inventar quota de orçamento: o freio é o `budget` nativo do Workflow, que vem do usuário.
+- **Não** promover script efêmero a `tools/` por atalho, nem versionar ou acumular scratch.
 - **Não** disparar fan-out às cegas havendo **peer ativo na mesma área** — consulte `/peers`, coordene/avise (H10).
-- **Não** ignorar o gatilho `ultracode` quando presente no pedido — é opt-in explícito de escala do
-  usuário, não sugestão a ponderar.
 - **Não** pôr o peer board no `graph.json` nem no contexto always-on — é runtime/efêmero, lido on-demand.

@@ -2,11 +2,10 @@
 .SYNOPSIS
     verification — lê os comandos de verificação que o projeto DECLAROU na seção `## Verificação`
     (ou `## Verification`) do `.claude/rules/project-context.md`. Fonte única para /dev, /build,
-    /iterate, o gate do /orchestrate e o CI do /setup (VERIFICACAO_SEM_COMANDO_DECLARADO, 2026-10-19).
+    /iterate, o gate do /orchestrate e o CI do /setup.
 
 .DESCRIPTION
-    Read-only. Antes, cada command deduzia sozinho como verificar o projeto, e o único detector
-    (Test-IterateVerifiable) só conhecia 4 sinais e nenhum lint.
+    Read-only.
 
       - Get-ProjectVerification : tabela `| etapa | `comando` |` → { Install; Lint; Test; Declared }.
                                   Célula com `—`, `-`, vazia ou placeholder `<...>` vale $null.
@@ -48,7 +47,7 @@ function Get-ProjectVerification {
             $cell = $Matches[2].Trim()
             # Uma célula, um comando. Com 2+ spans entre crases o regex abaixo (guloso) deixava crases
             # soltas que o pwsh lê como escape: `echo T1` · `exit 3` deu rc=0, verde falso no gate
-            # (VERIFICACAO_ACEITA_VARIOS_COMANDOS, 2026-12-19). Avisa e grava nulo.
+            # Avisa e grava nulo.
             if ([regex]::Matches($cell, '`[^`]+`').Count -gt 1) {
                 Write-Warning "## Verificação: a etapa '$step' tem mais de um comando entre crases; junte-os num só (ex.: ``a && b``). A etapa ficou sem comando."
                 $found[$step] = $null

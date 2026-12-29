@@ -41,7 +41,7 @@ function Read-AgentFrontmatter {
         $val = $line.Substring($idx + 1).Trim()
         # Escalar YAML entre aspas: desembrulha, como um parser estrito faria. Sem isto, pôr aspas num
         # `description:` com `: ` no meio (a forma que passa em YAML estrito) vazaria as aspas para o
-        # graph.json e o AGENT_MAP, que são gerados daqui (2026-09-25).
+        # graph.json e o AGENT_MAP, que são gerados daqui.
         if ($val.Length -ge 2 -and $val[0] -eq "'" -and $val[-1] -eq "'") { $val = $val.Substring(1, $val.Length - 2) -replace "''", "'" }
         elseif ($val.Length -ge 2 -and $val[0] -eq '"' -and $val[-1] -eq '"') { $val = $val.Substring(1, $val.Length - 2) -replace '\\"', '"' -replace '\\\\', '\' }
         if ($key) { $fm[$key] = $val }
@@ -146,13 +146,10 @@ function Get-AgentInventory {
 # Format-/Test-Gate e um driver Invoke- com I/O fino. error bloqueia o CI; warn é advisory.
 # ───────────────────────────────────────────────────────────────────────────────
 
-# Enum fechado de papéis dos agentes base (V2: papel universal, não stack/domínio).
-# 'simulation' é o único papel INSTANCIADO no domínio (via /audit-agents, G2): marca um
-# simulador de stack (ex.: dbt-simulator) que cumpre o contrato do /simulate. Os demais são
-# papéis universais do base. 'observation' = caixa-preta de runtime externo (external-observer,
-# ver DESIGN_EXTERNAL_OBSERVER.md). 'reverse-engineering' = artefato LOCAL opaco (reverse-engineer,
-# separado do observation por decisão de 2026-10-13: EXTERNAL_OBSERVER_ANALISE_DE_ARTEFATO).
-# Aditivo/retrocompat (ver DESIGN_SIMULATION.md, D-002).
+# Enum fechado de papéis dos agentes base (papel universal, não stack/domínio). 'simulation' é o único
+# instanciado no domínio (via /audit-agents): marca um simulador de stack (ex.: dbt-simulator) que cumpre o
+# contrato do /simulate. 'observation' = caixa-preta de runtime externo (external-observer).
+# 'reverse-engineering' = artefato LOCAL opaco (reverse-engineer).
 $script:AgentRoles = @('search', 'review', 'testing', 'vcs', 'security', 'debug', 'validation', 'documentation', 'simulation', 'observation', 'design', 'tracking', 'reverse-engineering')
 
 function New-AgentFinding {
@@ -230,21 +227,10 @@ function Get-CriticalRulesVocabulary {
     <#
     .SYNOPSIS  PURA: heading da seção -> par faça/não-faça DAQUELE idioma. $null se não reconhece.
     .DESCRIPTION
-        POR QUE SELEÇÃO E NÃO UNIÃO — e é a diferença entre este lint continuar valendo e virar
-        enfeite. O par PT é `fa[çc]a|fazer`; o par EN natural é `\bdo\b`. Unir os dois num predicado
-        só (`fa[çc]a|fazer|\bdo\b`) faz o lado "faça" casar português em massa: MEDIDO em 2026-08-28
-        sobre os 11 agentes base, **31 falsos positivos DENTRO da própria seção** — "do código", "do
-        projeto", "do flaky". Todo agente pt-BR passaria a satisfazer `hasDo` sem escrever "faça", e
-        o warn `critical-rules-incomplete` viraria inerte para a base inteira.
-
-        Ancorar em `^\s*[-*]\s*\**Do\b` derruba para 0 na seção, e é por isso que NÃO foi a escolha:
-        seria 0 por sorte, não por construção. O próprio `git-workflow.md` já escreve
-        `- **Do PR ao step:**` em português — 4 seções abaixo desta, e a primeira regra pt-BR que
-        começasse com "Do X ao Y" o traria para dentro.
-
-        Escolhendo o vocabulário PELO HEADING, o par EN nunca é aplicado a um documento pt-BR: 0
-        falso positivo por construção, e o veredito dos 11 agentes atuais fica IDÊNTICO ao de antes
-        desta mudança (é o que `agent-lint-bilingue.Tests.ps1` cobra, agente por agente).
+        SELEÇÃO, não união: o par EN natural é `\bdo\b`, e num predicado só ele casaria português em
+        massa ("do código", "do projeto"); todo agente pt-BR satisfaria o lado "faça" sem escrevê-lo, e o
+        warn `critical-rules-incomplete` ficaria inerte. Escolhendo o vocabulário PELO HEADING, o par EN
+        nunca é aplicado a um documento pt-BR.
     .OUTPUTS   [pscustomobject] { Lang; Do; Dont } ou $null
     #>
     [CmdletBinding()]
@@ -286,18 +272,9 @@ function Get-AgentBodyFindings {
     # O idioma do HEADING escolhe o par. Um documento nunca é avaliado com os dois vocabulários.
     $vocab = Get-CriticalRulesVocabulary -Heading $heading
     $body = Get-MarkdownSectionBody -Text $Text -HeadingPattern $script:RxCriticalRules
-    # O lado NEGATIVO é recortado do corpo antes de procurar o positivo. Sem isso "Não faça X"
-    # satisfaz os DOIS lados -- `fa[çc]a` casa DENTRO de "não faça" -- e um agente que só escreve
-    # o que NÃO fazer passa no par completo. Medido em 2026-08-29: vale para pt (`não faça`,
-    # `não fazer`) E para inglês (`do not`, que contém `\bdo\b`); só `don't` escapava, por acaso
-    # léxico e não por desenho -- o registro do backlog afirmava o ramo `en` imune, e não era.
-    #
-    # POR QUE O RECORTE, E NÃO UM LOOKBEHIND POR IDIOMA. `(?<!n[ãa]o\s+)` em pt e `\bdo\b(?!\s+not\b)`
-    # em inglês resolveriam os mesmos casos, mas são DOIS predicados escritos à mão, um por ramo:
-    # a próxima negação aceita em um lado teria de ser lembrada no outro, e a assimetria volta
-    # calada. Usando o PRÓPRIO `$vocab.Dont` como recorte, o lado positivo passa a ser, por
-    # construção, "o que sobra depois de tirar tudo o que o lado negativo explica" -- nenhum ramo
-    # consegue enxergar uma negação que o outro não enxerga, e ampliar `Dont` corrige os dois.
+    # O lado NEGATIVO é recortado do corpo antes de procurar o positivo. Sem isso "Não faça X" satisfaz os
+    # DOIS lados (`fa[çc]a` casa dentro de "não faça", e `\bdo\b` dentro de "do not"). O recorte usa o próprio
+    # `$vocab.Dont`, e não um lookbehind por idioma: ampliar `Dont` corrige os dois ramos de uma vez.
     $hasDont = $body -imatch $vocab.Dont
     $hasDo = ($body -ireplace $vocab.Dont, '') -imatch $vocab.Do
     if (-not ($hasDo -and $hasDont)) {

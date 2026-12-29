@@ -1,20 +1,8 @@
 ﻿# Agent-routing — avançado (carga SOB DEMANDA, fora do always-on)
 
-> **Este arquivo NÃO é carregado automaticamente.** Ele vive em `.claude/postures/` de propósito: o
-> harness varre `.claude/rules/`, **não** esta pasta — então estas seções custam **0 token** até
-> alguém lê-las. O **núcleo** do roteamento (catálogo de experts, seleção, política de modelo)
-> continua always-on em [`../rules/agent-routing.md`](../rules/agent-routing.md), porque a escolha do
-> expert acontece **sem porta**: a qualquer momento, sem um command que a anteceda.
->
-> **Quem carrega isto — o mecanismo, não um link decorativo:**
->
-> | Quem | Quando |
-> |------|--------|
-> | [`/max`](../commands/max.md) | Passo 0 — opera como hub do grafo |
-> | [`/orchestrate`](../commands/orchestrate.md) | ao montar o pacote de contexto da task |
->
-> As três seções abaixo só valem **depois** que se decidiu orquestrar/operar no máximo — nunca na
-> decisão de *"a quem delego esta tarefa"*, que é justamente o que fica no núcleo always-on.
+> Lido pelo [`/max`](../commands/max.md) ao agir como hub e pelo
+> [`/orchestrate`](../commands/orchestrate.md) ao montar o pacote de contexto. O núcleo (catálogo, seleção,
+> política de modelo) está em [`../rules/agent-routing.md`](../rules/agent-routing.md).
 
 ### Consultar o grafo unificado (H9) — fonte de "o que conecta com quê"
 
@@ -34,18 +22,8 @@ dele, em vez de improvisar. Use-o para responder, sem varrer arquivos: *quem enc
 > O grafo é **gerado** (não editar à mão); rode `/sync-context` após curar agentes/KB/skills. O hub do
 > modo MAX consulta o mesmo grafo ao montar o pacote de uma task (ver [`max-mode.md`](max-mode.md)).
 
-**Sem entrega automática do grafo de pares — e isso foi medido, não presumido.** Um hook
-`agent-graph-context` (`SubagentStart`) injetava `role`/`connects_to` em todo subagente iniciado.
-Ele foi **removido em 2026-09-01** depois de um A/B: o subagente **recebia** o texto (transcrevia-o
-literalmente) e mesmo assim escolhia **o mesmo** próximo agente com e sem ele — porque
-[`agent-routing.md`](../rules/agent-routing.md) é always-on e o catálogo dela já sustenta a decisão.
-Ler o `graph.json` antes de rotear segue sendo do líder, por instrução; a única entrega automática que
-sobraria era redundante com uma rule que já está no contexto.
-
-**Sem backstop automático de staleness.** Nada verifica automaticamente se `graph.json` está
-sincronizado com o frontmatter dos agentes (o `resync-lint` não roda no CI) — rodar `/sync-context` após curar é responsabilidade de quem cura. `agent-lint` só checa
-integridade referencial (`connects_to` aponta a agente existente), não staleness.
-
+**Nada verifica sozinho se o `graph.json` está em dia:** rode `/sync-context` depois de curar. O `agent-lint` só
+checa se `connects_to` aponta para agente existente.
 
 ### Contrato de hub (exclusivo) — conectado a todos, extensível
 

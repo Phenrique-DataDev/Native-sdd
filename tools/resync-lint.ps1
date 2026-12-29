@@ -3,12 +3,8 @@
     Staleness-lint dos artefatos derivados: acusa quando AGENT_MAP.md, graph.json ou
     kb/_index.yaml COMMITADOS divergem do estado ao vivo.
 
-    HISTÓRICO (vale a pena não repetir): este lint saiu do CI em 2026-06-20 (postura low-friction),
-    mas o header seguiu dizendo "trava o CI" — falso por ~3 semanas. Corrigido em 2026-07-13… e no
-    mesmo dia a decisão foi REVERTIDA, com evidência: o AGENT_MAP.md COMMITADO no scaffold estava
-    stale (faltava /complementary-repos), então TODO projeto novo nascia com o mapa velho — e nada
-    avisou, porque o único lint que pegaria isso era este, e ele não rodava. Agora roda no check.ps1
-    sobre o scaffold (~0,1 s, 0 bytes escritos).
+    Roda no check.ps1 sobre o scaffold (~0,1 s, 0 bytes escritos): sem ele, um AGENT_MAP.md commitado
+    fora de sincronia faria TODO projeto novo nascer com o mapa velho.
 
 .DESCRIPTION
     Rede de segurança para o caminho MANUAL (alguém edita um agente à mão e esquece de ressincronizar).

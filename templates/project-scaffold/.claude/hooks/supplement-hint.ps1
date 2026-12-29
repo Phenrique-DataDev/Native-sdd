@@ -7,10 +7,8 @@
     Chamado pelo supplement-hint.sh (estágio 1) só quando o grep do prompt casou algum padrão do
     supplement-hint.triggers. Registrado em hooks.UserPromptSubmit; não existe no SessionStart.
 
-    POR QUE (SUPLEMENTO_SEM_GATILHO_DE_RECOMENDACAO, 2026-10-03): num projeto mvp sem os opcionais,
-    0 de 6 sessões com tarefa de design, relatório ou dados citaram o /supplements. A linha do
-    CLAUDE.md que o lista não basta, e uma linha always-on a mais foi preterida (custo em todo
-    projeto). Este hook só fala quando o prompt casa.
+    A lista de suplementos no CLAUDE.md não basta para o agente lembrar deles, e mais uma linha always-on
+    custaria em todo projeto. Este hook só fala quando o prompt casa.
 
     Decide, por tema casado no campo `prompt`:
       - algum plugin do tema LIGADO (enabledPlugins)   -> silêncio (o recurso já está no ar)
@@ -25,7 +23,7 @@
     -> ~/.claude.
 
     Único arquivo escrito: .claude/.cache/supplement-hint.json (dedup; .gitignore cobre .cache/).
-    Schema do stdin MEDIDO (2026-10-03, claude 2.1.288): { session_id, cwd, prompt, prompt_id,
+    Schema do stdin: { session_id, cwd, prompt, prompt_id,
     hook_event_name, ... } — o campo é `prompt`, não `user_prompt`.
 
     Funções puras dot-sourceáveis para teste; o fluxo só roda quando NÃO dot-sourced (guard no fim).
@@ -52,8 +50,8 @@ function Resolve-ToolsRoot {
     )
     $none = [pscustomobject]@{ Path = $null; Source = 'none'; Degraded = $true }
     if ([string]::IsNullOrWhiteSpace($StartDir)) { return $none }
-    # So aceita a tools/ relativa com o sentinela do framework: sem ele, e a tools/ do PROJETO, e
-    # dot-source dela executaria codigo do projeto (TOOLSROOT_PEGA_TOOLS_DO_PROJETO, 2026-12-19).
+    # Só aceita a tools/ relativa com o sentinela do framework: sem ele, é a tools/ do PROJETO, e o
+    # dot-source dela executaria código do projeto.
     $rel = Join-Path $StartDir 'tools'
     if (Test-Path -LiteralPath (Join-Path $rel 'native-sdd-tools.txt') -PathType Leaf) {
         return [pscustomobject]@{ Path = $rel; Source = 'relative'; Degraded = $false }
@@ -236,7 +234,7 @@ function Invoke-SupplementHint {
     $statePath = Join-Path $root $script:HintStateRelPath
     $state = Read-HintState -Path $statePath
     # @( ) por fora do if: com um tema só, o if devolve STRING, e `$seen + $novos` concatenava texto
-    # ("design" + "data" = "designdata", medido em 2026-10-03) em vez de somar listas.
+    # ("design" + "data" = "designdata") em vez de somar listas.
     $seen = @(if ($state.SessionId -eq $sessionId) { $state.Themes })
     $novos = @($themes | Where-Object { $seen -notcontains $_ })
     if ($novos.Count -eq 0) { return }

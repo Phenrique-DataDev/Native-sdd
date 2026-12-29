@@ -86,8 +86,10 @@ Você vai configurar este projeto preenchendo `.claude/rules/project-context.md`
      Mostre o arquivo gerado. Stack fora de python/dbt, node e go não ganha step de setup do
      runtime: diga isso ao usuário, que acrescenta o setup à mão. Sem `$toolsRoot`, não escreva o
      YAML de memória: avise e registre a lacuna.
-7. **Confirme** o resultado com o usuário e aponte o próximo passo:
-   `/brainstorm` (feature nova) ou `/dev` (tarefa pequena).
+7. **Confirme** o resultado, **peça o pedido** ("o que você quer construir?") e diga por onde ele entra:
+   `/brainstorm` (ideia aberta), `/define` (feature com regra a descobrir) ou `/dev` (regras já ditas).
+   **Pare aqui.** "Pode seguir" sem pedido não autoriza construir: o contexto do projeto diz a stack, não o
+   que o usuário quer. Pergunte de novo em vez de supor.
 
 ## Regras
 

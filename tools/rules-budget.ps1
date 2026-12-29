@@ -34,8 +34,8 @@
     Fora do always-on, reportado à parte: as ENTRADAS de memória (memory/*.md além do MEMORY.md) são
     recall sob demanda, não imposto de sessão.
 
-    SEM teto, SEM %, SEM headroom, SEM flag de reprovação (revisão G8 v2, 2026-06-16): informar ≠
-    julgar. Um teto fixo seria arbitrário e dispararia falso-positivo sobre crescimento legítimo.
+    SEM teto, SEM %, SEM headroom, SEM flag de reprovação: um teto fixo seria arbitrário e dispararia
+    falso-positivo sobre crescimento legítimo.
 
     Uso: `pwsh tools/rules-budget.ps1`                 → mede o templates/project-scaffold (o que se entrega)
          `pwsh tools/rules-budget.ps1 -Root .`         → mede este repositório (a sessão atual)
@@ -61,13 +61,9 @@ Set-StrictMode -Version Latest
 # código) segue nas posturas e na memória.
 . (Join-Path $PSScriptRoot 'kb-lint.ps1')
 
-# Chars -> tokens: NÃO se define aqui. A conversão é UM valor no repo e vive na FONTE ÚNICA
-# (`ConvertTo-KbTokens`/`$script:CharsPerToken` no kb-lint.ps1, dot-sourced acima) — calibrada em
-# 2,2 contra o /context real. Ter uma cópia local seria a cópia derivada que envenena (precedente
-# Get-KbEntryFile, v0.8.7): as duas divergiriam, e foi exatamente isso que aconteceu quando este
-# script usava 2,2 e o kb-lint ainda dividia por 4.
-#
-# Alias fino, só para não reescrever as chamadas deste arquivo — delega, não reimplementa.
+# Chars -> tokens: NÃO se define aqui. A conversão é UM valor no repo e vive no kb-lint.ps1
+# (`ConvertTo-KbTokens`/`$script:CharsPerToken`, dot-sourced acima), calibrada contra o /context real.
+# Alias fino, só para não reescrever as chamadas deste arquivo.
 function ConvertTo-Tokens {
     [CmdletBinding()]
     param([int]$Chars)
@@ -88,7 +84,7 @@ function Measure-AlwaysOnChars {
         [...] Comments inside code blocks are preserved"). Rule e AGENTS.md seguem contando o
         comentário: a doc não diz que o harness os limpa, e na dúvida o retrato não encolhe.
         Bloco = linha que começa com `<!--`, até a linha que contém `-->`. Comentário no meio de um
-        parágrafo não é de bloco e conta. Auditoria 2026-10-14, GC-07/AO-24 (G11). Pura; nunca lança.
+        parágrafo não é de bloco e conta. Pura; nunca lança.
     #>
     [CmdletBinding()]
     param([string[]]$Lines, [switch]$StripHtmlComments)
@@ -698,16 +694,9 @@ function Invoke-RulesBudget {
         $repoRoot = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
         $Root = Join-Path $repoRoot 'templates/project-scaffold'
     }
-    # Resolve em VARIÁVEL e sai cedo quando não resolve. A linha anterior era
-    # `$Root = (Resolve-Path ... -SilentlyContinue).Path`: com caminho inválido o Resolve-Path
-    # devolve $null, o acesso a .Path lança sob Set-StrictMode, o erro sobe como não-terminante,
-    # $Root fica $null, todos os Join-Path seguintes degradam — e o `exit 0` advisory do fim do
-    # arquivo esconde o estrago. O resultado medido era um relatório BEM-FORMADO
-    # (`always-on MEDIDO: ~1350 tok (1 arquivos)`) para um caminho que não existe.
-    #
-    # Dói exatamente em quem está tentando responder "quanto estou pagando de contexto?" — a
-    # pergunta de que a hipótese "mais barato" depende, e o único instrumento que o produto oferece
-    # para ela. O auditor externo caiu nisso no meio da própria auditoria.
+    # Resolve em VARIÁVEL e sai cedo quando não resolve: com caminho inválido o Resolve-Path devolve $null, os
+    # Join-Path seguintes degradam, e o `exit 0` advisory do fim esconderia um relatório BEM-FORMADO para um
+    # caminho que não existe.
     $resolved = Resolve-Path -LiteralPath $Root -ErrorAction SilentlyContinue
     if (-not $resolved) {
         Write-Host "rules-budget: -Root nao resolve: $Root"

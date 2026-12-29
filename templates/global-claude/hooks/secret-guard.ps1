@@ -42,6 +42,9 @@ Set-StrictMode -Version Latest
 # Lib unica de deteccao (mesma pasta, sob lib/). Sem ela, o hook degrada para passthrough.
 $script:SecretLib = Join-Path $PSScriptRoot 'lib/secret-patterns.ps1'
 if (Test-Path -LiteralPath $script:SecretLib) { . $script:SecretLib }
+# So a leitura do comando (Get-GuardCommandList, ConvertTo-GuardSegment). Sem ela, o guard olha o texto cru.
+$script:CommandLib = Join-Path $PSScriptRoot 'lib/destructive-patterns.ps1'
+if (Test-Path -LiteralPath $script:CommandLib) { . $script:CommandLib }
 
 # --- Acesso seguro a propriedade sob StrictMode (PSCustomObject do ConvertFrom-Json) ----------
 function Get-PropOrNull {
@@ -69,11 +72,25 @@ function New-HookDecisionJson {
     return ($obj | ConvertTo-Json -Depth 6 -Compress)
 }
 
+# --- PURA: segmentos do comando e do que `bash -c "…"`/`eval "…"` executam -----------------------
+# Com o nome do comando normalizado (`(cat`, `/usr/bin/git`, `\cat`).
+function Get-SecretGuardSegment {
+    param([string]$Command)
+    $temLib = [bool](Get-Command Get-GuardCommandList -ErrorAction SilentlyContinue)
+    $lista = if ($temLib) { Get-GuardCommandList $Command } else { @($Command) }
+    $segs = foreach ($c in $lista) {
+        # Citado entre aspas ou em heredoc nao e' comando: confirma no texto sem eles.
+        $alt = $temLib -and (Test-HasAltCommandForm $c) -and (Test-HasAltCommandForm (Remove-GuardQuotedText $c))
+        foreach ($seg in [regex]::Split($c, '&&|\|\||;|\r?\n|\|')) { if ($temLib) { ConvertTo-GuardSegment $seg -Alt:$alt } else { $seg } }
+    }
+    return , @($segs)
+}
+
 # --- PURA: o comando é um `git <…> <sub>`? ----------------------------------------------------
 function Test-IsGitSubcommand {
     param([string]$Command, [Parameter(Mandatory)][string]$Sub)
     if ([string]::IsNullOrWhiteSpace($Command)) { return $false }
-    foreach ($seg in [regex]::Split($Command, '&&|\|\||;|\r?\n|\|')) {
+    foreach ($seg in (Get-SecretGuardSegment $Command)) {
         if ($seg -match ('(?:^|\s)git\s+(?:\S+\s+)*' + [regex]::Escape($Sub) + '(?:\s|$)')) { return $true }
     }
     return $false
@@ -87,7 +104,7 @@ function Test-IsSecretRead {
     if ([string]::IsNullOrWhiteSpace($Command)) { return $false }
     if (-not (Get-Command Test-IsSecretFilePath -ErrorAction SilentlyContinue)) { return $false }
     $readers = '(?:cat|type|gc|Get-Content|bat|less|more|head|tail|strings|nl)'
-    foreach ($seg in [regex]::Split($Command, '&&|\|\||;|\r?\n|\|')) {
+    foreach ($seg in (Get-SecretGuardSegment $Command)) {
         if ($seg -notmatch ('(?i)(?:^|\s)' + $readers + '\s')) { continue }
         # Tokeniza o segmento e testa cada token que pareca um caminho.
         foreach ($tok in ($seg -split '\s+')) {
@@ -582,7 +599,7 @@ function Invoke-ShellEvent {
 }
 
 # --- I/O (read-only): git com prazo ------------------------------------------------------------
-# Orcamento do guard inteiro. O hook tem timeout de 10 s, e hook que estoura libera o comando em
+# Orcamento do guard inteiro. O hook tem timeout de 15 s, e hook que estoura libera o comando em
 # silencio: aqui o prazo vence antes e vira "ask". A variavel so consegue encurtar (testes).
 $script:GuardBudgetMs = 6000
 $script:EmptyTree = '4b825dc642cb6eb9a060e54bf8d69288fbee4904'

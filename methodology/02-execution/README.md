@@ -12,7 +12,7 @@ produz um artefato que a próxima consome, então ambiguidade é resolvida no pa
 antes de virar retrabalho — caro. A disciplina vale porque **um artefato por fase** mantém
 o raciocínio rastreável e revisável.
 
-## As 5 fases
+## As fases
 
 | # | Fase | Pergunta que responde | Artefato |
 |---|------|------------------------|----------|
@@ -26,21 +26,20 @@ Artefatos vivem em `.claude/sdd/` (`features/`, `reports/`, `archive/`).
 
 ## Regras de engajamento
 
-1. **Uma fase por vez.** Não pule à frente; se pedirem `/build` sem DESIGN, faça
-   `/define`/`/spec` antes ou pergunte em que fase entrar.
+1. **Uma fase por vez, sem parar entre elas.** O BRAINSTORM sai quando o pedido já traz os requisitos; o DESIGN,
+   quando não há decisão de arquitetura. O DEFINE não sai: sem ele, o BUILD não tem alvo.
 2. **Passe o artefato anterior** como contexto da fase seguinte (a cadeia BRAINSTORM →
    DEFINE → DESIGN → BUILD → SHIP).
 3. **Não funda fases** num documento gigante — um artefato por fase.
-4. **Gate de qualidade no DEFINE:** *Clarity Score* mínimo (12/15) antes de avançar para
-   DESIGN. Abaixo disso, não avança sem confirmação.
+4. **Gate de qualidade no DEFINE:** nenhuma lacuna que mude valor, permissão ou dado gravado segue sem resposta;
+   quem decide seguir com ela aberta é o usuário.
 5. **Verificação real no BUILD:** lint, type-check e testes da stack; cobrir os
    *Acceptance Tests* do DEFINE. Nada é "pronto" com teste falhando.
 
-## Dev Loop (tarefas pequenas)
+## Dev Loop
 
-Para utilitários, scripts de um arquivo ou protótipos, o ciclo completo é peso morto. Use
-**`/dev`**: vai direto ao código, sem os 5 artefatos. A escolha SDD-completo × Dev Loop é
-de **proporção** — quanto de incerteza e de risco a tarefa carrega.
+Quando nada falta decidir, o ciclo é peso morto. Use **`/dev`**: vai direto ao código, sem os artefatos. A escolha
+entre o ciclo e o Dev Loop é de quanta **decisão** falta, não de tamanho.
 
 ## Subagents
 

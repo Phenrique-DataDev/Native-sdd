@@ -52,11 +52,8 @@ próprios projetos.
 2. CRIAR        new-project          → copia o scaffold genérico (sem contexto)
 3. SETUP        /setup               → captura contexto do projeto (stack, domínio)
 4. CURADORIA    init/auto-otimização → /audit-agents + /train-kb especializam o projeto
-5. EXECUTAR     SDD                  → /brainstorm → /define → /spec → /build → /sdd-ship
+5. EXECUTAR     SDD                  → /define → /build → /sdd-ship; /brainstorm e /spec quando falta decidir
 ```
-
-> Os passos 1–2 (instalador) e o passo 4 (curadoria automática) são as features em aberto
-> que dão o diferencial "pronto para rodar e auto-otimizável".
 
 ## Definição de sucesso
 
