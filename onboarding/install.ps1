@@ -31,7 +31,8 @@
 
 .PARAMETER ManagedPolicy
   Controla a etapa de managed policy: Ask (padrão, pergunta) | Yes (aplica, eleva via UAC) |
-  No (pula). Com -NonInteractive, o default vira No.
+  No (pula). Com -NonInteractive, o default vira No. O Yes vale mesmo com a máquina já na versão
+  atual, sem precisar de -Force.
 
 .PARAMETER ExtraPlugins
   Opt-in: instala suplementos extra user-scoped do repertório curado (tools/supplements.psd1), por
@@ -87,7 +88,8 @@
 .PARAMETER Force
   Força a reinstalação mesmo quando a versão instalada (~/.claude/.native-sdd-version) já bate
   com o VERSION do checkout atual. Sem esta flag, uma 2ª execução na mesma versão só relata
-  "já atualizado" e pula A1/A2/shim/context7/managed policy (idempotência versionada).
+  "já atualizado" e pula A1/A2/shim/context7/managed policy (idempotência versionada). A managed
+  policy só é pulada sem -ManagedPolicy Yes.
 
 .PARAMETER Help
   Mostra esta ajuda.

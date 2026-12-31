@@ -85,7 +85,9 @@ if ($env:CLAUDE_CONFIG_DIR -and -not $ProjectOnly -and
 # Compara a versão instalada (~/.claude/.native-sdd-version) com o VERSION do checkout atual.
 # Sem rede: nunca consulta tags/releases remotas. -Check/-DryRun sempre relatam, nunca pulam
 # por versão (só uma instalação REAL pode ser pulada). Addons opt-in (A2e/A2f/A2g) ficam fora
-# deste gate — rodam sempre que a flag é passada, para não regredir "só quero ligar um addon".
+# deste gate — rodam sempre que a flag é passada, para não regredir "só quero ligar um addon". A managed
+# policy pedida às claras (-ManagedPolicy Yes) segue a mesma regra: sem isso o -DryRun dizia "aplicaria" e a
+# execução real pulava com rc=0 (MANAGED_POLICY_PEDIDA_E_PULADA).
 $versionFile     = Join-Path $RepoRoot 'VERSION'
 $currentVersion  = if (Test-Path -LiteralPath $versionFile -PathType Leaf) { (Get-Content -LiteralPath $versionFile -Raw).Trim() } else { $null }
 $installedMarker = Read-NativeSddVersionMarker -Path $DestRoot
@@ -105,7 +107,8 @@ if ($currentVersion) {
     $installedLabel = if ($installedVersion) { $installedVersion } else { '(nenhuma)' }
     Write-Step INFO "Versão instalada: $installedLabel | Versão do checkout: $currentVersion"
     if ($upToDate) {
-        Write-Step OK "já atualizado (v$currentVersion) — pulando A1/A2/shim/context7/managed policy; use -Force para refazer"
+        $puladas = if ($ManagedPolicy -eq 'Yes') { 'A1/A2/shim/context7' } else { 'A1/A2/shim/context7/managed policy' }
+        Write-Step OK "já atualizado (v$currentVersion) — pulando $puladas; use -Force para refazer"
         if ($clisPending) { Write-Step INFO 'CLIs ainda pendentes: rode sem -SkipClis para instalá-los.' }
 
         # ...mas "a versão bate" não é "os arquivos estão lá". O manifest sabe o que entregamos;
@@ -354,8 +357,8 @@ if ($SetDefaultShell) {
 # ao usuário e exige elevação (UAC) para escrever no caminho de sistema. Em -Check/-DryRun
 # só relata o estado, sem perguntar.
 Write-Host ''
-if ($upToDate) {
-    Write-Step SKIP 'A2d (managed policy) pulado — já atualizado'
+if ($upToDate -and $ManagedPolicy -ne 'Yes') {
+    Write-Step SKIP 'A2d (managed policy) pulado — já atualizado (para aplicar: -ManagedPolicy Yes)'
     $summary.Skipped++
 }
 elseif ($ProjectOnly) {

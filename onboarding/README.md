@@ -108,7 +108,8 @@ bash ./onboarding/install.sh --help
   `templates/managed-policy/managed-settings.json` para o caminho de sistema — direto se a
   sessão já está elevada, senão **eleva via UAC** só para esse passo. Idempotente (pula se
   idêntica; backup se diferir); em `-Check`/`-DryRun` só relata. Recusar/cancelar o UAC não
-  quebra o install. Detalhes em [`../templates/managed-policy/`](../templates/managed-policy/).
+  quebra o install. Com a máquina já na versão atual a etapa é pulada; `-ManagedPolicy Yes` a roda
+  mesmo assim. Detalhes em [`../templates/managed-policy/`](../templates/managed-policy/).
 
 ## Garantias
 

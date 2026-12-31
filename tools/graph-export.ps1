@@ -561,6 +561,9 @@ function Invoke-GraphExport {
     )
 
     if ([string]::IsNullOrWhiteSpace($OutDir)) { $OutDir = $Dir }
+    # O WriteAllText (.NET) resolve caminho relativo pelo diretório do processo, que não acompanha o
+    # Set-Location: sem isto o arquivo ia para outra pasta, ou falhava. Mesmo caso do Invoke-Resync.
+    $OutDir = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($OutDir)
     # Irmãos de .claude/agents por default: .claude/kb, .claude/skills, .claude/kb/_waves.
     $claudeRoot = Split-Path -Parent $Dir
     if ([string]::IsNullOrWhiteSpace($KbDir))     { $KbDir     = Join-Path $claudeRoot 'kb' }

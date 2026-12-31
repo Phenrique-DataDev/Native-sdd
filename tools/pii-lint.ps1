@@ -26,6 +26,11 @@ Set-StrictMode -Version Latest
 $script:EmailPattern = '[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}'
 # Substrings que marcam um e-mail como placeholder/exemplo (não-PII). Comparação minúscula.
 $script:EmailAllow = @('@example.', '@exemplo.', 'noreply@')
+# E-mails públicos que não são de ninguém daqui, comparados por INTEIRO. Moram no lint, e não na allowlist de
+# .claude/, porque aquela não é distribuída: sem isto o check.ps1 reprovava no repositório público.
+#   - o da licença do GSAP, no cabeçalho de docs/assets/js/*.min.js, que a licença manda manter;
+#   - o usuário fixo de toda URL SSH do GitHub (git@github.com:dono/repo.git).
+$script:EmailPublic = @('jack@greensock.com', 'git@github.com')
 
 function New-PiiFinding {
     [CmdletBinding()]
@@ -71,7 +76,7 @@ function Get-PiiFindings {
         foreach ($m in [regex]::Matches($line, $script:EmailPattern)) {
             $email = $m.Value
             $low = $email.ToLowerInvariant()
-            $allowed = $false
+            $allowed = $script:EmailPublic -contains $low
             foreach ($a in $script:EmailAllow) { if ($low.Contains($a)) { $allowed = $true; break } }
             if (-not $allowed) {
                 $findings.Add((New-PiiFinding -Severity error -Rule email `

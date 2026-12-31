@@ -1079,17 +1079,21 @@ function Copy-ManagedPolicyFile {
 function Invoke-ElevatedManagedPolicyCopy {
     # Relança um PowerShell elevado (UAC) só para copiar o managed-settings.json ao caminho de
     # sistema. Retorna $true se o destino existir após a operação. Cancelar o UAC -> $false.
+    # -BackupPath: copia antes a política que já está lá. Se o backup falhar, nada é sobrescrito.
     param(
         [Parameter(Mandatory)][string]$SourcePath,
-        [Parameter(Mandatory)][string]$DestPath
+        [Parameter(Mandatory)][string]$DestPath,
+        [string]$BackupPath = ''
     )
     $destDir = Split-Path -Parent $DestPath
     # Aspas simples escapadas ('') para embutir caminhos como literais seguros no -Command.
     $srcEsc = $SourcePath -replace "'", "''"
     $dstEsc = $DestPath   -replace "'", "''"
     $dirEsc = $destDir    -replace "'", "''"
-    $inner  = "New-Item -ItemType Directory -Force -Path '$dirEsc' | Out-Null; " +
-              "Copy-Item -LiteralPath '$srcEsc' -Destination '$dstEsc' -Force"
+    $bakEsc = $BackupPath -replace "'", "''"
+    $inner  = "`$ErrorActionPreference = 'Stop'; New-Item -ItemType Directory -Force -Path '$dirEsc' | Out-Null; "
+    if ($BackupPath) { $inner += "Copy-Item -LiteralPath '$dstEsc' -Destination '$bakEsc' -Force; " }
+    $inner += "Copy-Item -LiteralPath '$srcEsc' -Destination '$dstEsc' -Force"
     $exe = (Get-Process -Id $PID).Path   # pwsh.exe ou powershell.exe da sessão atual
     try {
         $p = Start-Process -FilePath $exe `
@@ -1113,15 +1117,21 @@ function Test-IsRoot {
 function Invoke-SudoManagedPolicyCopy {
     # Copia o managed-settings.json p/ um caminho de sistema POSIX via sudo (cria dir, modo 644).
     # Retorna $true se o destino existir após a operação. Sem sudo no PATH -> $false.
+    # -BackupPath: copia antes a política que já está lá. Se o backup falhar, nada é sobrescrito.
     param(
         [Parameter(Mandatory)][string]$SourcePath,
-        [Parameter(Mandatory)][string]$DestPath
+        [Parameter(Mandatory)][string]$DestPath,
+        [string]$BackupPath = ''
     )
     if (-not (Test-CommandExists 'sudo')) { return $false }
     $destDir = Split-Path -Parent $DestPath
     try {
         & sudo install -d -m 755 $destDir
         if ($LASTEXITCODE -ne 0) { return $false }
+        if ($BackupPath) {
+            & sudo cp -p $DestPath $BackupPath
+            if ($LASTEXITCODE -ne 0) { return $false }
+        }
         & sudo install -m 644 $SourcePath $DestPath
         return ($LASTEXITCODE -eq 0 -and (Test-Path -LiteralPath $DestPath -PathType Leaf))
     }
@@ -1217,13 +1227,19 @@ function Install-ManagedPolicy {
         return
     }
 
+    # Quem copia é o processo elevado, então é ele que faz o backup; o caminho sai daqui para ser relatado.
+    $bak = if ($exists) { "$destPath.bak-$(Get-Date -Format 'yyyyMMdd-HHmmss')" } else { '' }
     if ($OS -eq 'Windows') {
         Write-Step INFO 'managed policy exige admin — solicitando elevação (UAC)...'
-        $elevated = Invoke-ElevatedManagedPolicyCopy -SourcePath $SourcePath -DestPath $destPath
+        $elevated = Invoke-ElevatedManagedPolicyCopy -SourcePath $SourcePath -DestPath $destPath -BackupPath $bak
     }
     else {
         Write-Step INFO 'managed policy exige root — copiando via sudo...'
-        $elevated = Invoke-SudoManagedPolicyCopy -SourcePath $SourcePath -DestPath $destPath
+        $elevated = Invoke-SudoManagedPolicyCopy -SourcePath $SourcePath -DestPath $destPath -BackupPath $bak
+    }
+    if ($bak -and (Test-Path -LiteralPath $bak -PathType Leaf)) {
+        Write-Step BACKUP (Split-Path -Leaf $bak)
+        $Summary.Backup++
     }
     if ($elevated) {
         Write-Step OK 'managed policy aplicada via elevação (reinicie o Claude Code)'
