@@ -51,12 +51,17 @@ function New-HookFinding {
 # (repassando o payload) se algum casar. Mesmas duas invariantes: os padroes sao SUPERCONJUNTO do que o
 # hook detecta (travado por teste contra as funcoes puras dos guards), e o stdin ja foi drenado pelo
 # `$(cat)`.
+#
+# -PayloadGate (junto de -SkipIf): antes do pwsh, pergunta ao proprio .sh do hook (`--gate "$3"`, payload no
+# stdin) se ha o que olhar. So o codigo 3 pula; qualquer outro, inclusive erro, sobe o interpretador.
+# `${BASH:-bash}`: no Git Bash o `sh` ja e' o bash, e assim o `bash` do WSL nunca entra no lugar dele.
 function Get-HookDispatchCommand {
     param(
         [Parameter(Mandatory)][string]$PsPath,
         [Parameter(Mandatory)][string]$ShPath,
         [string]$SkipIf = '',
         [string]$SkipArg = '',
+        [switch]$PayloadGate,
         [string[]]$GateCase = @()
     )
     $dispatch = "if command -v pwsh >/dev/null 2>&1; then exec pwsh -NoProfile -File `"`$1`"; else exec bash `"`$2`"; fi"
@@ -66,6 +71,10 @@ function Get-HookDispatchCommand {
     }
     if ([string]::IsNullOrWhiteSpace($SkipIf)) {
         return "sh -c '$dispatch' _ `"$PsPath`" `"$ShPath`""
+    }
+    if ($PayloadGate) {
+        $gate = "IN=`$(cat); printf `"%s`" `"`$IN`" | `"`${BASH:-bash}`" `"`$2`" --gate `"`$3`" >/dev/null 2>&1; [ `$? -eq 3 ] && exit 0; printf `"%s`" `"`$IN`" | "
+        return "sh -c 'if $SkipIf; then cat >/dev/null 2>&1; exit 0; fi; $gate$dispatch' _ `"$PsPath`" `"$ShPath`" `"$SkipArg`""
     }
     return "sh -c 'if $SkipIf; then cat >/dev/null 2>&1; exit 0; fi; $dispatch' _ `"$PsPath`" `"$ShPath`" `"$SkipArg`""
 }

@@ -10,7 +10,34 @@
 
 # PURA: divide o comando em segmentos por separadores de shell (1 por linha). Espelha Split-CommandSegment.
 split_command_segment() {
+  local s="${1-}"
+  # Sem separador nao ha o que dividir. Com ele, o bash 4+ troca sem processo; no 3.2 essa troca e' cubica.
+  case "$s" in *';'*|*'|'*|*'&&'*|*$'\r'*) ;; *) printf '%s' "$s"; return 0 ;; esac
+  if [ "${BASH_VERSINFO[0]}" -ge 4 ] && [ "${#s}" -le 4096 ]; then
+    s="${s//$'\r'/}"; s="${s//&&/$'\n'}"; s="${s//||/$'\n'}"; s="${s//;/$'\n'}"; s="${s//|/$'\n'}"
+    printf '%s' "$s"; return 0
+  fi
   printf '%s' "${1-}" | tr -d '\r' | sed -E 's/&&|\|\||;|\|/\n/g'
+}
+
+# PURA: `grep -qiE "$2"` em $1, sem subir o grep quando o bash ja sabe que nao casa: cada processo custa ~40 ms no
+# MSYS, e quase todo comando nao casa com nada. O teste do bash e' mais frouxo (sem `\b`, e as classes negadas
+# atravessam linha), entao so o "nao casou" vale; todo `^`/`$` da expressao precisa ter `\n` numa classe ao lado.
+# Texto com acento ou grande vai direto ao grep.
+guard_grep_i() {
+  local bare had=0 rc
+  case "$1" in
+    *[![:ascii:]]*) ;;
+    *) if [ "${#1}" -le 8192 ]; then
+         bare="${2//\\b/}"
+         shopt -q nocasematch && had=1
+         shopt -s nocasematch
+         [[ $1 =~ $bare ]]; rc=$?
+         [ "$had" -eq 1 ] || shopt -u nocasematch
+         [ "$rc" -eq 1 ] && return 1
+       fi ;;
+  esac
+  printf '%s' "$1" | grep -qiE "$2"
 }
 
 # Nomes que os detectores (daqui e do secret-guard) procuram, sem diferenciar caixa. O bash 3.2 nao tem
@@ -336,15 +363,15 @@ guard_pure_var() {
 # comando NUNCA define vem de fora (env/argumento) e, vazia, vira `rm -rf ""` (erro). Definida aqui e nao
 # resolvida (`S=$(x)`, laco) pode ser `/`: segue `ask`. GUARD_POISON `*` = nao da para afirmar nada.
 guard_name_defined() {
-  local text="${1-}" name="${2-}"
+  local text="${1-}" name="${2-}" re_decl='read|mapfile|getopts|declare|local|typeset|export|unset'
   [ "$GUARD_POISON" = '*' ] && return 0
   _guard_is_poisoned "$name" && return 0
-  printf '%s\n' "$text" | grep -qE "(^|[^A-Za-z0-9_\$-])${name}\+?=" && return 0
-  printf '%s\n' "$text" | grep -qE "(^|[^A-Za-z0-9_\$-])${name}\[" && return 0
-  printf '%s
-' "$text" | grep -qE "(^|[^A-Za-z0-9_])printf[[:space:]]+-v[[:space:]]*[\"']?${name}([^A-Za-z0-9_]|\$)" && return 0
-  printf '%s\n' "$text" | grep -qE "(^|[^A-Za-z0-9_])(for|select)[[:space:]]+${name}([^A-Za-z0-9_]|\$)" && return 0
-  printf '%s\n' "$text" | grep -qE "(^|[^A-Za-z0-9_])(read|mapfile|readarray|getopts|declare|local|typeset|readonly|export|unset)([^;&|]*[^A-Za-z0-9_])?${name}([^A-Za-z0-9_]|\$)" && return 0
+  # Cada `case` so evita um grep que nao teria o que achar.
+  case "$text" in *"$name"=*|*"$name"+=*) printf '%s\n' "$text" | grep -qE "(^|[^A-Za-z0-9_\$-])${name}\+?=" && return 0 ;; esac
+  case "$text" in *"$name["*) printf '%s\n' "$text" | grep -qE "(^|[^A-Za-z0-9_\$-])${name}\[" && return 0 ;; esac
+  [[ $text == *printf* ]] && printf '%s\n' "$text" | grep -qE "(^|[^A-Za-z0-9_])printf[[:space:]]+-v[[:space:]]*[\"']?${name}([^A-Za-z0-9_]|\$)" && return 0
+  [[ $text == *for* || $text == *select* ]] && printf '%s\n' "$text" | grep -qE "(^|[^A-Za-z0-9_])(for|select)[[:space:]]+${name}([^A-Za-z0-9_]|\$)" && return 0
+  [[ $text =~ $re_decl ]] && printf '%s\n' "$text" | grep -qE "(^|[^A-Za-z0-9_])(read|mapfile|readarray|getopts|declare|local|typeset|readonly|export|unset)([^;&|]*[^A-Za-z0-9_])?${name}([^A-Za-z0-9_]|\$)" && return 0
   return 1
 }
 
@@ -433,10 +460,11 @@ guard_analysis_text() {
 # Preenche GUARD_POISON. Recebe o texto ja marcado por guard_analysis_text.
 guard_poisoned_names() {
   local cmd="${1-}" seg line qs="" ch i in_s=0 in_d=0 rest="" esc=0
+  local re_decl='read|mapfile|getopts|declare|local|typeset|export|unset'
   GUARD_POISON=""
   [ -z "$cmd" ] && return 0
-  if printf '%s' "$cmd" | grep -qiE '(^|[[:space:];&|(])(eval|source)[[:space:]]' \
-     || printf '%s\n' "$cmd" | grep -qE '(^|[;&|(])[[:space:]]*\.[[:space:]]+[^[:space:]]'; then
+  if guard_grep_i "$cmd" '(^|[[:space:];&|(])(eval|source)[[:space:]]' \
+     || { [[ $cmd == *.[[:space:]]* ]] && printf '%s\n' "$cmd" | grep -qE '(^|[;&|(])[[:space:]]*\.[[:space:]]+[^[:space:]]'; }; then
     GUARD_POISON='*'; return 0
   fi
   # aspas atravessando linha fora de heredoc: so as aspas e as quebras importam (1 fork: tr)
@@ -446,7 +474,7 @@ guard_poisoned_names() {
   done <<< "$cmd"
   # `\"` / `\'` / `\` fora de aspas simples: o proximo caractere e' LITERAL (GUARD_MENOS_PEDIDOS).
   # Por isso a contra-barra tambem sobrevive ao tr; o `esc` zera a cada linha, como no .ps1.
-  qs="$(printf '%s' "$qs" | tr -cd "\"'\\\\\n")"
+  case "$qs" in *[\"\']*) qs="$(printf '%s' "$qs" | tr -cd "\"'\\\\\n")" ;; *) qs="" ;; esac   # sem aspa, nada abre
   i=0
   while [ "$i" -lt "${#qs}" ]; do
     ch="${qs:$i:1}"
@@ -463,12 +491,13 @@ guard_poisoned_names() {
     guard_literal_assignment "$seg" && continue
     rest="${rest}${seg}${GUARD_NL}"
   done <<< "$(split_command_segment "$cmd")"
+  # Aqui dentro so `[[ ]]`: o bash 3.2 le o `)` de um `case` como o fim do `$( )`.
   GUARD_POISON="$(
     {
-      printf '%s' "$cmd" | grep -oE '\$\{[A-Za-z_][A-Za-z0-9_]*:?=' | sed -E 's/^\$\{//; s/:?=$//'
-      printf '%s' "$rest" | grep -oE '(^|[^A-Za-z0-9_$])[A-Za-z_][A-Za-z0-9_]*\+?=' | sed -E 's/^[^A-Za-z_]//; s/\+?=$//'
-      printf '%s' "$rest" | grep -oE '(^|[^A-Za-z0-9_])(for|select)[[:space:]]+[A-Za-z_][A-Za-z0-9_]*' | sed -E 's/.*[[:space:]]//'
-      printf '%s' "$rest" | grep -oE '(^|[^A-Za-z0-9_])(read|mapfile|readarray|getopts|declare|local|typeset|readonly|export|unset)([^A-Za-z0-9_].*)?$' \
+      [[ $cmd == *'${'*=* ]] && printf '%s' "$cmd" | grep -oE '\$\{[A-Za-z_][A-Za-z0-9_]*:?=' | sed -E 's/^\$\{//; s/:?=$//'
+      [[ $rest == *=* ]] && printf '%s' "$rest" | grep -oE '(^|[^A-Za-z0-9_$])[A-Za-z_][A-Za-z0-9_]*\+?=' | sed -E 's/^[^A-Za-z_]//; s/\+?=$//'
+      [[ $rest == *for* || $rest == *select* ]] && printf '%s' "$rest" | grep -oE '(^|[^A-Za-z0-9_])(for|select)[[:space:]]+[A-Za-z_][A-Za-z0-9_]*' | sed -E 's/.*[[:space:]]//'
+      [[ $rest =~ $re_decl ]] && printf '%s' "$rest" | grep -oE '(^|[^A-Za-z0-9_])(read|mapfile|readarray|getopts|declare|local|typeset|readonly|export|unset)([^A-Za-z0-9_].*)?$' \
         | sed -E 's/^[^A-Za-z0-9_]?(read|mapfile|readarray|getopts|declare|local|typeset|readonly|export|unset)//' | grep -oE '[A-Za-z_][A-Za-z0-9_]*'
     } 2>/dev/null
   )${GUARD_NL}"
@@ -717,20 +746,20 @@ is_risky_chmod_target() {
 
 # PURA: alguma parte do comando EXECUTA uma string como codigo? Espelha Test-RunsStringAsCode.
 guard_pipes_to_shell() {      # `| sh`, `| sudo bash`: o que chega pelo pipe e' codigo
-  printf '%s' "${1-}" | grep -qiE '\|[[:space:]]*(sudo[[:space:]]+)?(sh|bash|zsh|ksh|dash|pwsh|powershell)([^[:alnum:]_.-]|$)'
+  guard_grep_i "${1-}" '\|[[:space:]]*(sudo[[:space:]]+)?(sh|bash|zsh|ksh|dash|pwsh|powershell)([^[:alnum:]_.-]|$)'
 }
 runs_string_as_code() {
   local c="${1-}"
   [[ $c != *[![:space:]]* ]] && return 1
-  printf '%s' "$c" | grep -qiE '(^|[[:space:];&|(])(eval|source)[[:space:]]' && return 0
-  printf '%s' "$c" | grep -qiE '\b(sh|bash|zsh|ksh|dash|pwsh|powershell|python[0-9.]*|node|perl|ruby)\b[^|;&]*[[:space:]]-(c|command|e|ne|pe)\b' && return 0
+  guard_grep_i "$c" '(^|[[:space:];&|(])(eval|source)[[:space:]]' && return 0
+  guard_grep_i "$c" '\b(sh|bash|zsh|ksh|dash|pwsh|powershell|python[0-9.]*|node|perl|ruby)\b[^|;&]*[[:space:]]-(c|command|e|ne|pe)\b' && return 0
   # `run.sh <<'EOF'` escreve um ARQUIVO .sh, nao executa um shell (GUARD_MENOS_PEDIDOS): `.`/`-`/alnum antes nao conta.
-  printf '%s' "$c" | grep -qiE '(^|[^[:alnum:]_.-])(sh|bash|zsh|ksh|dash|pwsh|powershell)[[:space:]]*<<' && return 0
-  printf '%s' "$c" | grep -qiE "\b(iex|invoke-expression)([[:space:]]*[(\"\`\$]|[[:space:]]+')" && return 0
+  guard_grep_i "$c" '(^|[^[:alnum:]_.-])(sh|bash|zsh|ksh|dash|pwsh|powershell)[[:space:]]*<<' && return 0
+  guard_grep_i "$c" "\b(iex|invoke-expression)([[:space:]]*[(\"\`\$]|[[:space:]]+')" && return 0
   # Corpo de heredoc ENTREGUE a um shell por pipe (`cat <<EOF | bash`) ou a outra maquina (`ssh h <<EOF`)
   # tambem executa (GUARD_MENOS_PEDIDOS). Espelha os dois ultimos -match do .ps1.
   guard_pipes_to_shell "$c" && return 0
-  printf '%s' "$c" | grep -qiE '(^|[^[:alnum:]_.-])(ssh|wsl)([^<]*)<<' && return 0
+  guard_grep_i "$c" '(^|[^[:alnum:]_.-])(ssh|wsl)([^<]*)<<' && return 0
   return 1
 }
 
@@ -807,6 +836,11 @@ remove_quoted_text() {
     if [[ "$line" =~ (^|[^<])\<\<-?[[:space:]]*[\'\"]?([A-Za-z_][A-Za-z0-9_]*)[\'\"]? ]]; then tag="${BASH_REMATCH[2]}"; fi
   done <<< "$c"
   local a=$'\001'
+  # Sem aspa, `\` nem `#` o sed nao muda nada; o `$( )` abaixo so tiraria as quebras do fim.
+  case "$out" in
+    *[\\\"\'#$a]*) ;;
+    *) while [[ $out == *"$nl" ]]; do out="${out%"$nl"}"; done; _GQ="$out"; return 0 ;;
+  esac
   _GQ="$(printf '%s' "$out" | tr '\n' '\001' | sed -E "s/(\\\\.)|(')[^']*(')|(\")([^\"\\]|\\\\.)*(\")|(^|[[:space:];&|($a])#([^>$a][^$a]*|\$)/\1\2\3\4\6\7/g" | tr '\001' '\n')"
 }
 
@@ -817,6 +851,7 @@ is_download_to_shell() {
   # O grep le linha a linha: junta o que o shell continua na de baixo (`\` ou `|` no fim).
   local m it fl v="${1-}" fim="\\$GUARD_NL"
   v="${v//"$fim"/ }"; fim="|$GUARD_NL"; v="${v//"$fim"/| }"
+  case "$v" in *[Cc][Uu][Rr][Ll]*'|'*|*[Ww][Gg][Ee][Tt]*'|'*|*[Ff][Ee][Tt][Cc][Hh]*'|'*|*[![:ascii:]]*) ;; *) return 1 ;; esac
   while IFS= read -r m; do
     [ -n "$m" ] || continue
     m="${m##*|}"; m="${m#"${m%%[![:space:]]*}"}"
@@ -873,7 +908,7 @@ remove_item_targets() {
 
 # PURA: download executado pelo PowerShell (`iwr … | iex`, `iex (irm …)`)? Espelha Test-IsPowerShellDownloadExec.
 is_powershell_download_exec() {
-  printf '%s' "${1-}" | grep -qiE '\b(iex|invoke-expression)\b' || return 1
+  guard_grep_i "${1-}" '\b(iex|invoke-expression)\b' || return 1
   printf '%s' "${1-}" | grep -qiE '\b(iwr|irm|invoke-webrequest|invoke-restmethod|downloadstring|curl|wget)\b'
 }
 

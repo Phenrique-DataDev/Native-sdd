@@ -61,8 +61,8 @@ prosa. Há duas ferramentas — **combine** as duas **ou** use só Mermaid, conf
 | **visual-explainer** (HTML) | artefato **rico/standalone** (diff visual, plano, relatório) — quando o inline não basta | página HTML em `docs/` (não publica) |
 
 Mermaid é preferível quando um HTML seria **demais** para o caso. Ele **não** renderiza no
-terminal — é para leitura no GitHub/IDE. **Não** recria o `AGENT_MAP.md`/`graph.html`
-(autogerados pelo `/sync-context`): esses são o grafo de agentes, não doc humana.
+terminal — é para leitura no GitHub/IDE. **Não** recria o `AGENT_MAP.md`
+(autogerado pelo `/sync-context`) nem o `graph.html` (sob demanda): esses são o mapa de agentes, não doc humana.
 
 ## O que NÃO fazer
 

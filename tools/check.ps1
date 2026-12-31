@@ -181,11 +181,13 @@ function Invoke-AnalyzerCheck {
 # --- Check: Pester ----------------------------------------------------------------------------
 
 # Os mais caros, em ordem: a fila paralela os põe na frente e o resto vai por tamanho, para nenhum worker
-# pegar o mais longo no fim. Nome que sumiu daqui só custa tempo, nunca correção.
+# pegar o mais longo no fim. Nome que sumiu daqui só custa tempo, nunca correção. Quem está aqui roda
+# fatiado por Describe, e cada fatia repete o BeforeAll do topo do arquivo: preparo caro lá em cima
+# (o secret-guard-sh sobe 168 processos) fica FORA da lista, ou se paga uma vez por fatia.
 $script:PesterHeavyFirst = @(
-    'scaffold-upgrade.Tests.ps1', 'destructive-guard.Tests.ps1', 'scaffold-profile.Tests.ps1',
-    'complementary-repo-guard.Tests.ps1', 'hook-triggers.Tests.ps1', 'new-project-git.Tests.ps1',
-    'secret-guard-repos.Tests.ps1', 'secret-guard-sh.Tests.ps1', 'project-check.Tests.ps1', 'secret-scan-sh.Tests.ps1', 'tools-wiring.Tests.ps1'
+    'secret-guard-repos.Tests.ps1', 'destructive-guard.Tests.ps1', 'complementary-repo-guard.Tests.ps1',
+    'scaffold-upgrade.Tests.ps1', 'scaffold-profile.Tests.ps1', 'hook-triggers.Tests.ps1', 'new-project-git.Tests.ps1',
+    'project-check.Tests.ps1', 'secret-scan-sh.Tests.ps1', 'tools-wiring.Tests.ps1'
 )
 
 # Workers do Pester paralelo quando ninguém diz: um por núcleo lógico, até 8 (mais não ganha, e cada
@@ -542,19 +544,6 @@ function Get-LintPlan {
         @{ Name = 'command-lint'; Tool = 'command-lint.ps1'
             Findings = { Invoke-CommandLint -Dir "$script:Scaffold/commands" }
             Gate = { param($f) Test-CommandLintGate -Findings $f }; Report = { param($f) Format-CommandLintReport -Findings $f }
-        }
-        # Drift entre a tabela de commands do CLAUDE.md e .claude/commands/ real.
-        @{ Name = 'command-table-lint'; Tool = 'command-table-lint.ps1'
-            # $script:Scaffold já aponta para .../project-scaffold/.claude — o CLAUDE.md é o irmão dele.
-            Findings = { Invoke-CommandTableLint -ClaudeMd (Join-Path (Split-Path $script:Scaffold -Parent) 'CLAUDE.md') -CommandsDir "$script:Scaffold/commands" }
-            Gate = { param($f) Test-CommandTableLintGate -Findings $f }; Report = { param($f) Format-CommandTableLintReport -Findings $f }
-        }
-        # A tabela de agentes do rules/agent-routing.md é escrita à mão e always-on: trava o CONJUNTO de nomes
-        # (error) e o orçamento de ~12 palavras/linha (warn), para a coluna "Quando usar" não virar uma segunda
-        # cópia do `description` que o harness já injeta.
-        @{ Name = 'agent-table-lint'; Tool = 'agent-table-lint.ps1'
-            Findings = { Invoke-AgentTableLint -RulePath "$script:Scaffold/rules/agent-routing.md" -AgentsDir "$script:Scaffold/agents" }
-            Gate = { param($f) Test-AgentTableLintGate -Findings $f }; Report = { param($f) Format-AgentTableLintReport -Findings $f }
         }
         # A lista de rules do AGENTS.md (bloco marcado `rules`) é a ÚNICA porta para harness que não varre
         # .claude/rules/ (Codex e Antigravity). No Claude Code o drift é invisível, porque o diretório

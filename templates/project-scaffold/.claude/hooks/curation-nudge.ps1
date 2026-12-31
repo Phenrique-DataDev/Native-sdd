@@ -488,7 +488,7 @@ function Get-CurationSnapshot {
         }
 
         if ($null -eq $names) {
-            . (Join-Path $toolsDir 'resync.ps1')   # já dot-source agent-lint/kb-lint/sync-context/graph-export
+            . (Join-Path $toolsDir 'resync.ps1')   # já dot-source agent-lint/kb-lint/sync-context
 
             # 'missing-on-disk' NÃO é drift aqui de propósito: artefato ainda não criado é *curadoria
             # incompleta* (sinal 1, que já aponta /curate), não índice desatualizado. Só 'content-drift'

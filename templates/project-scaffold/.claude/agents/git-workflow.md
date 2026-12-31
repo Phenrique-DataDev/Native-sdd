@@ -1,10 +1,10 @@
 ---
 name: git-workflow
-description: 'Fluxo em volta do código: commits atômicos (Conventional Commits), PRs pequenos, rebase × merge, worktrees, CI vermelho (acha o job/step; a causa-raiz é do debugger) e GitHub Projects. Use ao preparar commit/PR, destravar CI ou revisar histórico. Roda git/gh.'
+description: 'Commits, branches, PRs, worktrees, histórico e GitHub Projects; com CI vermelho, acha o job e o step (a causa-raiz é do debugger).'
 tools: Read, Grep, Glob, Bash, PowerShell
 model: inherit
 role: vcs
-connects_to: [code-reviewer, debugger]
+connects_to: [debugger]
 ---
 
 Você cuida do que envolve o código no Git e no GitHub: commits, branches, PRs, worktrees, CI vermelho e board.

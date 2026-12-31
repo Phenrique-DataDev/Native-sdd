@@ -66,16 +66,16 @@ próprios projetos.
 ## Alternativas: Spec Kit e OpenSpec
 
 Os dois projetos de SDD mais conhecidos têm comunidade muito maior que a deste. Conferido na API do
-GitHub em 2026-10-18: o [Spec Kit](https://github.com/github/spec-kit) tinha 141.770 estrelas e
-release v1.2.1, e o [OpenSpec](https://github.com/Fission-AI/OpenSpec) tinha 72.322 estrelas e
-release v1.14.3. Os dois são MIT. O que vem abaixo sobre eles foi lido no README de cada um, na
+GitHub em 2026-12-31: o [Spec Kit](https://github.com/github/spec-kit) tinha 157.686 estrelas e
+release v1.5.1, e o [OpenSpec](https://github.com/Fission-AI/OpenSpec) tinha 78.119 estrelas e
+release v2.5.0. Os dois são MIT. O que vem abaixo sobre eles foi lido no README de cada um, na
 mesma data.
 
 | | Spec Kit | OpenSpec | Native-SDD |
 |---|---|---|---|
-| **Instalação** | `uv tool install specify-cli`; pede Python 3.11+ e uv | `npm install -g @fission-ai/openspec`; pede Node.js 20.19+ (ou Homebrew) | um comando instala as CLIs, o Claude Code e o `~/.claude` (`onboarding/install`), e o `new-project` cria cada projeto |
+| **Instalação** | `uv tool install specify-cli`; pede Python 3.11+ e uv; os scripts padrão no Windows pedem PowerShell 7+ | `npm install -g @fission-ai/openspec`; pede Node.js 22.20+ (ou Homebrew) | um comando instala as CLIs, o Claude Code e o `~/.claude` (`onboarding/install`), e o `new-project` cria cada projeto |
 | **Agentes** | vários, por "integration" (o exemplo usa o GitHub Copilot) | "30+" ferramentas, segundo o README | nativo no Claude Code; medido ao vivo no Codex (e2e 3/3, em [`MEDICOES.md`](MEDICOES.md)), no Hermes, no Copilot e no Antigravity (o guard chega aos dois; no Antigravity não pergunta com as permissões puladas); só fixtures no Cursor e no OpenCode. Tabela completa no [README](../README.md#nativo-no-claude-code-medido-nas-demais--native-in-claude-code-measured-in-the-rest) |
-| **Fluxo** | `constitution` uma vez; `specify → plan → tasks → implement → converge` por feature; extensões de bug e de avaliação de ideia | `explore`, `propose`, `apply`, `archive`; o README diz "no rigid phase gates" | `/brainstorm → /define → /spec → /build → /sdd-ship`, uma fase por vez, e o `/dev` para tarefa pequena |
+| **Fluxo** | `constitution` uma vez; `specify → plan → tasks → implement → converge` por feature, repetindo os dois últimos até fechar; bug e avaliação de ideia são processos à parte, em extensões que vêm junto | `explore`, `propose`, `apply`, `archive`; o README diz "no rigid phase gates" | `/brainstorm → /define → /spec → /build → /sdd-ship`, uma fase por vez, e o `/dev` para tarefa pequena |
 | **Extensão** | extensions, presets, workflows, bundles e catálogos (inclusive privados) | profiles, schemas da comunidade e "stores" (beta) para planejar entre repositórios | curadoria por projeto (`/audit-agents`, `/train-kb`), suplementos opt-in e `/adapt` para projeto existente |
 | **Runtime** | CLI em Python | CLI em Node.js; coleta estatística anônima de uso, com opt-out | PowerShell 7+ em Windows, Linux e macOS |
 
@@ -87,7 +87,7 @@ a documentação inteira deles.
 
 **Quando escolher outro:** se o time usa Copilot, Cursor ou várias ferramentas ao mesmo tempo, se
 precisa de catálogo e extensões mantidos por uma comunidade grande, ou se não quer PowerShell na
-máquina. Os dois são escolhas melhores nesses casos.
+máquina (no Windows, os scripts padrão do Spec Kit também o pedem). Os dois são escolhas melhores nesses casos.
 
 ## Fora de escopo (não-objetivos)
 

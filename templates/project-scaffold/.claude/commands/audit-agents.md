@@ -134,11 +134,11 @@ Frontmatter obrigatório, no mesmo formato dos agentes do núcleo, **mais** o ma
 ```markdown
 ---
 name: <nome-kebab-case-único>
-description: <quando acionar — gatilho concreto do stack/domínio real; capacidade sensível vem com propósito e autorização juntos (ver AGENTS.md "Enuncie propósito e autorização junto da capacidade"), sem eufemismo>
+description: <até ~170 caracteres: o que faz, quando acionar (gatilho concreto do stack/domínio real) e a fronteira com o vizinho confundível; capacidade sensível vem com propósito e autorização juntos (ver AGENTS.md "Enuncie propósito e autorização junto da capacidade"), sem eufemismo>
 tools: Read, Grep, Glob, Edit, Bash
 model: inherit
 role: <papel mais próximo: review|testing|search|security|debug|validation|vcs|simulation>
-connects_to: [<agente do base com que encadeia, ex.: code-reviewer>]
+connects_to: [<agentes que o corpo cita entre crases; o /check avisa se divergirem. Sem nenhum: deixe []>]
 generated_by: audit-agents
 ---
 
@@ -179,7 +179,7 @@ sinal do contexto se apoia. Diga que dá para ajustar ou descartar qualquer um; 
 
 ---
 
-## Passo 7 — Atualizar roteamento (em arquivo PRÓPRIO, nunca dentro do `agent-routing.md`)
+## Passo 7 — Atualizar roteamento (em arquivo PRÓPRIO, nunca dentro de rule do template)
 
 Se ≥1 agente foi salvo, escreva/expanda **`.claude/rules/agent-routing-domain.md`** — um arquivo
 **só seu**, que **não vem do template**:
@@ -188,7 +188,7 @@ Se ≥1 agente foi salvo, escreva/expanda **`.claude/rules/agent-routing-domain.
 # Roteamento — agentes de domínio (gerado por `/audit-agents`)
 
 > Específicos do stack/domínio real deste projeto, derivados do `project-context.md`. O catálogo
-> **genérico** (experts de papel) vive em [`agent-routing.md`](../rules/agent-routing.md) — este arquivo
+> **genérico** (experts de papel) vive em `.claude/agents/` — este arquivo
 > **acrescenta**, não substitui.
 
 ## Agentes de domínio (`.claude/agents/domain/`)
@@ -198,29 +198,31 @@ Se ≥1 agente foi salvo, escreva/expanda **`.claude/rules/agent-routing-domain.
 | {gatilho} | `{nome}` |
 ```
 
-> **Por que arquivo próprio, e não uma seção no `agent-routing.md`.** O `.claude/rules/` inteiro é
+> **Por que arquivo próprio, e não uma seção numa rule do template.** O `.claude/rules/` inteiro é
 > **always-on**: um arquivo novo aqui é carregado igual, sem `include` nem mecanismo nenhum — o custo
 > é o mesmo. O que muda é o **upgrade**: conteúdo **gerado** escrito dentro de um arquivo **do
 > template** faz esse arquivo divergir para sempre, então todo `nsp -Update` o marca `conflito` e
 > **para de entregar melhorias nele** — a rule de roteamento fica congelada na versão do dia em que
-> você rodou a curadoria. Num arquivo próprio, ele é `local` (o upgrade nunca o toca) e o
-> `agent-routing.md` continua `intacto`, recebendo fast-forward. *Não escreva conteúdo gerado dentro
+> você rodou a curadoria. Num arquivo próprio, ele é `local` (o upgrade nunca o toca) e a
+> rule do template continua `intacta`, recebendo fast-forward. *Não escreva conteúdo gerado dentro
 > de arquivo que o template entrega.*
 
 ---
 
 ## Passo 7b — Ressincronizar os artefatos derivados (fechar o ciclo na criação)
 
-Se ≥1 agente foi salvo, **normalize e ressincronize** o mapa + o grafo + o índice-KB na hora — não
+Se ≥1 agente foi salvo, **normalize e ressincronize** o mapa + o índice-KB na hora — não
 deixe os derivados stale (é o que esta curadoria existe para evitar). Use o **driver one-shot**
 (feature `auto-resync`), que regenera tudo de forma determinística e idempotente:
 
 ```text
 # resolva $toolsRoot pela cascata (rules/tooling.md): relativo → $env:SDD_WORKFLOW_HOME → degradação
-. "$toolsRoot/resync.ps1" ; Invoke-Resync -ClaudeDir .claude -Write
+. "$toolsRoot/resync.ps1"
+Repair-AgentHandoff -Dir .claude/agents          # ligação do connects_to que o corpo não cita
+Invoke-Resync -ClaudeDir .claude -Write
 ```
 
-`Invoke-Resync -Write` regenera `.claude/agents/AGENT_MAP.md`, `graph.json` e
+`Invoke-Resync -Write` regenera `.claude/agents/AGENT_MAP.md` e
 `.claude/kb/_index.yaml` (escreve só o que mudou). **Não** anexe nós ao `AGENT_MAP.md` à mão —
 o driver é a **fonte única** (o mesmo que o `/sync-context` usa). Sem o `$toolsRoot` (degradação),
 rode `/sync-context` ao final. **Sem backstop automático:** o `resync-lint` (staleness-lint) não

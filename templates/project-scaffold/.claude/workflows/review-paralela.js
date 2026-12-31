@@ -1,7 +1,7 @@
 export const meta = {
   name: 'review-paralela',
   description: 'Revisa o diff atual em paralelo (correção, segurança, testes) e confirma cada achado com um refutador independente antes de reportar',
-  whenToUse: 'Diff pronto para revisão em que um revisor só pode deixar passar algo: mudança que cruza várias áreas, PR grande, ou antes de pedir merge. Somente leitura. Para decompor e CONSTRUIR um objetivo, use /orchestrate.',
+  whenToUse: 'Diff pronto para revisão em que um revisor só pode deixar passar algo: mudança que cruza várias áreas, PR grande, ou antes de pedir merge. Somente leitura. Não serve para construir.',
   phases: [
     { title: 'Revisar', detail: 'um revisor por eixo, em paralelo, sobre o mesmo diff' },
     { title: 'Confirmar', detail: 'um refutador independente por achado (com teto)' },
@@ -12,10 +12,8 @@ export const meta = {
 // faz push. Rode pelo nome ("roda o workflow review-paralela"), opcionalmente com
 // args: { base: 'main', maxConfirm: 8 }.
 //
-// Quando usar isto e quando usar o /orchestrate: esta receita REVISA um diff que já existe, com
-// forma fixa (eixos -> confirmação). O /orchestrate DECOMPÕE um objetivo em tasks com deps, STATE
-// resumível e checkpoint humano. Se a pergunta é "este diff tem problema?", é aqui; se é "faça X",
-// é lá.
+// Esta receita REVISA um diff que já existe, com forma fixa (eixos -> confirmação). Responde "este
+// diff tem problema?"; não decompõe objetivo nem constrói.
 
 const BASE = (args && typeof args.base === 'string' && args.base) || 'main'
 const MAX_CONFIRM = (args && Number.isInteger(args.maxConfirm) && args.maxConfirm >= 0) ? args.maxConfirm : 8
@@ -91,7 +89,7 @@ const naoConfirmados = []
 
 // Barreira de propósito: o teto de confirmação é GLOBAL e vai para os achados mais graves de todos
 // os eixos. Com pipeline, o eixo que terminasse primeiro gastaria o teto com os achados baixos dele,
-// e um alto de um eixo mais lento ficaria sem refutador (medido na comparação com o /orchestrate).
+// e um alto de um eixo mais lento ficaria sem refutador (medido).
 const revisoes = await parallel(EIXOS.map(eixo => () => revisar(eixo)))
 // Eixo cujo revisor não respondeu (pulado ou morto) é lacuna de cobertura, não "0 achados".
 const semResposta = EIXOS.filter((e, i) => !revisoes[i]).map(e => e.key)

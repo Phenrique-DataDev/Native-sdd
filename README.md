@@ -21,8 +21,8 @@
 </p>
 
 <p align="center">
-  <strong>Versão atual: v1.0.37</strong> ·
-  <a href="https://github.com/Phenrique-DataDev/Native-sdd/releases/tag/v1.0.37">o que mudou nela</a> ·
+  <strong>Versão atual: v1.0.38</strong> ·
+  <a href="https://github.com/Phenrique-DataDev/Native-sdd/releases/tag/v1.0.38">o que mudou nela</a> ·
   <a href="https://github.com/Phenrique-DataDev/Native-sdd/releases">todas as releases</a>
 </p>
 
@@ -38,7 +38,7 @@
 ## Em 1 minuto / In one minute
 
 - **O que você ganha:** um comando prepara a máquina, e cada projeto novo nasce com as fases do SDD
-  (`/brainstorm` → `/define` → `/spec` → `/build` → `/sdd-ship`), o `/dev` para tarefa pequena, o
+  (`/brainstorm` → `/define` → `/spec` → `/build` → `/sdd-ship`), o `/dev` para quando nada falta decidir, o
   `/check` e um pre-commit que bloqueia segredo antes do commit.
 - **O mínimo para começar:** instalar, criar o projeto com `nsp <pasta>` (perfil `mvp`, o padrão),
   abrir o Claude Code nele e rodar `/setup`. Os passos estão no [Início rápido](#início-rápido--quickstart).
@@ -114,7 +114,7 @@ virar código. O caminho depende do que falta decidir, não do tamanho:
 | **4 · Ship** | `/sdd-ship` | **Encerrar**: arquivar a feature e registrar as lições aprendidas |
 
 > Você pede a feature e as fases rodam em sequência, sem parar entre elas. O agente só para por decisão sua: lacuna
-> que muda o resultado, escolha cara de reverter ou o merge na `main`.
+> que muda o resultado, algo que já existe e basta, escolha cara de reverter ou o merge na `main`.
 
 ## Início rápido / Quickstart
 
@@ -158,7 +158,7 @@ your `~/.claude` configuration alone. The bootstrap still caches the downloaded 
 
 ```powershell
 # Windows — sem clonar, num PowerShell
-irm https://raw.githubusercontent.com/Phenrique-DataDev/Native-sdd/v1.0.37/onboarding/bootstrap.ps1 | iex
+irm https://raw.githubusercontent.com/Phenrique-DataDev/Native-sdd/v1.0.38/onboarding/bootstrap.ps1 | iex
 ```
 
 > Em automação ou CI, embrulhe num processo próprio
@@ -166,7 +166,7 @@ irm https://raw.githubusercontent.com/Phenrique-DataDev/Native-sdd/v1.0.37/onboa
 
 ```bash
 # Linux e macOS — sem clonar (precisa de bash + curl + tar; o script avisa se algo faltar)
-curl -fsSL https://raw.githubusercontent.com/Phenrique-DataDev/Native-sdd/v1.0.37/onboarding/bootstrap.sh | bash
+curl -fsSL https://raw.githubusercontent.com/Phenrique-DataDev/Native-sdd/v1.0.38/onboarding/bootstrap.sh | bash
 ```
 
 > **No macOS com Apple Silicon** as dependências vêm pelo **Homebrew** (instalado se faltar) e o
@@ -210,8 +210,8 @@ Sem flag, `nsp` cria o projeto no perfil **`mvp`**: as rules do núcleo (`workfl
 `project-context`, `cli-first`, `tooling` e `complementary-repos`, mais as condicionais `docs-first`
 e `kb-taxonomy`, que só carregam ao ler a KB), as fases do SDD, o `/dev`, a curadoria e os hooks
 git anti-segredo. Ficam de fora o `/orchestrate`, o `/max` e o `/peers`, que servem para sessões
-longas com vários agentes. Medido em 2026-12-29 com `tools/rules-budget.ps1`, o `mvp` carrega ~14k
-tokens de contexto fixo por sessão, contra ~19k do `full`.
+longas com vários agentes. Estimado em 2026-12-31 com `tools/rules-budget.ps1`, o `mvp` carrega ~11,3k
+tokens de contexto fixo por sessão, contra ~15,6k do `full`.
 
 ```powershell
 nsp <nome> -Profile full                # projeto novo com tudo
@@ -242,8 +242,9 @@ nsp <caminho-do-projeto> -Update           # aplica
 
 O update **preserva o que você customizou**. Cada arquivo é classificado contra o
 `.claude/.scaffold-manifest` (o hash do que foi **entregue** na criação): `intacto` → atualiza ·
-`novo` → cria · **`conflito`** (você editou **e** o template mudou) → **não toca, e lista**. Arquivos
-**seus**, fora do template, nunca são tocados. `-Force` sobrescreve o customizado (com backup).
+`novo` → cria · **`conflito`** (você editou **e** o template mudou) → **não toca, e lista**, com o comando
+que mostra o que mudou no template; o aviso só volta se o template mudar de novo. Arquivos **seus**, fora do
+template, nunca são tocados. `-Force` sobrescreve o customizado (com backup).
 
 > Como o baseline é gravado **no projeto**, o upgrade é auto-contido: funciona **sem git, sem tags e
 > mesmo que a pasta do framework tenha sumido**. Projeto criado **antes** desse marcador é **adotado**
@@ -325,7 +326,7 @@ Siga a recomendação ou ignore — ela só reflete o estado:
 | Projeto não inicializado | `/setup` → `/curate` |
 | Curadoria incompleta | comando da etapa (`/curate`) |
 | Feature SDD aberta | próxima fase (`/define` → `/spec`, se houver arquitetura a decidir → `/build` → `/sdd-ship`) |
-| Item novo no `inbox/` | `/brainstorm` (feature) ou `/dev` (tarefa pequena) |
+| Item novo no `inbox/` | `/brainstorm` ou `/define`, ou `/dev` se nada falta decidir |
 | Curadoria desatualizada (staleness) | o comando do sinal (`/sync-context`, `/reflect`, `/learn`…) |
 | Tudo em dia | `/brainstorm` p/ nova feature, ou `/dev` |
 
@@ -334,7 +335,7 @@ Siga a recomendação ou ignore — ela só reflete o estado:
 
 ## Modo MAX / Max mode
 
-Para um bloco de trabalho **denso ou autônomo** (refactor amplo, feature inteira, investigação cruzando
+*(Perfil `full`.)* Para um bloco de trabalho **denso ou autônomo** (refactor amplo, feature inteira, investigação cruzando
 muitos arquivos), **`/max`** liga um modo de **operação máxima** — e **`/max off`** desliga. Ligado, o
 agente **lê todo o contexto** do projeto (KB, memória, skills, MCPs, hooks), **recomenda** modelo maior
 + mais *pensamento* para tasks densas (sem trocar à força — `model: inherit`), atua como
@@ -359,7 +360,7 @@ o que continua protegido; o estado é **fail-closed** e **expira sozinho**.
 
 ### Várias sessões ao mesmo tempo — `/peers`
 
-Duas sessões do Claude Code no mesmo projeto (features em paralelo, dois orquestradores-mestre) se
+*(Perfil `full`.)* Duas sessões do Claude Code no mesmo projeto (features em paralelo, dois orquestradores-mestre) se
 enxergam por um **quadro file-based** — sem daemon, sem rede:
 
 - cada sessão **publica sua presença** automaticamente (id, branch, *summary* do que está fazendo,
@@ -429,13 +430,13 @@ O coração do framework é o `.claude/` que cada projeto recebe:
 | Peça | O que é | Onde |
 |------|---------|------|
 | **Commands** | Slash commands auto-contidos — uma fase/ação por comando | `.claude/commands/` |
-| **Rules** | Contexto **sempre ativo** (workflow SDD, CLI-first, orquestração); a `docs-first` e a taxonomia da KB são **condicionais** (`paths:`) e só carregam quando a sessão lê algo em `.claude/kb/`. Regra que o usuário declara para uma parte do projeto vira **rule de área** (`postures/path-rules.md`) | `.claude/rules/` |
+| **Rules** | Contexto **sempre ativo** (workflow SDD, CLI-first, e a orquestração no `full`); a `docs-first` e a taxonomia da KB são **condicionais** (`paths:`) e só carregam quando a sessão lê algo em `.claude/kb/`. Regra que o usuário declara para uma parte do projeto vira **rule de área** (`postures/path-rules.md`) | `.claude/rules/` |
 | **Agents** | **12 experts de papel** universais (ver [Agentes](#agentes--agents)); os de **domínio** surgem na curadoria | `.claude/agents/` |
 | **KB** | **4 camadas**, começa vazia: `business` (regra de negócio) · `tools` (tecnologia geral, via context7) · `implementation` (o que construímos) · `operations` (runbooks) | `.claude/kb/` |
 | **Docs** | Documentação humano×LLM **fora da KB** (doc de código/ADR, runbook, registros); produzida pelo `documenter` / `/document` | `docs/` |
-| **Skills** | Capacidades sob demanda — **internas** (ex. `decision-preview`, `page-to-markdown`) ou **de terceiro** via `/supplements` (opt-in) | `.claude/skills/` |
+| **Skills** | Capacidades sob demanda — **internas** (`decision-preview`, `grill-me`, `handoff`, `page-to-markdown`, `visual-check`) ou **de terceiro** via `/supplements` (opt-in) | `.claude/skills/` |
 | **Hooks** | `curation-nudge` (staleness) · `supplement-hint` (lembra o `/supplements`) · `complementary-repo-guard` (repo de referência read-only) · `peer-heartbeat` (`/peers`, só no `full`). Os guards de segurança (`secret-guard`, `destructive-guard`) moram no `~/.claude` e o projeto os herda; os hooks git anti-segredo (`pre-commit`, `pre-merge-commit`) ficam em `.githooks/` | `.claude/hooks/` |
-| **AGENTS.md** | Contrato **canônico** para qualquer agente (Claude/Codex/…); `CLAUDE.md` aponta para ele | raiz do projeto |
+| **AGENTS.md** | Contrato **canônico** para qualquer agente (Claude/Codex/…); `CLAUDE.md` só o carrega | raiz do projeto |
 
 ## Agentes / Agents
 
@@ -460,13 +461,13 @@ quando a tarefa se beneficia de **contexto próprio**.
 
 Cada agente declara `role` e `connects_to` no frontmatter — um **grafo** de quem costuma encadear com
 quem, materializado em [`AGENT_MAP.md`](templates/project-scaffold/.claude/agents/AGENT_MAP.md). O líder
-escolhe o expert (ou a cadeia) pelo tipo de tarefa (ver [`agent-routing.md`](templates/project-scaffold/.claude/rules/agent-routing.md)).
+escolhe o expert (ou a cadeia) pelo tipo de tarefa (no `full`, com a rule [`agent-routing.md`](templates/project-scaffold/.claude/rules/agent-routing.md)).
 Todos usam `model: inherit` (escala para `opus` por-invocação, sem hardcode). Agentes de **stack/domínio**
 não vêm no scaffold — são gerados sob demanda pela curadoria (`/audit-agents`) a partir do projeto real.
 
 ## Comandos / Commands
 
-Todos auto-contidos, em `.claude/commands/`. Detalhe de roteamento em `.claude/rules/agent-routing.md`.
+Todos auto-contidos, em `.claude/commands/`. A `description` de cada um diz quando usar.
 
 | Comando | Papel |
 |---------|-------|
@@ -475,12 +476,12 @@ Todos auto-contidos, em `.claude/commands/`. Detalhe de roteamento em `.claude/r
 | `/adapt` | Adota projeto **existente** (brownfield): detecta stack + higiene, **absorve** `.claude/` já aplicado e delega ao `/curate` |
 | `/audit-agents` | Cura agentes de domínio nas lacunas do projeto |
 | `/train-kb` | Povoa a KB por **ondas** (camada `tools/` puxa doc atual via context7) |
-| `/sync-context` | Regenera índices/ponteiros (`AGENT_MAP`, `kb/_index.yaml`) com o estado curado |
+| `/sync-context` | Regenera índices/ponteiros (`AGENT_MAP`, `kb/_index.yaml`) com o estado curado; também abre o projeto num mapa interativo |
 | `/update-skills` | Inventaria e atualiza skills (global + projeto), preservando as custom |
 | `/skill-gap` | Detecta brecha de skill nas ondas da KB e gera o esqueleto faltante |
 | `/supplements` | **Repertório curado** de skills/plugins por disciplina: lista por tema e instala (opt-in, user-scoped) |
 | `/brainstorm` → `/define` → `/spec` → `/build` → `/sdd-ship` | As **fases** do SDD |
-| `/dev` | Dev Loop — tarefa pequena, sem o ciclo completo |
+| `/dev` | Dev Loop — direto ao código, quando nada falta decidir |
 | `/review-diff` | Revisa PR ou diff |
 | `/doubt` | Dúvida adversarial *in-flight* antes de firmar uma decisão (revisor fresh-context) |
 | `/orchestrate` | *(perfil `full`)* Protocolo líder→subagentes p/ um objetivo/plano aprovado (gate por task) |
@@ -506,7 +507,7 @@ Todos auto-contidos, em `.claude/commands/`. Detalhe de roteamento em `.claude/r
 | Adotar um repositório que já existe | `/adapt` |
 | Levar melhorias do framework a um projeto já criado | `nsp <projeto> -Update` (preserva o que você customizou) |
 | Tocar uma feature de verdade | `/brainstorm` → … → `/sdd-ship` |
-| Resolver algo pequeno e direto | `/dev` |
+| Fazer um pedido em que nada falta decidir | `/dev` |
 
 ## Princípios / Philosophy
 
@@ -522,7 +523,8 @@ Todos auto-contidos, em `.claude/commands/`. Detalhe de roteamento em `.claude/r
 5. **Qualidade verificável — teste que a IA não passa só por passar.** Nada é "pronto" sem
    verificação real (lint, testes, critérios de aceite), e verde sozinho não basta: cada critério
    de aceite declara o **Falsificador** (a condição que o reprova), o `/build` reintroduz o defeito
-   e anota **qual teste reprova** (teste que passa com o defeito não conta) e o `/sdd-ship` roda o
+   nas regras de valor, limite, permissão, dado gravado e concorrência e anota **qual teste reprova**
+   (teste que passa com o defeito não conta), e o `/sdd-ship` roda o
    comando de verificação do projeto em vez de confiar no relatório do agente. É prova exigida,
    não bloqueio mecânico: nada impede o agente de editar um teste, e o `validator` e a revisão
    existem para pegar isso. Não inventar dados; não versionar segredos.
@@ -533,6 +535,9 @@ Todos auto-contidos, em `.claude/commands/`. Detalhe de roteamento em `.claude/r
    auto-aprovação. *Educar, não barrar*: prioriza o risco irreversível, deixa o resto fluido.
 
 ## Desenvolvimento / Development
+
+> Vale para o repositório de **desenvolvimento**: a cópia distribuída não traz `tools/tests/`,
+> `onboarding/tests/` nem o `ci.yml`, e o `check.ps1` não passa inteiro nela.
 
 Antes de abrir um PR, rode a **mesma verificação do CI** localmente — um comando agrega o
 PSScriptAnalyzer, os lints de conformidade e o Pester:

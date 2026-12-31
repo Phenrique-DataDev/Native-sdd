@@ -1,8 +1,7 @@
 # Busca por significado — disciplina completa (sob demanda)
 
-> **Carregada sob demanda**, não always-on. A rule [`../rules/semantic-search.md`](../rules/semantic-search.md)
-> guarda o **predicado** (pergunta em linguagem natural sobre prosa, sem o termo exato?) e manda ler
-> este arquivo antes da primeira busca da sessão. Custo numa sessão que não faz nenhuma: **0 token**.
+> **Carregada sob demanda**, não always-on: o `AGENTS.md` manda ler antes da primeira busca da sessão,
+> quando a pergunta é em linguagem natural sobre prosa registrada, sem o termo exato. Custo numa sessão que não faz nenhuma: **0 token**.
 
 ## Princípio
 

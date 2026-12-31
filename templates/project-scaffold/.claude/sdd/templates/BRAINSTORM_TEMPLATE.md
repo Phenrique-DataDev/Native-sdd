@@ -18,6 +18,7 @@
 
 **Contexto observado:**
 - {observação sobre o estado do projeto}
+- {o que já existe e resolve parte disto, e por que não basta}
 - {padrão/código existente relevante}
 
 ---

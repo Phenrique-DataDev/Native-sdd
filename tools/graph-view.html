@@ -1,0 +1,516 @@
+<!doctype html>
+<!-- Molde do graph.html (tools/graph-export.ps1). Os marcadores TITLE e DATA são trocados na geração. Sem rede: nada aqui é externo. -->
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mapa do projeto: __TITLE__</title>
+<style>
+:root {
+  color-scheme: dark;
+  --bg: #070809; --surface: #0F1115; --surface-2: #16191F; --surface-3: #1F232B;
+  --line: rgba(240,243,246,.09); --line-2: rgba(240,243,246,.2);
+  --ink: #F0F3F6; --ink-soft: #A6B1BD; --muted: #87939F; --accent: #FF6A1F;
+  --Hub: #FF6A1F; --Agent: #62CBDD; --Skill: #E0AC55; --Domain: #AC98E8; --KbEntry: #57B992; --Feature: #97A2AF; --Unknown: #F2707F;
+  --sans: Archivo, "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, sans-serif;
+  --mono: ui-monospace, "Cascadia Mono", Consolas, "SF Mono", Menlo, monospace;
+  --ease: cubic-bezier(.2,.7,.2,1);
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body { background: var(--bg); color: var(--ink); font: 14px/1.45 var(--sans); display: grid; grid-template: "topo topo" auto "palco painel" minmax(0,1fr) / minmax(0,1fr) 352px; overflow: hidden; }
+button, input { font: inherit; color: inherit; }
+button { cursor: pointer; background: none; border: 0; padding: 0; text-align: left; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 6px; }
+[hidden] { display: none !important; }
+
+.topo { grid-area: topo; display: flex; align-items: center; gap: 20px; padding: 10px 16px; background: var(--surface); }
+.topo h1 { font-size: 16px; font-weight: 650; margin: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.resumo { color: var(--muted); font-size: 13px; white-space: nowrap; }
+.busca { position: relative; flex: 0 1 340px; margin-left: auto; }
+.busca input { width: 100%; height: 36px; padding: 0 44px 0 34px; border: 0; border-radius: 8px; background: var(--surface-3); }
+.busca input::placeholder { color: var(--ink-soft); }
+.busca > svg { position: absolute; left: 10px; top: 10px; color: var(--ink-soft); pointer-events: none; }
+.busca kbd { position: absolute; right: 9px; top: 8px; }
+kbd { font: 12px/18px var(--mono); padding: 0 6px; border-radius: 4px; background: var(--surface); color: var(--ink-soft); }
+.achados { position: absolute; z-index: 5; top: 42px; left: 0; right: 0; max-height: min(420px, 60vh); overflow: auto; margin: 0; padding: 6px; list-style: none; background: var(--surface-3); border-radius: 10px; box-shadow: 0 12px 32px rgba(0,0,0,.55); }
+.achados li { display: flex; align-items: center; gap: 9px; padding: 7px 8px; border-radius: 6px; cursor: pointer; }
+.achados li[aria-selected="true"], .achados li:hover { background: rgba(240,243,246,.09); }
+.achados .nada { color: var(--ink-soft); cursor: default; background: none; }
+.achados small { margin-left: auto; color: var(--ink-soft); font-size: 12px; }
+.vistas { display: flex; background: var(--bg); border-radius: 8px; padding: 3px; }
+.vistas button { height: 30px; padding: 0 13px; border-radius: 6px; color: var(--ink-soft); transition: background .16s, color .16s; }
+.vistas button:hover { color: var(--ink); }
+.vistas button[aria-pressed="true"] { background: var(--surface-3); color: var(--ink); }
+
+.palco { grid-area: palco; position: relative; overflow: hidden; min-height: 0; }
+#desenho { width: 100%; height: 100%; display: block; touch-action: none; cursor: grab; user-select: none; }
+#desenho.puxando { cursor: grabbing; }
+.coluna { fill: var(--muted); font: 600 13px var(--sans); }
+.no { cursor: pointer; outline: none; transition: opacity .16s; }
+.no text { fill: var(--ink-soft); font: 13px var(--sans); transition: fill .16s; }
+.no .area { fill: transparent; }
+.no .forma { stroke: var(--bg); stroke-width: 2; paint-order: stroke; }
+.no.forte text { font-weight: 650; fill: var(--ink); }
+.no:hover .area, .no:focus-visible .area { fill: var(--surface-3); }
+.no.perto text, .no:hover text, .no:focus-visible text { fill: var(--ink); }
+.no.sel .area { fill: var(--ink); } .no.sel text { fill: var(--bg); font-weight: 650; }
+.no.sel .forma { stroke: var(--ink); }
+.no:focus-visible .area { stroke: var(--accent); stroke-width: 2; }
+.focado .no:not(.perto):not(.sel) { opacity: .22; } .isolado .no:not(.perto):not(.sel) { opacity: .7; } .isolado .lig:not(.sai):not(.chega) { stroke-opacity: .16; }
+.lig { fill: none; stroke: var(--ink); stroke-opacity: .13; stroke-width: 1.2; transition: stroke-opacity .16s; }
+.lig.CONNECTS_TO { stroke-opacity: .24; } .lig.ORCHESTRATES { stroke-opacity: .08; }
+.lig.quebrada { stroke: var(--Unknown); stroke-opacity: .7; stroke-dasharray: 4 4; }
+.focado .lig { stroke-opacity: .03; }
+.focado .lig.sai { stroke: var(--accent); stroke-opacity: .95; stroke-width: 1.8; }
+.focado .lig.chega { stroke: var(--ink); stroke-opacity: .6; stroke-width: 1.6; }
+.focado .lig.trecho { stroke: var(--accent); stroke-opacity: 1; stroke-width: 3; }
+
+.lentes { position: absolute; left: 14px; bottom: 14px; display: flex; gap: 4px; padding: 4px; border-radius: 10px; background: var(--surface-2); }
+.lentes button { min-width: 34px; height: 34px; display: grid; place-items: center; border-radius: 7px; color: var(--ink-soft); padding: 0 8px; transition: background .16s, color .16s; }
+.lentes button:hover { background: var(--surface-3); color: var(--ink); }
+.aviso { position: absolute; left: 50%; top: 14px; transform: translateX(-50%); display: flex; align-items: center; gap: 14px; padding: 8px 10px 8px 16px; border-radius: 10px; background: var(--ink); color: var(--bg); max-width: calc(100% - 28px); }
+.aviso button { background: rgba(7,8,9,.12); border-radius: 6px; padding: 5px 10px; white-space: nowrap; }
+.vazio { position: absolute; inset: 0; display: grid; place-content: center; text-align: center; gap: 6px; padding: 24px; color: var(--ink-soft); }
+.vazio strong { color: var(--ink); font-size: 17px; }
+code { font: 12.5px var(--mono); color: var(--ink); }
+
+.painel { grid-area: painel; background: var(--surface); overflow: auto; padding: 16px 16px 32px; scrollbar-color: var(--surface-3) transparent; }
+.painel h2 { font-size: 20px; line-height: 1.2; font-weight: 650; margin: 0; overflow-wrap: anywhere; }
+.painel h3 { font-size: 14px; font-weight: 650; margin: 24px 0 6px; display: flex; align-items: center; gap: 8px; }
+.painel h3:first-child { margin-top: 0; }
+.painel h3 small, .linha small { color: var(--muted); font-weight: 400; font-size: 13px; font-variant-numeric: tabular-nums; }
+.painel p { margin: 10px 0 0; color: var(--ink-soft); max-width: 60ch; overflow-wrap: anywhere; }
+.linha { display: flex; align-items: center; gap: 9px; width: calc(100% + 16px); margin: 0 -8px; padding: 6px 8px; border-radius: 6px; min-height: 32px; transition: background .16s; }
+.linha:hover { background: var(--surface-3); }
+.linha span { min-width: 0; overflow-wrap: anywhere; }
+.linha small { margin-left: auto; text-align: right; flex: none; max-width: 55%; }
+.linha input { appearance: none; flex: none; width: 16px; height: 16px; margin: 0; border-radius: 4px; background: var(--surface-3); cursor: pointer; display: grid; place-content: center; }
+.linha:hover input { background: var(--line-2); }
+.linha input:checked { background: var(--ink-soft); }
+.linha input:checked::after { content: ""; width: 8px; height: 4px; border: solid var(--bg); border-width: 0 0 2px 2px; transform: translateY(-1px) rotate(-45deg); }
+label.linha { cursor: pointer; } label.linha:not(:has(:checked)) span { color: var(--muted); }
+.forma-i { flex: none; width: 14px; height: 14px; }
+.traco { flex: none; width: 18px; height: 2px; background: var(--ink-soft); } .traco.sai { background: var(--accent); }
+.volta { display: inline-flex; gap: 6px; align-items: center; color: var(--ink-soft); margin-bottom: 14px; min-height: 28px; } .volta:hover { color: var(--ink); }
+.tipo { display: flex; align-items: center; gap: 8px; color: var(--ink-soft); margin-top: 6px; }
+.fatos { display: grid; grid-template-columns: auto minmax(0,1fr); gap: 5px 14px; margin: 14px 0 0; } .fatos dt { color: var(--muted); } .fatos dd { margin: 0; overflow-wrap: anywhere; }
+.caminho { display: flex; align-items: center; gap: 8px; margin-top: 14px; padding: 8px 8px 8px 10px; border-radius: 8px; background: var(--bg); }
+.caminho code { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.botao { height: 34px; padding: 0 12px; border-radius: 8px; background: var(--surface-3); white-space: nowrap; transition: background .16s; } .botao:hover { background: var(--line-2); } .botao[aria-pressed="true"] { background: var(--ink); color: var(--bg); }
+.caminho .botao { height: 28px; padding: 0 9px; font-size: 13px; }
+.acoes { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
+.passos { list-style: none; margin: 10px 0 0; padding: 0; } .passos em { display: block; font-style: normal; color: var(--muted); font-size: 13px; padding: 2px 0 2px 24px; }
+details > summary { cursor: pointer; list-style: none; } details > summary::-webkit-details-marker { display: none; }
+details > summary::before { content: ""; flex: none; width: 6px; height: 6px; margin: 0 4px; border: solid var(--ink-soft); border-width: 0 1.5px 1.5px 0; transform: rotate(-45deg); transition: transform .16s; } details[open] > summary::before { transform: rotate(45deg); }
+
+@media (max-width: 1080px) { .resumo { display: none; } }
+@media (max-width: 900px) {
+  body { grid-template: "topo" auto "palco" minmax(0,1fr) "painel" 44vh / minmax(0,1fr); }
+  .topo { flex-wrap: wrap; gap: 8px 12px; padding: 10px 12px; } .topo h1 { flex: 1; } .busca { order: 3; flex: 1 0 100%; margin: 0; } .busca kbd { display: none; }
+  .busca input, .vistas button { height: 40px; } .busca > svg { top: 12px; } .linha { min-height: 42px; } .lentes button { min-width: 42px; height: 42px; }
+}
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+</head>
+<body>
+<header class="topo">
+  <h1>__TITLE__</h1>
+  <span class="resumo" id="resumo"></span>
+  <div class="busca" role="search">
+    <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><circle cx="7" cy="7" r="4.6"/><path d="m10.6 10.6 3.4 3.4"/></svg>
+    <input id="q" type="text" placeholder="Buscar por nome ou descrição" aria-label="Buscar item" autocomplete="off" spellcheck="false" role="combobox" aria-expanded="false" aria-controls="achados" aria-autocomplete="list">
+    <kbd aria-hidden="true">/</kbd>
+    <ul class="achados" id="achados" role="listbox" aria-label="Resultados" hidden></ul>
+  </div>
+  <div class="vistas" role="group" aria-label="Como desenhar">
+    <button data-vista="colunas">Colunas</button><button data-vista="rede">Rede</button>
+  </div>
+</header>
+<main class="palco">
+  <svg id="desenho" role="group" aria-label="Mapa de ligações. Use as setas para andar entre os itens e Enter para abrir a ficha."><g id="mundo"><g id="titulos"></g><g id="ligs"></g><g id="nos"></g></g></svg>
+  <div class="aviso" id="aviso" role="status" hidden><span id="avisoTexto"></span><button id="avisoFim">Cancelar</button></div>
+  <div class="vazio" id="vazio" hidden></div>
+  <div class="lentes" role="group" aria-label="Zoom">
+    <button id="menos" aria-label="Afastar" title="Afastar"><svg width="16" height="16" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M3 8h10"/></svg></button>
+    <button id="mais" aria-label="Aproximar" title="Aproximar"><svg width="16" height="16" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M3 8h10M8 3v10"/></svg></button>
+    <button id="tudo" title="Enquadrar tudo (F)">Enquadrar</button>
+    <button id="arrumar" title="Desfazer o que você arrastou" hidden>Reorganizar</button>
+  </div>
+</main>
+<aside class="painel" id="painel" aria-label="Detalhes"></aside>
+<script type="application/json" id="dados">__DATA__</script>
+<script>
+(() => {
+'use strict';
+const D = JSON.parse(document.getElementById('dados').textContent);
+const $ = id => document.getElementById(id), NS = 'http://www.w3.org/2000/svg';
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const calmo = matchMedia('(prefers-reduced-motion: reduce)'), estreito = matchMedia('(max-width: 900px)');
+
+const TIPOS = {
+  Hub: ['Orquestrador', 'Orquestrador'], Agent: ['Agente', 'Agentes'], Skill: ['Skill', 'Skills'], Domain: ['Domínio da KB', 'Domínios da KB'],
+  KbEntry: ['Entrada da KB', 'Entradas da KB'], Feature: ['Feature', 'Features'], Unknown: ['Referência quebrada', 'Referências quebradas']
+};
+const RELS = {            // nome no filtro, quando sai, quando chega
+  CONNECTS_TO: ['Agente passa para agente', 'Passa o trabalho para', 'Recebe trabalho de'],
+  USES_SKILL: ['Agente usa skill', 'Usa a skill', 'Usada por'],
+  IN_DOMAIN: ['Pertence ao domínio', 'Pertence ao domínio', 'Contém'],
+  RELATED_TO: ['Entradas relacionadas', 'Relacionada a', 'Citada por'],
+  PROMOTED_FROM: ['Entrada veio de feature', 'Veio da feature', 'Deu origem a'],
+  CONSOLIDATES: ['Entrada consolida outra', 'Consolida', 'Consolidada em'],
+  SUPERSEDES: ['Entrada substitui outra', 'Substitui', 'Substituída por'],
+  PRESUPPOSES: ['Domínio pressupõe skill', 'Pressupõe a skill', 'Pressuposta por'],
+  ORCHESTRATES: ['O max alcança todos', 'Pode acionar', 'Acionado por']
+};
+const FATOS = { Role: 'Papel', Layer: 'Camada', ContentType: 'Conteúdo', Scope: 'Escopo', Status: 'Situação' };
+const SITUACAO = { valid: 'instalada', scaffolded: 'rascunho', needed: 'falta instalar', referenced: 'opcional, fora do projeto', active: 'ativa', unverified: 'não verificada', project: 'projeto', global: 'pessoal (~/.claude)' };
+const FORMAS = {
+  Hub: 'M0-8 7-4V4L0 8-7 4V-4Z', Agent: 'M6 0A6 6 0 1 1-6 0 6 6 0 0 1 6 0Z', Skill: 'M0-7 7 0 0 7-7 0Z', Domain: 'M-6-6H6V6H-6Z',
+  KbEntry: 'M4.5 0A4.5 4.5 0 1 1-4.5 0 4.5 4.5 0 0 1 4.5 0Z', Feature: 'M0-6 6 5H-6Z', Unknown: 'M-6-3-3-6 0-3 3-6 6-3 3 0 6 3 3 6 0 3-3 6-6 3-3 0Z'
+};
+const forma = t => `<svg class="forma-i" viewBox="-8 -8 16 16" aria-hidden="true"><path d="${FORMAS[t] || FORMAS.Agent}" fill="var(--${t})"/></svg>`;
+const nome = t => (TIPOS[t] || [t, t]), rel = t => RELS[t] || [t, t, t];
+
+// ---------- modelo ----------
+const N = new Map(), E = [];
+for (const n of D.nodes) if (!N.has(n.key)) N.set(n.key, Object.assign(n, { out: [], in: [], x: 0, y: 0 }));
+const vistasL = new Set();
+for (const e of D.edges) {
+  const a = N.get(e.from), b = N.get(e.to); if (!a || !b) continue;
+  const id = e.from + '|' + e.type + '|' + e.to; if (vistasL.has(id)) continue; vistasL.add(id);
+  const l = { a, b, type: e.type, id }; E.push(l); a.out.push(l); b.in.push(l);
+}
+const medir = document.createElement('canvas').getContext('2d');
+for (const n of N.values()) {
+  medir.font = (n.type === 'Hub' || n.type === 'Domain' ? '650 ' : '') + '13px ' + getComputedStyle(document.documentElement).getPropertyValue('--sans');
+  n.w = Math.ceil(medir.measureText(n.id).width) + 30;
+  n.texto = (n.id + ' ' + n.role + ' ' + n.desc).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+}
+const grau = n => n.out.concat(n.in).filter(l => l.type !== 'ORCHESTRATES').length;
+const conta = (lista, f) => lista.reduce((m, x) => (m[f(x)] = (m[f(x)] || 0) + 1, m), {});
+const porTipo = conta([...N.values()], n => n.type), porRel = conta(E, l => l.type);
+
+const S = { vista: 'colunas', sel: null, foco: null, sobre: null, alvo: null, escolhendo: false, passos: 0, semTipo: new Set(), semRel: new Set(['ORCHESTRATES']), fixos: new Map() };
+const ligada = l => !S.semRel.has(l.type);
+function vizinhanca(k, passos) {
+  const dentro = new Set([k]); let borda = [k];
+  for (let i = 0; i < passos; i++) {
+    const prox = [];
+    for (const b of borda) { const n = N.get(b); for (const l of n.out.concat(n.in)) if (ligada(l)) for (const o of [l.a.key, l.b.key]) if (!dentro.has(o)) { dentro.add(o); prox.push(o); } }
+    borda = prox;
+  }
+  return dentro;
+}
+const temItens = [...N.values()].some(n => n.type !== 'Hub');   // o max existe em todo projeto
+function visiveis() {
+  if (!temItens) return [];
+  const ilha = S.passos && S.sel ? vizinhanca(S.sel, S.passos) : null;
+  return [...N.values()].filter(n => n.key === S.sel || (!S.semTipo.has(n.type) && (!ilha || ilha.has(n.key))));
+}
+function rota(de, ate) {                       // menor caminho, ignorando a direção e o alcance do max
+  const antes = new Map([[de, null]]), fila = [de];
+  while (fila.length) {
+    const k = fila.shift(); if (k === ate) break;
+    for (const l of N.get(k).out.concat(N.get(k).in)) {
+      if (l.type === 'ORCHESTRATES') continue;
+      const o = l.a.key === k ? l.b.key : l.a.key;
+      if (!antes.has(o)) { antes.set(o, { k, l }); fila.push(o); }
+    }
+  }
+  if (!antes.has(ate)) return null;
+  const r = []; for (let k = ate; antes.get(k); k = antes.get(k).k) r.unshift({ de: antes.get(k).k, para: k, l: antes.get(k).l });
+  return r;
+}
+
+// ---------- posições ----------
+const ALT = 28, POR_NOME = (a, b) => a.id.localeCompare(b.id, 'pt');
+let titulos = [];
+const teto = calc => { let m = null; for (const t of [14, 18, 22, 26, 32, 40, 52]) { const c = calc(t); if (!m || c.k > m.k * 1.02) m = c; } return m; };
+function emColunas(ns) {
+  const de = t => ns.filter(n => n.type === t).sort(POR_NOME), kb = de('KbEntry');
+  const dominios = de('Domain').map(d => [d, ...kb.filter(n => n.out.some(l => l.type === 'IN_DOMAIN' && l.b === d))]), usados = new Set(dominios.flat()), avulsas = kb.filter(n => !usados.has(n));
+  if (avulsas.length) dominios.push(avulsas);
+  // Cada bloco é uma lista que não se parte; blocos da mesma área se empilham até o teto de linhas.
+  const areas = [
+    { folga: 96, blocos: [{ t: 'Skills', itens: de('Skill') }] },
+    { folga: 104, blocos: [{ t: 'Agentes', itens: de('Hub').concat(de('Agent')) }] },
+    { folga: 92, blocos: dominios.map((itens, i) => ({ t: i ? '' : 'Base de conhecimento', itens })) },
+    { folga: 92, blocos: [{ t: 'Features', itens: de('Feature') }, { t: 'Referências quebradas', itens: de('Unknown') }] }
+  ];
+  const r = $('desenho').getBoundingClientRect();
+  const tenta = max => {
+    const cols = [];
+    for (const a of areas) {
+      let c = null;
+      for (const b of a.blocos) for (let i = 0; i < b.itens.length; i += max) {        // só bloco maior que o teto se divide
+        const itens = b.itens.slice(i, i + max), t = i ? '' : b.t, custo = itens.length + (t ? 2 : 1);
+        if (!c || c.linhas + custo > max + 3) cols.push(c = { folga: a.folga, linhas: 0, itens: [], w: 0 });
+        if (c.linhas) c.linhas += t ? 2 : 1;
+        if (t) c.itens.push({ t, l: c.linhas - 1.1 });
+        for (const n of itens) { const rec = n.type === 'KbEntry' && usados.has(n) ? 16 : 0; c.itens.push({ n, l: c.linhas++, rec }); c.w = Math.max(c.w, n.w + rec); }
+      }
+    }
+    const alt = Math.max(1, ...cols.map(c => c.linhas)) * ALT, larg = cols.reduce((s, c, i) => s + c.w + (i ? c.folga : 0), 0);
+    return { cols, alt, k: Math.min(1.25, r.width / (larg + 64), r.height / (alt + 110)) };
+  };
+  const m = teto(tenta); let x = 0; titulos = [];
+  m.cols.forEach((c, i) => {
+    if (i) x += c.folga; const y0 = estreito.matches ? 0 : (m.alt - c.linhas * ALT) / 2;
+    for (const it of c.itens) if (it.n) { it.n.tx = x + it.rec; it.n.ty = y0 + it.l * ALT; } else titulos.push({ t: it.t, x: x - 6, y: y0 + it.l * ALT + 4 });
+    x += c.w;
+  });
+}
+let corpos = [], molas = [];
+function passoRede(calor, preso) {
+  for (let i = 0; i < corpos.length; i++) for (let j = i + 1; j < corpos.length; j++) {
+    const a = corpos[i], b = corpos[j]; let dx = (b.tx + b.w / 2) - (a.tx + a.w / 2), dy = b.ty - a.ty; if (!dx && !dy) dx = .1;
+    const d2 = Math.max(dx * dx + dy * dy, 60), f = 5200 * calor / d2, d = Math.sqrt(d2);
+    a.vx -= dx / d * f; a.vy -= dy / d * f; b.vx += dx / d * f; b.vy += dy / d * f;
+  }
+  for (const m of molas) {
+    const dx = m.b.tx - m.a.tx, dy = m.b.ty - m.a.ty, d = Math.hypot(dx, dy) || 1, f = (d - m.t) * .07 * calor;
+    m.a.vx += dx / d * f / m.a.p; m.a.vy += dy / d * f / m.a.p; m.b.vx -= dx / d * f / m.b.p; m.b.vy -= dy / d * f / m.b.p;
+  }
+  for (const n of corpos) {
+    n.vx -= n.tx * .012 * calor; n.vy -= n.ty * .02 * calor;
+    if (n !== preso && !S.fixos.has(n.key)) { n.tx += Math.max(-40, Math.min(40, n.vx)); n.ty += Math.max(-40, Math.min(40, n.vy)); }
+    n.vx *= .55; n.vy *= .55;
+  }
+  for (let i = 0; i < corpos.length; i++) for (let j = i + 1; j < corpos.length; j++) {   // rótulo não cobre rótulo
+    const a = corpos[i], b = corpos[j], sx = Math.min(a.tx + a.w, b.tx + b.w) - Math.max(a.tx, b.tx) + 8, sy = 26 - Math.abs(b.ty - a.ty);
+    if (sx <= 0 || sy <= 0) continue;
+    const s = b.ty >= a.ty ? 1 : -1, livreA = a !== preso && !S.fixos.has(a.key), livreB = b !== preso && !S.fixos.has(b.key), q = livreA && livreB ? .5 : 1;
+    if (livreA) a.ty -= s * sy * q; if (livreB) b.ty += s * sy * q;
+  }
+}
+function emRede(ns) {
+  titulos = []; const dentro = new Set(ns); corpos = ns;
+  ns.forEach((n, i) => { const r = 26 * Math.sqrt(i + 1), g = i * 2.39996; n.tx = Math.cos(g) * r * 1.5; n.ty = Math.sin(g) * r; n.vx = n.vy = 0; const f = S.fixos.get(n.key); if (f) { n.tx = f.x; n.ty = f.y; } });
+  molas = E.filter(l => ligada(l) && dentro.has(l.a) && dentro.has(l.b)).map(l => ({ a: l.a, b: l.b, t: l.type === 'IN_DOMAIN' ? 70 : 120 }));
+  ns.forEach(n => n.p = 1); molas.forEach(m => { m.a.p += .5; m.b.p += .5; });
+  const voltas = ns.length > 250 ? 140 : 320;
+  for (let i = 0; i < voltas; i++) passoRede(1 - i / voltas * .92);
+  for (let i = 0; i < 90; i++) passoRede(0);         // só separa rótulos
+}
+
+// ---------- desenho ----------
+const cam = { k: 1, x: 0, y: 0 }; let nosVis = [], ligVis = [], anim = 0;
+function curva(l) {
+  const { a, b } = l;
+  if (S.vista === 'rede') { const dx = b.x - a.x, dy = b.y - a.y, c = .1; return `M${a.x},${a.y}Q${a.x + dx / 2 - dy * c},${a.y + dy / 2 + dx * c} ${b.x},${b.y}`; }
+  if (Math.abs(a.x - b.x) < 24) { const x = Math.min(a.x, b.x), r = Math.min(26 + Math.abs(a.y - b.y) * .2, 96); return `M${a.x},${a.y}C${x - r},${a.y} ${x - r},${b.y} ${b.x},${b.y}`; }
+  const [e, d] = a.x < b.x ? [a, b] : [b, a], x1 = e.x + e.w - 8, m = Math.max(40, (d.x - x1) / 2);
+  return `M${x1},${e.y}C${x1 + m},${e.y} ${d.x - m},${d.y} ${d.x - 8},${d.y}`;
+}
+const pinta = () => { for (const n of nosVis) n.el.setAttribute('transform', `translate(${n.x},${n.y})`); for (const l of ligVis) l.el.setAttribute('d', curva(l)); };
+const enquadra = () => $('mundo').setAttribute('transform', `translate(${cam.x},${cam.y}) scale(${cam.k})`);
+function monta() {
+  nosVis = visiveis(); const dentro = new Set(nosVis);
+  ligVis = E.filter(l => ligada(l) && dentro.has(l.a) && dentro.has(l.b));
+  $('nos').replaceChildren(...nosVis.map(n => {
+    if (!n.el) {
+      const g = n.el = document.createElementNS(NS, 'g'); g.dataset.k = n.key; g.setAttribute('role', 'button');
+      g.innerHTML = `<rect class="area" x="-13" y="-13" width="${n.w + 4}" height="26" rx="13"/><path class="forma" d="${FORMAS[n.type] || FORMAS.Agent}" fill="var(--${n.type})"/><text x="13" y="4.5">${esc(n.id)}</text>`;
+      g.setAttribute('aria-label', `${n.id}, ${nome(n.type)[0].toLowerCase()}, ${grau(n)} ligações`);
+    }
+    return n.el;
+  }));
+  $('ligs').replaceChildren(...ligVis.map(l => l.el || (l.el = document.createElementNS(NS, 'path'))));
+  if (S.vista === 'colunas') emColunas(nosVis); else emRede(nosVis);
+  $('titulos').innerHTML = titulos.map(t => `<text class="coluna" x="${t.x}" y="${t.y}">${esc(t.t)}</text>`).join('');
+  $('vazio').hidden = nosVis.length > 0;
+  if (!nosVis.length) $('vazio').innerHTML = temItens ? '<strong>Nada para mostrar</strong><span>Todos os tipos estão desligados. Religue algum no painel.</span>' : '<strong>Este projeto ainda não tem agentes, skills nem KB</strong><span>Rode <code>/audit-agents</code> ou <code>/train-kb</code> e gere o mapa de novo.</span>';
+}
+function redesenha(encaixar) {
+  monta(); marca();
+  const de = nosVis.map(n => [n.nasceu ? n.x : n.tx, n.nasceu ? n.y : n.ty]), cam0 = { ...cam }, camF = encaixar ? alvoCamera() : { ...cam }, t0 = performance.now(), dur = calmo.matches || !encaixar && !nosVis.some(n => n.nasceu) ? 0 : 380;
+  nosVis.forEach(n => n.nasceu = true); cancelAnimationFrame(anim);
+  const quadro = t => {
+    const p = dur ? Math.min(1, (t - t0) / dur) : 1, s = 1 - Math.pow(1 - Math.max(0, p), 3);
+    nosVis.forEach((n, i) => { n.x = de[i][0] + (n.tx - de[i][0]) * s; n.y = de[i][1] + (n.ty - de[i][1]) * s; });
+    for (const c of ['k', 'x', 'y']) cam[c] = cam0[c] + (camF[c] - cam0[c]) * s;
+    pinta(); enquadra(); if (p < 1) anim = requestAnimationFrame(quadro);
+  };
+  quadro(dur ? t0 : t0 + 1);
+}
+function alvoCamera(ns = nosVis) {
+  const r = $('desenho').getBoundingClientRect(); if (!ns.length) return { ...cam };
+  const x0 = Math.min(...ns.map(n => n.tx)) - 40, x1 = Math.max(...ns.map(n => n.tx + n.w)) + 24, y0 = Math.min(...ns.map(n => n.ty)) - 56, y1 = Math.max(...ns.map(n => n.ty)) + 62;
+  const cabe = Math.min(r.width / (x1 - x0), r.height / (y1 - y0)), k = Math.max(.72, Math.min(1.25, cabe))   /* menor que isso não se lê: melhor arrastar */;
+  const largo = (x1 - x0) * k > r.width, alto = (y1 - y0) * k > r.height;
+  return { k, x: largo && S.vista === 'colunas' ? -x0 * k : r.width / 2 - (x0 + x1) / 2 * k, y: alto && S.vista === 'colunas' ? -y0 * k : r.height / 2 - (y0 + y1) / 2 * k };
+}
+function voa(f) {
+  const i = { ...cam }, t0 = performance.now(), dur = calmo.matches ? 0 : 260; cancelAnimationFrame(anim); nosVis.forEach(n => { n.x = n.tx; n.y = n.ty; }); pinta();
+  const q = t => { const p = dur ? Math.min(1, Math.max(0, t - t0) / dur) : 1, s = 1 - Math.pow(1 - p, 3); for (const c of ['k', 'x', 'y']) cam[c] = i[c] + (f[c] - i[c]) * s; enquadra(); if (p < 1) anim = requestAnimationFrame(q); };
+  q(t0);
+}
+function mostra(n) {                          // só move a câmera se o item estiver fora da tela
+  const r = $('desenho').getBoundingClientRect(), x = n.tx * cam.k + cam.x, y = n.ty * cam.k + cam.y;
+  if (x > 20 && y > 30 && x + n.w * cam.k < r.width - 10 && y < r.height - 60) return;
+  voa({ k: cam.k, x: r.width / 2 - (n.tx + n.w / 2) * cam.k, y: r.height / 2 - n.ty * cam.k });
+}
+function zoom(f, cx, cy) {
+  const r = $('desenho').getBoundingClientRect(); cx ??= r.width / 2; cy ??= r.height / 2;
+  const k = Math.max(.2, Math.min(3, cam.k * f)); cam.x = cx - (cx - cam.x) * k / cam.k; cam.y = cy - (cy - cam.y) * k / cam.k; cam.k = k; enquadra();
+}
+function marca() {
+  const c = S.sobre || S.sel, caminho = S.alvo && S.sel ? rota(S.sel, S.alvo) : null, noCaminho = caminho && new Set(caminho.flatMap(p => [p.de, p.para])), trechos = caminho && new Set(caminho.map(p => p.l));
+  $('mundo').classList.toggle('focado', !!c); $('mundo').classList.toggle('isolado', S.passos > 0);
+  const perto = new Set(); if (c && !caminho) for (const l of ligVis) { if (l.a.key === c) perto.add(l.b.key); if (l.b.key === c) perto.add(l.a.key); }
+  if (c) perto.add(c);
+  for (const n of nosVis) {
+    n.el.setAttribute('class', 'no' + (n.type === 'Hub' || n.type === 'Domain' ? ' forte' : '') + ((caminho ? noCaminho : perto).has(n.key) ? ' perto' : '') + (n.key === S.sel || n.key === S.alvo ? ' sel' : ''));
+    n.el.setAttribute('tabindex', n.key === (nosVis.some(m => m.key === S.foco) ? S.foco : nosVis[0].key) ? 0 : -1); n.el.setAttribute('aria-pressed', n.key === S.sel);
+  }
+  for (const l of ligVis) l.el.setAttribute('class', 'lig ' + l.type + (l.b.type === 'Unknown' || l.a.type === 'Unknown' ? ' quebrada' : '') + (caminho ? (trechos.has(l) ? ' trecho' : '') : l.a.key === c ? ' sai' : l.b.key === c ? ' chega' : ''));
+}
+
+// ---------- painel ----------
+const linhaNo = (n, extra = '') => `<button class="linha" data-abre="${esc(n.key)}">${forma(n.type)}<span>${esc(n.id)}</span>${extra ? `<small>${esc(extra)}</small>` : ''}</button>`;
+const detalhe = n => n.role || (n.type === 'KbEntry' ? n.meta.Domain || '' : '');
+function visaoGeral() {
+  const todos = [...N.values()], quebradas = todos.filter(n => n.type === 'Unknown'), soltos = todos.filter(n => n.type !== 'Hub' && n.type !== 'Unknown' && !grau(n)).sort(POR_NOME);
+  const top = todos.filter(n => n.type === 'Agent' && grau(n)).sort((a, b) => grau(b) - grau(a) || POR_NOME(a, b)).slice(0, 4), tipos = Object.keys(TIPOS).filter(t => porTipo[t]);
+  const grupo = (t, lista, dica) => lista.length ? `<details><summary class="linha"><span>${t}</span><small>${lista.length}</small></summary>${dica ? `<p>${dica}</p>` : ''}${lista.map(n => linhaNo(n, detalhe(n))).join('')}</details>` : '';
+  return `<h3>Mostrar</h3>${tipos.map(t => `<label class="linha"><input type="checkbox" data-tipo="${t}" ${S.semTipo.has(t) ? '' : 'checked'}>${forma(t)}<span>${nome(t)[1]}</span><small>${porTipo[t]}</small></label>`).join('')}
+  <h3>Ligações</h3>${Object.keys(RELS).filter(t => porRel[t]).map(t => `<label class="linha"><input type="checkbox" data-rel="${t}" ${S.semRel.has(t) ? '' : 'checked'}><span>${rel(t)[0]}</span><small>${porRel[t]}</small></label>`).join('') || '<p>Nenhuma ligação declarada.</p>'}
+  ${quebradas.length || soltos.length ? '<h3>Vale conferir</h3>' : ''}${grupo('Referências quebradas', quebradas, 'Alguém aponta para estes nomes, mas não há arquivo para eles.')}${grupo('Sem ligação', soltos, 'Nenhum agente ou entrada da KB os cita. Skill chamada só por um command aparece aqui.')}
+  ${top.length ? `<h3>Agentes mais ligados</h3>${top.map(n => linhaNo(n, `${grau(n)} ligações`)).join('')}` : ''}
+  <h3>Todos os itens</h3>${tipos.map(t => grupo(nome(t)[1], todos.filter(n => n.type === t).sort(POR_NOME))).join('')}`;
+}
+function ficha(n) {
+  const grupos = (ls, lado, i) => { const g = {}; for (const l of ls) (g[l.type] ??= []).push(lado === 'sai' ? l.b : l.a); return Object.keys(RELS).filter(t => g[t]).map(t => `<h3><i class="traco ${lado}"></i>${rel(t)[i]} <small>${g[t].length}</small></h3>${g[t].sort(POR_NOME).map(o => linhaNo(o, detalhe(o))).join('')}`).join(''); };
+  const fatos = Object.entries({ ...(n.role ? { Role: n.role } : {}), ...n.meta }).filter(([k]) => FATOS[k]);
+  let meio;
+  if (S.alvo) {
+    const r = rota(n.key, S.alvo), a = N.get(S.alvo);
+    meio = `<h3>Caminho até ${esc(a.id)}</h3>` + (r ? `<ol class="passos"><li>${linhaNo(n)}</li>${r.map(p => `<li><em>${rel(p.l.type)[p.l.a.key === p.de ? 1 : 2]}</em>${linhaNo(N.get(p.para))}</li>`).join('')}</ol>` : '<p>Não há caminho entre os dois: nenhuma sequência de ligações os une.</p>');
+  } else meio = (grupos(n.out, 'sai', 1) + grupos(n.in, 'chega', 2)) || '<p>Nada aponta para este item e ele não aponta para nada.</p>';
+  return `<button class="volta" data-acao="fecha"><svg width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M9 2 4 7l5 5"/></svg>Visão geral</button>
+  <h2>${esc(n.id)}</h2><div class="tipo">${forma(n.type)}${nome(n.type)[0]}</div>
+  ${n.type === 'Unknown' ? '<p>Este nome é citado, mas não existe arquivo para ele. Corrija a referência em quem o cita.</p>' : n.desc ? `<p>${esc(n.desc)}</p>` : ''}
+  ${fatos.length ? `<dl class="fatos">${fatos.map(([k, v]) => `<dt>${FATOS[k]}</dt><dd>${esc(k === 'Status' || k === 'Scope' ? SITUACAO[v] || v : v)}</dd>`).join('')}</dl>` : ''}
+  ${n.path ? `<div class="caminho"><code>${esc(n.path)}</code><button class="botao" data-copia="${esc(n.path)}">Copiar</button></div>` : ''}
+  <div class="acoes"><button class="botao" data-acao="isola" aria-pressed="${S.passos === 1}">Só os vizinhos</button><button class="botao" data-acao="isola2" aria-pressed="${S.passos === 2}">Até 2 passos</button><button class="botao" data-acao="${S.alvo ? 'semrota' : 'rota'}">${S.alvo ? 'Fechar caminho' : 'Traçar caminho'}</button></div>${meio}`;
+}
+function painel() {
+  const p = $('painel'), abertos = [...p.querySelectorAll('details')].map(d => d.open), foco = document.activeElement?.dataset;
+  p.innerHTML = S.sel ? ficha(N.get(S.sel)) : visaoGeral();
+  if (!S.sel) p.querySelectorAll('details').forEach((d, i) => d.open = !!abertos[i]);
+  const volta = foco && (foco.tipo ? `[data-tipo="${foco.tipo}"]` : foco.rel ? `[data-rel="${foco.rel}"]` : foco.acao ? `[data-acao="${foco.acao}"]` : ''); if (volta) p.querySelector(volta)?.focus();
+}
+function escolher(v) { S.escolhendo = v; $('aviso').hidden = !v; if (v) $('avisoTexto').textContent = `Clique no destino do caminho a partir de ${N.get(S.sel).id}, ou busque por ele`; }
+
+// ---------- estado ----------
+let silencio = false;
+function grava() { const h = (S.sel ? 'item=' + encodeURIComponent(S.sel) : '') + (S.alvo ? '&ate=' + encodeURIComponent(S.alvo) : '') + (S.vista === 'rede' ? '&vista=rede' : ''); if (!silencio && location.hash.slice(1) !== h) history.pushState(null, '', h ? '#' + h : location.pathname + location.search); }
+function abre(k, { mexe = true } = {}) {
+  if (k && !N.has(k)) return;
+  if (S.escolhendo && k && k !== S.sel) { S.alvo = k; escolher(false); }
+  else { S.sel = k; S.alvo = null; escolher(false); }
+  const antes = S.passos; if (!k || S.alvo) S.passos = 0;
+  if (k) S.foco = k; S.sobre = null;
+  if (k) S.semTipo.delete(N.get(k).type);
+  if (antes || !nosVis.includes(N.get(k)) && k) redesenha(true); else marca();
+  painel(); $('painel').scrollTop = 0; grava(); if (k && mexe && !antes) mostra(N.get(k));
+}
+function troca(v, encaixar = true) { S.vista = v; document.querySelectorAll('[data-vista]').forEach(b => b.setAttribute('aria-pressed', b.dataset.vista === v)); $('arrumar').hidden = v !== 'rede' || !S.fixos.size; redesenha(encaixar); }
+function doHash() {
+  const h = new URLSearchParams(location.hash.slice(1)); silencio = true;
+  const v = h.get('vista') === 'rede' ? 'rede' : 'colunas', k = h.get('item'); S.sel = N.has(k) ? k : null; S.alvo = S.sel && N.has(h.get('ate')) ? h.get('ate') : null; S.passos = 0; S.foco = S.sel; escolher(false); troca(v); painel(); silencio = false;
+}
+
+// ---------- entradas ----------
+$('painel').addEventListener('click', ev => {
+  const b = ev.target.closest('button'); if (!b) return;
+  if (b.dataset.abre) return abre(b.dataset.abre);
+  if (b.dataset.copia) { const ok = () => { b.textContent = 'Copiado'; setTimeout(() => b.textContent = 'Copiar', 1400); }; const plano = () => { const t = document.createElement('textarea'); t.value = b.dataset.copia; document.body.append(t); t.select(); document.execCommand('copy') ? ok() : b.textContent = 'Selecione e copie'; t.remove(); }; return navigator.clipboard ? navigator.clipboard.writeText(b.dataset.copia).then(ok, plano) : plano(); }
+  const a = b.dataset.acao;
+  if (a === 'fecha') abre(null);
+  if (a === 'rota') { S.passos && (S.passos = 0, redesenha(true)); escolher(true); }
+  if (a === 'semrota') { S.alvo = null; marca(); painel(); grava(); }
+  if (a === 'isola' || a === 'isola2') { const p = a === 'isola' ? 1 : 2; S.passos = S.passos === p ? 0 : p; S.alvo = null; redesenha(true); painel(); }
+});
+$('painel').addEventListener('change', ev => {
+  const { tipo, rel: r } = ev.target.dataset, s = tipo ? S.semTipo : S.semRel; ev.target.checked ? s.delete(tipo || r) : s.add(tipo || r);
+  redesenha(!!tipo || S.vista === 'rede'); painel();
+});
+$('avisoFim').onclick = () => escolher(false);
+document.querySelectorAll('[data-vista]').forEach(b => b.onclick = () => { troca(b.dataset.vista); grava(); });
+$('mais').onclick = () => zoom(1.3); $('menos').onclick = () => zoom(1 / 1.3); $('tudo').onclick = () => voa(alvoCamera());
+$('arrumar').onclick = () => { S.fixos.clear(); troca('rede'); };
+
+const tela = $('desenho'), dedos = new Map(); let gesto = null;
+const noDe = t => { const g = t.closest?.('.no'); return g ? N.get(g.dataset.k) : null; };
+tela.addEventListener('wheel', ev => { ev.preventDefault(); const r = tela.getBoundingClientRect(); zoom(Math.exp(-ev.deltaY * (ev.ctrlKey ? .01 : .0016)), ev.clientX - r.left, ev.clientY - r.top); }, { passive: false });
+tela.addEventListener('pointerdown', ev => {
+  if (ev.button) return; cancelAnimationFrame(anim); nosVis.forEach(n => { n.x = n.tx; n.y = n.ty; }); pinta();
+  dedos.set(ev.pointerId, [ev.clientX, ev.clientY]); tela.setPointerCapture(ev.pointerId);
+  if (dedos.size === 1) gesto = { n: noDe(ev.target), x: ev.clientX, y: ev.clientY, cx: cam.x, cy: cam.y, andou: false }; else gesto = { pinca: distancia() , andou: true };
+});
+const distancia = () => { const [a, b] = [...dedos.values()]; return Math.hypot(a[0] - b[0], a[1] - b[1]); };
+tela.addEventListener('pointermove', ev => {
+  if (!dedos.has(ev.pointerId)) { if (ev.pointerType === 'mouse') { const n = noDe(ev.target), k = n ? n.key : null; if (k !== S.sobre && !S.alvo) { S.sobre = k; marca(); } } return; }
+  dedos.set(ev.pointerId, [ev.clientX, ev.clientY]);
+  if (dedos.size === 2) { const d = distancia(), [a, b] = [...dedos.values()], r = tela.getBoundingClientRect(); if (gesto.pinca) zoom(d / gesto.pinca, (a[0] + b[0]) / 2 - r.left, (a[1] + b[1]) / 2 - r.top); gesto.pinca = d; return; }
+  if (!gesto || gesto.pinca) return;
+  const dx = ev.clientX - gesto.x, dy = ev.clientY - gesto.y; if (!gesto.andou && Math.hypot(dx, dy) < 5) return; gesto.andou = true; tela.classList.add('puxando');
+  if (gesto.n && S.vista === 'rede') {
+    const n = gesto.n; gesto.ox ??= n.tx; gesto.oy ??= n.ty; n.tx = gesto.ox + dx / cam.k; n.ty = gesto.oy + dy / cam.k; S.fixos.set(n.key, { x: n.tx, y: n.ty }); $('arrumar').hidden = false;
+    if (corpos.length < 260) passoRede(.12, n); nosVis.forEach(m => { m.x = m.tx; m.y = m.ty; }); pinta();
+  } else { cam.x = gesto.cx + dx; cam.y = gesto.cy + dy; enquadra(); }
+});
+const solta = ev => {
+  if (!dedos.delete(ev.pointerId)) return; tela.classList.remove('puxando');
+  if (gesto && !gesto.andou && ev.type === 'pointerup') { if (gesto.n) abre(gesto.n.key === S.sel && !S.escolhendo ? null : gesto.n.key, { mexe: false }); else if (S.sel && !S.escolhendo) abre(null); }
+  if (!dedos.size) gesto = null;
+};
+tela.addEventListener('pointerup', solta); tela.addEventListener('pointercancel', solta);
+tela.addEventListener('pointerleave', () => { if (S.sobre) { S.sobre = null; marca(); } });
+tela.addEventListener('focusin', ev => { const n = noDe(ev.target); if (n) { S.foco = n.key; if (ev.target.matches(':focus-visible')) mostra(n); } });
+tela.addEventListener('keydown', ev => {
+  const n = noDe(ev.target); if (!n) return;
+  if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); abre(n.key); return n.el.focus(); }
+  const d = { ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0] }[ev.key]; if (!d) return; ev.preventDefault();
+  let melhor = null, custo = Infinity;
+  for (const o of nosVis) { const dx = o.tx - n.tx, dy = o.ty - n.ty, f = dx * d[0] + dy * d[1], lado = Math.abs(dx * d[1] + dy * d[0]); if (o === n || f < 6) continue; const c = f + lado * 2.4; if (c < custo) { custo = c; melhor = o; } }
+  if (melhor) { S.foco = melhor.key; marca(); melhor.el.focus(); }
+});
+
+const q = $('q'), lista = $('achados'); let res = [], idx = 0;
+const limpo = s => s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+function busca() {
+  const t = limpo(q.value.trim()); lista.hidden = !t; q.setAttribute('aria-expanded', !!t); if (!t) { q.removeAttribute('aria-activedescendant'); return; }
+  const nota = n => { const i = limpo(n.id); return i === t ? 0 : i.startsWith(t) ? 1 : i.includes(t) ? 2 : t.split(/\s+/).every(p => n.texto.includes(p)) ? 3 : 9; };
+  res = [...N.values()].map(n => [nota(n), n]).filter(r => r[0] < 9).sort((a, b) => a[0] - b[0] || POR_NOME(a[1], b[1])).slice(0, 30).map(r => r[1]); idx = 0; listaAchados();
+}
+function listaAchados() {
+  lista.innerHTML = res.length ? res.map((n, i) => `<li role="option" id="a${i}" data-i="${i}" aria-selected="${i === idx}">${forma(n.type)}<span>${esc(n.id)}</span><small>${nome(n.type)[0]}</small></li>`).join('') : `<li class="nada">Nada com “${esc(q.value.trim())}”</li>`;
+  q.setAttribute('aria-activedescendant', res.length ? 'a' + idx : ''); lista.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: 'nearest' });
+}
+const pega = i => { if (!res[i]) return; const k = res[i].key; q.value = ''; busca(); q.blur(); abre(k); };
+q.addEventListener('input', busca); q.addEventListener('focus', busca); q.addEventListener('blur', () => setTimeout(() => { lista.hidden = true; q.setAttribute('aria-expanded', false); }, 120));
+q.addEventListener('keydown', ev => {
+  if (ev.key === 'ArrowDown' || ev.key === 'ArrowUp') { ev.preventDefault(); if (res.length) { idx = (idx + (ev.key === 'ArrowDown' ? 1 : -1) + res.length) % res.length; listaAchados(); } }
+  else if (ev.key === 'Enter') pega(idx); else if (ev.key === 'Escape') { ev.stopPropagation(); q.value = ''; busca(); q.blur(); }
+});
+lista.addEventListener('pointerdown', ev => { ev.preventDefault(); const li = ev.target.closest('[data-i]'); if (li) pega(+li.dataset.i); });
+addEventListener('keydown', ev => {
+  if (ev.target === q) return;
+  if (ev.key === '/' || (ev.key === 'k' && (ev.ctrlKey || ev.metaKey))) { ev.preventDefault(); q.focus(); }
+  else if (ev.ctrlKey || ev.metaKey || ev.altKey) return;
+  else if (ev.key === 'Escape') { if (S.escolhendo) escolher(false); else if (S.sel) abre(null); }
+  else if (ev.key === 'f') voa(alvoCamera());
+});
+addEventListener('popstate', doHash);
+let larg = 0; new ResizeObserver(() => { const w = tela.clientWidth; if (larg && Math.abs(w - larg) > 40) voa(alvoCamera()); larg = w; }).observe(tela);
+
+const plural = (n, um, varios) => `${n} ${n === 1 ? um : varios}`;
+$('resumo').textContent = ['Agent', 'Skill', 'KbEntry'].filter(t => porTipo[t]).map(t => plural(porTipo[t], nome(t)[0].toLowerCase().replace('kb', 'KB'), nome(t)[1].toLowerCase().replace('kb', 'KB'))).join(', ');
+doHash();
+})();
+</script>
+</body>
+</html>

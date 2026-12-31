@@ -88,5 +88,8 @@ $plan = Get-SkillUpdatePlan -BaselineRoot <baseline-do-escopo> -LocalRoot <raiz-
   nunca escrevem.
 - **Nunca sobrescrever skill `custom`:** sem contraparte no baseline → fora do plano por construção.
 - **Backup antes de escrever:** `Install-BaselineItem` faz backup do destino existente.
+- **Skill vendorizada** (de terceiro, entregue com `LICENSE` e `metadata.upstream*`: [`grill-me`](../skills/grill-me/SKILL.md)
+  e [`handoff`](../skills/handoff/SKILL.md)): o corpo não se reescreve aqui. Muda no upstream ou vira **fork
+  declarado** em `metadata.fork`, como o `handoff`.
 - **Não gerar skills novas:** lacunas de capacidade são do **I2** (skill-gap killer).
 - **`--check` é read-only:** só o diagnóstico, sem aplicar nada.

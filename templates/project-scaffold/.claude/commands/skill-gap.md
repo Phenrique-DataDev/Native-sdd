@@ -97,6 +97,11 @@ citável, não escreva a afirmação como se fosse regra.
 - Dê contexto e snippet pronto, não um roteiro rígido: a adaptação é de quem usa.
 - Alvo de **~100 linhas**; passou disso, mova detalhe para `assets/`, `scripts/` ou `references/`.
 
+**Garanta que ela seja acionada.** Só pela `description`, o modelo aciona uma skill interna em ~3–10% dos casos
+em que deveria (medido). O que funciona: o `/nome` digitado, o campo `skills:` de um subagente (injeta o conteúdo
+no startup) e um command que a chama por predicado. `disable-model-invocation: true` fecha os dois últimos.
+`skills:` vale só para skill interna; a opcional, de marketplace, vai em `skills_used:`.
+
 A skill gerada nasce como **`custom`** para o `/update-skills` (sem contraparte no baseline) → é
 **preservada** na próxima higiene.
 
@@ -104,16 +109,14 @@ A skill gerada nasce como **`custom`** para o `/update-skills` (sem contraparte 
 
 ## Passo 4 — Ressincronizar os artefatos derivados (fechar o ciclo na criação)
 
-Se ≥1 skill foi criada, **normalize e ressincronize** o grafo + mapa + índice-KB na hora — uma skill
-nova entra no grafo unificado (nós `:Skill`, elos `:PRESUPPOSES`/`:USES_SKILL`) e deixaria os derivados
-stale. Use o **driver one-shot** (feature `auto-resync`), determinístico e idempotente:
+Se ≥1 skill foi criada, **normalize e ressincronize** o mapa + índice-KB na hora. Use o **driver one-shot** (feature `auto-resync`), determinístico e idempotente:
 
 ```text
 # resolva $toolsRoot pela cascata (rules/tooling.md): relativo → $env:SDD_WORKFLOW_HOME → degradação
 . "$toolsRoot/resync.ps1" ; Invoke-Resync -ClaudeDir .claude -Write
 ```
 
-`Invoke-Resync -Write` regenera `graph.json`, `AGENT_MAP.md` e `.claude/kb/_index.yaml`
+`Invoke-Resync -Write` regenera `AGENT_MAP.md` e `.claude/kb/_index.yaml`
 (escreve só o que mudou) — fonte única, a mesma do `/sync-context`. Sem o `$toolsRoot` (degradação),
 rode `/sync-context` ao final. **Sem backstop automático:** o `resync-lint` (staleness-lint) não
 roda no `check.ps1`/CI — rodar `/sync-context` após curar é

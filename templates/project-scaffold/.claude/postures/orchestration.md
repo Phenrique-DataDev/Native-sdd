@@ -1,7 +1,7 @@
 ﻿# Orquestração — protocolo completo do líder (sob demanda)
 
 > **Carregado sob demanda**, não always-on. A rule [`../rules/orchestration.md`](../rules/orchestration.md)
-> guarda o **gatilho** (quando orquestrar) e os invariantes que evitam erro grave; este arquivo tem o
+> guarda o **gatilho** (quando orquestrar); este arquivo tem os invariantes e o
 > protocolo de execução — ciclo, gate, checkpoint, paralelismo, schema do STATE e destino. Lido pelo
 > [`/orchestrate`](../commands/orchestrate.md). Numa sessão que não orquestra: **0 token**.
 
@@ -110,8 +110,9 @@ esperando uma decisão é o outro modo de errar aqui.
 2. **Para cada task PRONTA** (deps todas `passed` — ver Paralelismo):
    1. **Contexto** — montar o *pacote*: o **artefato da fase** (regra `workflow-sdd`: passe o
       artefato anterior) + arquivos relevantes + o **DoD** como critério + o **modelo** sugerido.
-   2. **Invocar** — `Agent` com `subagent_type`, `prompt` = pacote, `model`. É **síncrono** (retorna
-      `result`). Para plano grande/independente, usar o **handoff externo** (ver Destino).
+   2. **Invocar** — `Agent` com `subagent_type`, `prompt` = pacote, `model`. Roda em
+      **segundo plano** por padrão: o resultado chega pela notificação da task. Só siga para o passo 3
+      quando ela chegar. Para plano grande/independente, usar o **handoff externo** (ver Destino).
    3. **Persistir** — gravar o texto que voltou em
       `.claude/sdd/orchestration/out/<task-id>.md`, **bruto e inteiro**, e apontar o caminho no
       campo `output:` da task no STATE. Isto vem **antes** de julgar, resumir ou extrair qualquer
@@ -302,10 +303,10 @@ estão **todas** `passed`. Tasks independentes prontas → **várias chamadas `A
 
 ## Destino: subagente na sessão × novo chat externo
 
-- **Padrão — subagente na mesma sessão** (`Agent`): síncrono/paralelo/resume; o líder coleta o
-  `result` e valida.
-- **Handoff externo** — emitir a instrução *"plano aprovado, rode em novo chat no modelo mais capaz
-  disponível"* quando:
+- **Padrão — subagente na mesma sessão** (`Agent`): em segundo plano, em paralelo ou retomado; o líder
+  espera a notificação, lê o resultado e valida.
+- **Handoff externo** — escrever o documento da skill `handoff` e emitir a instrução *"plano aprovado,
+  rode em novo chat no modelo mais capaz disponível"* quando:
   (a) o objetivo é um **plano grande e independente** que estouraria o contexto atual, ou (b) o
   usuário quer **continuar noutro chat/máquina**. É instrução **ao humano** (texto), não chamada de
   ferramenta.

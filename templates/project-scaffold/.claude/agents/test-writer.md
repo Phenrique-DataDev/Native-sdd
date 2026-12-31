@@ -1,6 +1,6 @@
 ---
 name: test-writer
-description: 'Escreve/completa testes na stack do projeto: caminho feliz, bordas, falhas e os Acceptance Tests do DEFINE; testa contrato, determinismo anti-flaky, sem sobre-mock. Lê o setup do projeto, não inventa framework. Cria/edita testes e roda.'
+description: 'Escreve ou completa testes na stack do projeto, inclusive os Acceptance Tests do DEFINE, e roda.'
 tools: Read, Grep, Glob, Edit, Write, Bash, PowerShell
 model: inherit
 role: testing

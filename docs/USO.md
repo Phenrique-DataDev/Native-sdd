@@ -81,24 +81,24 @@ baixou (`[INFO   ] release: vX.Y.Z`); um push na `main` não muda o que você in
 
 ```powershell
 # Windows (PowerShell 5.1+) — sem flags
-irm https://raw.githubusercontent.com/Phenrique-DataDev/Native-sdd/v1.0.37/onboarding/bootstrap.ps1 | iex
+irm https://raw.githubusercontent.com/Phenrique-DataDev/Native-sdd/v1.0.38/onboarding/bootstrap.ps1 | iex
 
 # com flags do install.ps1: baixa o texto, embrulha num scriptblock e aplica os parâmetros
-iex "& { $(irm https://raw.githubusercontent.com/Phenrique-DataDev/Native-sdd/v1.0.37/onboarding/bootstrap.ps1) } -Check"
+iex "& { $(irm https://raw.githubusercontent.com/Phenrique-DataDev/Native-sdd/v1.0.38/onboarding/bootstrap.ps1) } -Check"
 
 # branch main em vez da última release (opt-in explícito; combina com os outros flags)
-iex "& { $(irm https://raw.githubusercontent.com/Phenrique-DataDev/Native-sdd/v1.0.37/onboarding/bootstrap.ps1) } -Ref main"
+iex "& { $(irm https://raw.githubusercontent.com/Phenrique-DataDev/Native-sdd/v1.0.38/onboarding/bootstrap.ps1) } -Ref main"
 ```
 
 ```bash
 # Linux e macOS — sem flags
-curl -fsSL https://raw.githubusercontent.com/Phenrique-DataDev/Native-sdd/v1.0.37/onboarding/bootstrap.sh | bash
+curl -fsSL https://raw.githubusercontent.com/Phenrique-DataDev/Native-sdd/v1.0.38/onboarding/bootstrap.sh | bash
 
 # com flags do install.sh: `bash -s --` repassa os args ao script vindo do pipe
-curl -fsSL https://raw.githubusercontent.com/Phenrique-DataDev/Native-sdd/v1.0.37/onboarding/bootstrap.sh | bash -s -- --check
+curl -fsSL https://raw.githubusercontent.com/Phenrique-DataDev/Native-sdd/v1.0.38/onboarding/bootstrap.sh | bash -s -- --check
 
 # branch main em vez da última release (opt-in explícito)
-curl -fsSL https://raw.githubusercontent.com/Phenrique-DataDev/Native-sdd/v1.0.37/onboarding/bootstrap.sh | bash -s -- --ref main
+curl -fsSL https://raw.githubusercontent.com/Phenrique-DataDev/Native-sdd/v1.0.38/onboarding/bootstrap.sh | bash -s -- --ref main
 ```
 
 > **Três URLs, papéis distintos:** as URLs acima (`raw.githubusercontent.com/...`) servem o
@@ -166,7 +166,7 @@ limiares coloridos (`th_low`/`th_mid`/`th_high`).
 
 Os `CLAUDE.md` **não se sobrepõem**: o Claude Code **concatena** todos, do escopo mais amplo ao
 mais específico, e não há precedência automática entre eles. Quem resolve um conflito é o texto: o
-`CLAUDE.md` do projeto **declara** que vence o global, que é o que a doc oficial recomenda. Já a
+`AGENTS.md` do projeto, que o `CLAUDE.md` carrega, **declara** que vence o global, que é o que a doc oficial recomenda. Já a
 **managed policy** deste framework é um `managed-settings.json` (permissões), aplicado pelo harness:
 o que ela nega fica negado, diga o texto o que disser. Tratamento completo (loading × precedência,
 exemplos de conflito) em
@@ -200,9 +200,9 @@ merge de `.json` do instalador.
 > `project-context`, `cli-first`, `tooling`), o predicado do `/complementary-repos` e as 2 rules de área
 > (`docs-first`, `kb-taxonomy`, que têm `paths:` e custam 0 de always-on); dos hooks, o `curation-nudge`,
 > o `supplement-hint` e o `complementary-repo-guard`. Não entrega `/orchestrate`, `/max`, `/peers` nem as
-> posturas da orquestração. O `full` entrega tudo: **~19,2k tokens** de always-on do produto contra
-> **~13,9k** do `mvp` (sem contar o seu `~/.claude`), medidos com `tools/rules-budget.ps1` em 2026-12-29:
-> economia de **~10k chars (~5k tokens)** por sessão.
+> posturas da orquestração. O `full` entrega tudo: **~15,6k tokens** de always-on do produto contra
+> **~11,3k** do `mvp` (sem contar o seu `~/.claude`), medidos com `tools/rules-budget.ps1` em 2026-12-31:
+> economia de **~4,3k tokens** por sessão, quase toda das rules que o `mvp` não leva (~8k chars).
 >
 > **Por que o `mvp` é o default.** Em 9 tarefas pareadas o `full` custou **+32,9%** com obediência
 > **idêntica** às três regras do núcleo; em fan-out de subagentes, **+40% por subagente**; numa tarefa
@@ -255,7 +255,7 @@ O que chega no projeto (contagens de 2026-12-29; `+ full` é o que só o perfil 
 
 ```text
 AGENTS.md            contrato canônico p/ qualquer agente (Claude, Codex…)
-CLAUDE.md            aponta p/ AGENTS.md + específico do Claude Code
+CLAUDE.md            só carrega o AGENTS.md no Claude Code
 .claude/
 ├── rules/           mvp (7): workflow-sdd · project-context · cli-first · tooling · complementary-repos
 │                    · docs-first e kb-taxonomy (condicionais, `paths:`)
@@ -295,8 +295,9 @@ do contexto.
 ## 5. Executar com SDD
 
 A feature passa pelas fases que faltam decidir; cada uma consome o artefato da anterior. O Brainstorm sai quando o
-pedido já traz os requisitos, e o Design, quando não há decisão de arquitetura. Pedido com as regras já escritas,
-bug, upgrade, performance e refactor usam o **Dev Loop**.
+pedido já traz os requisitos, e o Design, quando não há decisão de arquitetura. Bug, upgrade, performance e refactor
+usam o **Dev Loop** (`/dev`). Pedido com as regras já escritas pode ir em texto comum: o agente procura as lacunas, roda
+a verificação, confere os combinados e diz o que decidiu, com ou sem o command.
 
 > **Dá para abrir sessão nova entre as fases** (`/clear`): cada command recebe o caminho do documento da fase
 > anterior, que leva o que a próxima precisa. O que ficou só na conversa se perde. Vale sobretudo no Haiku 5.5,
@@ -307,7 +308,7 @@ bug, upgrade, performance e refactor usam o **Dev Loop**.
 | Fase | Command | Artefato gerado |
 |------|---------|-----------------|
 | 0. Brainstorm | `/brainstorm` | `.claude/sdd/features/BRAINSTORM_<FEATURE>.md` |
-| 1. Define | `/define` | `.claude/sdd/features/DEFINE_<FEATURE>.md` (gate: nenhuma lacuna que mude valor, permissão ou dado sem resposta) |
+| 1. Define | `/define` | `.claude/sdd/features/DEFINE_<FEATURE>.md` (gate: nenhuma lacuna que mude valor, permissão ou dado sem resposta), ou *não fazer*, anotado no `BACKLOG.md`, quando o que já existe basta |
 | 2. Design, se houver arquitetura a decidir | `/spec` | `.claude/sdd/features/DESIGN_<FEATURE>.md` |
 | 3. Build | `/build` | código + `.claude/sdd/reports/BUILD_REPORT_<FEATURE>.md` |
 | 4. Ship | `/sdd-ship` | `.claude/sdd/archive/<FEATURE>/SHIPPED_<DATE>.md` |
@@ -336,8 +337,8 @@ Para trabalho focado e independente, as fases delegam a subagents (`Agent`). O s
 - `@code-reviewer` — revisar diff/PR (bugs, segurança, aderência, simplicidade)
 
 Os outros nove (`security-reviewer`, `validator`, `debugger`, `git-workflow`, `documenter`,
-`external-observer`, `reverse-engineer`, `designer`, `tracker`) e as fronteiras entre eles estão em
-`.claude/rules/agent-routing.md` (perfil `full`) e na `description` de cada agente.
+`external-observer`, `reverse-engineer`, `designer`, `tracker`) e as fronteiras entre eles estão
+na `description` de cada agente; quando delegar, em `.claude/rules/agent-routing.md` (perfil `full`).
 
 Agentes **de domínio** não vêm no scaffold — surgem na curadoria (`/audit-agents`). O mapa
 de relações fica em `.claude/agents/AGENT_MAP.md`.

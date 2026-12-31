@@ -7,7 +7,7 @@
 > Seção que não se aplica sai. As regras de cada uma estão no `/define`.
 
 ## Problema
-{1–2 frases: quem sofre e qual o impacto.}
+{1–2 frases: quem sofre, qual o impacto e de onde se sabe. Quem pede para si já é a fonte; se ninguém relatou a dor, escreva `Dor suposta`.}
 
 ## Escopo
 - **Entra:** {o que a feature entrega; marque com SHOULD ou COULD só o que pode ser cortado}
@@ -49,6 +49,7 @@
 | Aspecto | Valor |
 |---------|-------|
 | **Localização do código** | {src/ \| scripts/ \| models/ \| …} |
+| **O que já existe** | {o que hoje resolve parte disto e por que não basta \| nada, e onde procurou} |
 | **Quem já usa o dado** | {relatório, total, exportação, junção, cancelamento… e o que muda em cada um \| nenhum} |
 | **Domínios de KB** | {ex.: sql, python, dbt \| nenhum} |
 | **Componente LLM** | {não \| sim: o que o modelo decide} |

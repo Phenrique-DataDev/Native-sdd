@@ -62,14 +62,6 @@
             Theme  = 'reporting'
             Reason = 'visualização de saída em HTML (diffs, planos, slides, relatórios)'
         }
-        @{
-            Type   = 'plugin'
-            Name   = 'impeccable'
-            Source = 'pbakaus/impeccable'
-            Id     = 'impeccable'
-            Theme  = 'design'
-            Reason = 'design fluency / anti-patterns de UI (cache per-projeto em .impeccable/)'
-        }
         # --- Discipline-level (marketplace oficial Anthropic) — curados, skill/baixo-risco ---
         @{
             Type   = 'plugin'

@@ -52,6 +52,16 @@ function Get-PiiFindings {
 
     if ([string]::IsNullOrEmpty($Text)) { return @() }
 
+    # Texto inteiro primeiro: quase todo arquivo é limpo, e linha a linha custa ~10x. Só vale porque nem o
+    # padrão de e-mail nem um termo (uma linha da denylist) atravessam quebra de linha.
+    $suspeito = [regex]::IsMatch($Text, $script:EmailPattern)
+    foreach ($term in $Denylist) {
+        if ($suspeito) { break }
+        if ([string]::IsNullOrWhiteSpace($term)) { continue }
+        $suspeito = $Text.IndexOf($term, [System.StringComparison]::OrdinalIgnoreCase) -ge 0
+    }
+    if (-not $suspeito) { return @() }
+
     $findings = [System.Collections.Generic.List[object]]::new()
     $lines = $Text -split "`r?`n"
     for ($i = 0; $i -lt $lines.Count; $i++) {
@@ -156,6 +166,21 @@ function Invoke-PiiLint {
     return @($all)
 }
 
+# PURA: desfaz a citação do git ("relat\303\263rio.md", com aspas e octal) e devolve o nome em UTF-8.
+# Path sem aspas volta igual.
+function ConvertFrom-GitQuotedPath {
+    param([Parameter(Mandatory)][AllowEmptyString()][string]$Path)
+    if ($Path.Length -lt 2 -or $Path[0] -ne '"' -or $Path[-1] -ne '"') { return $Path }
+    $esc = @{ a = 7; b = 8; t = 9; n = 10; v = 11; f = 12; r = 13; '"' = 34; '\' = 92 }
+    $bytes = [System.Collections.Generic.List[byte]]::new()
+    foreach ($m in [regex]::Matches($Path.Substring(1, $Path.Length - 2), '\\([0-7]{3})|\\(.)|([^\\]+)')) {
+        if ($m.Groups[1].Success) { $bytes.Add([Convert]::ToByte($m.Groups[1].Value, 8)) }
+        elseif ($m.Groups[2].Success) { $bytes.Add([byte]$esc[$m.Groups[2].Value]) }
+        else { $bytes.AddRange([System.Text.Encoding]::UTF8.GetBytes($m.Groups[3].Value)) }
+    }
+    return [System.Text.Encoding]::UTF8.GetString($bytes.ToArray())
+}
+
 # --- I/O compartilhada: filtra paths que o git ignora, EM LOTES ------------------------------
 function Select-NotGitIgnored {
     <# .SYNOPSIS
@@ -186,8 +211,10 @@ function Select-NotGitIgnored {
     for ($i = 0; $i -lt $norm.Count; $i += $BatchSize) {
         $end = [Math]::Min($i + $BatchSize, $norm.Count) - 1
         $batch = @($norm[$i..$end])
-        $ignored = git -C $Root check-ignore @batch 2>$null
-        foreach ($ig in @($ignored)) { $ignSet[($ig -replace '\\', '/')] = $true }
+        # quotepath LIGADO de propósito: a saída vem só em ASCII e é decodificada aqui. Com ele desligado o
+        # nome acentuado chega em UTF-8 cru e o console do Windows (página 850) o corrompe.
+        $ignored = git -C $Root -c core.quotepath=on check-ignore @batch 2>$null
+        foreach ($ig in @($ignored)) { $ignSet[((ConvertFrom-GitQuotedPath $ig) -replace '\\', '/')] = $true }
     }
     $out = [System.Collections.Generic.List[string]]::new()
     for ($j = 0; $j -lt $Files.Count; $j++) {

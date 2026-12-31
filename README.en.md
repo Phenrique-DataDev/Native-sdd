@@ -22,7 +22,7 @@
 
 Native-SDD sets up your machine for Claude Code and gives every new project a Spec-Driven
 Development (SDD) workflow: up to five phases, each one writing an artifact the next one reads, so
-requirements and design are on disk before the code is. A small-task shortcut (`/dev`), a
+requirements and design are on disk before the code is. A shortcut for requests with nothing left to decide (`/dev`), a
 conformance check (`/check`) and a pre-commit hook that blocks secrets come with every project.
 
 > **Language note.** The scaffold's commands, agents and templates are written in Brazilian
@@ -70,12 +70,12 @@ installs the latest tagged release, not `main`. You can read it first:
 
 ```powershell
 # Windows, in PowerShell
-irm https://raw.githubusercontent.com/Phenrique-DataDev/Native-sdd/v1.0.37/onboarding/bootstrap.ps1 | iex
+irm https://raw.githubusercontent.com/Phenrique-DataDev/Native-sdd/v1.0.38/onboarding/bootstrap.ps1 | iex
 ```
 
 ```bash
 # Linux and macOS (needs bash, curl and tar)
-curl -fsSL https://raw.githubusercontent.com/Phenrique-DataDev/Native-sdd/v1.0.37/onboarding/bootstrap.sh | bash
+curl -fsSL https://raw.githubusercontent.com/Phenrique-DataDev/Native-sdd/v1.0.38/onboarding/bootstrap.sh | bash
 ```
 
 **See what changes before installing.** `-Check` / `--check` only reports, `-DryRun` / `--dry-run`
@@ -83,7 +83,7 @@ lists each action without running it, and `-ProjectOnly` / `--project-only` leav
 configuration alone. A normal install backs up every file it overwrites (`<file>.bak-<date>`).
 
 ```powershell
-iex "& { $(irm https://raw.githubusercontent.com/Phenrique-DataDev/Native-sdd/v1.0.37/onboarding/bootstrap.ps1) } -DryRun"
+iex "& { $(irm https://raw.githubusercontent.com/Phenrique-DataDev/Native-sdd/v1.0.38/onboarding/bootstrap.ps1) } -DryRun"
 ```
 
 **2 · Create a project** (reopen the terminal first: the installer adds `nsp` to your shell

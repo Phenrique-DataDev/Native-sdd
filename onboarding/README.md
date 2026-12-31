@@ -202,6 +202,8 @@ onboarding/
 
 ## Testes / lint
 
+Vale para o repositório de desenvolvimento: a cópia pública não traz `onboarding/tests/`.
+
 ```powershell
 Invoke-Pester onboarding/tests
 Invoke-ScriptAnalyzer -Path onboarding -Recurse -Settings onboarding/PSScriptAnalyzerSettings.psd1

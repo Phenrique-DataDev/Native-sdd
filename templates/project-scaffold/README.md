@@ -14,13 +14,13 @@ onboarding/new-project.ps1 -Path <dir>      # ou o atalho: New-SddProject <dir>
 1. Abra o Claude Code no projeto e rode **`/setup`** para preencher o contexto.
 2. **`/curate`** especializa o scaffold (cura agentes + treina a KB + sincroniza índices).
 3. Trabalhe em fases: `/brainstorm` → `/define` → `/spec` → `/build` → `/sdd-ship`.
-   Para tarefas pequenas, use `/dev`. Projeto já existente? Use `/adapt`.
+   Pedido com as regras já escritas pode ir em texto comum; bug, upgrade e redesign usam o `/dev`. Projeto já existente? Use `/adapt`.
 
 ## Estrutura
 
 ```
 AGENTS.md                    (raiz — contrato canônico p/ qualquer agente: Claude, Codex…)
-CLAUDE.md                    (raiz — aponta p/ AGENTS.md + específico do Claude Code)
+CLAUDE.md                    (raiz — só carrega o AGENTS.md no Claude Code)
 BACKLOG.md                   fila de trabalho do projeto, com critério de entrada
 inbox/                       entrada: specs/planilhas/solicitações que chegam (triar daqui)
 └── _ABOUT.md                o que é o inbox e o que NÃO é (vs .claude/sdd e a raiz)
@@ -37,7 +37,7 @@ docs/                        documentação do projeto (fora da KB) — _ABOUT.m
 │   ├── max-mode · orchestration · agent-routing-advanced   lidas pelo /max e /orchestrate (fora do mvp)
 │   └── complementary-repos · documentation · kb-writing · path-rules · semantic-search · tooling   detalhe das rules homônimas
 │   └── llm-systems                                        lida pelo /spec quando há componente LLM
-├── commands/                29 slash commands auto-contidos (tabela completa no CLAUDE.md)
+├── commands/                29 slash commands auto-contidos
 │   ├── setup · adapt · curate · audit-agents · train-kb · sync-context · update-skills · skill-gap · supplements   onboarding + curadoria
 │   ├── brainstorm · define · spec · build · sdd-ship           (fases SDD)
 │   ├── dev · review-diff · doubt · iterate · orchestrate · max · peers   execução + revisão + orquestração
@@ -54,7 +54,7 @@ docs/                        documentação do projeto (fora da KB) — _ABOUT.m
 │   ├── git-workflow · security-reviewer · documenter · external-observer
 │   ├── reverse-engineer
 │   ├── designer · tracker
-│   └── AGENT_MAP.md · graph.json   grafo (gerado por /sync-context)
+│   └── AGENT_MAP.md            mapa dos agentes (gerado por /sync-context)
 ├── checklists/              review-repertoire.md
 ├── kb/                      base de conhecimento — 4 camadas, começa vazia
 │   ├── _ABOUT.md · _TEMPLATE.md · _index.yaml
@@ -75,7 +75,7 @@ docs/                        documentação do projeto (fora da KB) — _ABOUT.m
 | Peça | Papel |
 |------|-------|
 | **Rules** | Contexto sempre ativo — não precisa abrir à mão; rule com `paths:` (de área) entra ao ler arquivo da área |
-| **Commands** | Slash commands auto-contidos; catálogo e roteamento em `rules/agent-routing.md` |
+| **Commands** | Slash commands auto-contidos; quando delegar em `rules/agent-routing.md` |
 | **Agents** | **12 experts de papel** genéricos; os de **domínio** surgem via `/audit-agents` |
 | **KB** | 4 camadas (`business`/`tools`/`implementation`/`operations`); povoada por `/train-kb` |
 | **Hooks** | `curation-nudge` (staleness da curadoria) + `peer-heartbeat` (presença p/ `/peers`) + `complementary-repo-guard` (ask no `PreToolUse` se mirar um repo complementar) + `supplement-hint` (lembra o `/supplements`) — read-only/ask-only e fail-safe |

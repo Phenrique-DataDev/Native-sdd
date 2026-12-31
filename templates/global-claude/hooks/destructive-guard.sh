@@ -12,7 +12,11 @@
 #
 # Deteccao vem da lib UNICA lib/destructive-patterns.sh (sourced). Paridade .ps1==.sh por Pester.
 
-HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+case "${BASH_SOURCE[0]}" in   # sem `\`, a pasta sai sem o processo do dirname
+  *\\*) HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)" ;;
+  */*) HERE="$(cd "${BASH_SOURCE[0]%/*}/" && pwd)" ;;
+  *) HERE="$PWD" ;;
+esac
 # shellcheck source=/dev/null
 [ -f "$HERE/lib/destructive-patterns.sh" ] && . "$HERE/lib/destructive-patterns.sh"
 
@@ -72,7 +76,8 @@ destructive_guard_context() {
     # 8.3 (2026-10-01): com o TEMP em nome curto (`C:/Users/RUNNER~1/...`, o runner do GitHub), o
     # `/tmp` resolve para a forma curta, e o .NET do lado .ps1 entrega a LONGA. Sem a longa aqui, o
     # `rm` no temp escrito na forma longa virava `ask` so neste runtime.
-    l="$(cygpath -m -l "$m" 2>/dev/null)"
+    # Nome curto sempre tem `~`: sem ele, as duas formas sao a mesma e o segundo processo sobra.
+    l=""; case "$m" in *'~'*) l="$(cygpath -m -l "$m" 2>/dev/null)" ;; esac
     [ -n "$l" ] && [ "$l" != "$m" ] && CTX_TEMPS+=("$l")
   fi
   # macOS: o TMPDIR e' /var/folders/…, mas /tmp segue sendo temp; e /tmp e /var sao symlinks para

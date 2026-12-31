@@ -30,7 +30,6 @@ $script:CurationStages = @('setup', 'audit-agents', 'train-kb', 'sync-context')
 $script:SyncRegions = @(
     @{ Doc = 'AGENTS.md'; Name = 'rules' }
     @{ Doc = 'AGENTS.md'; Name = 'kb' }
-    @{ Doc = 'CLAUDE.md'; Name = 'commands' }
 )
 
 function Test-ProjectInitialized {

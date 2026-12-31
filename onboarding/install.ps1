@@ -101,7 +101,7 @@
   .\install.ps1 -NonInteractive      # automação (não trava em prompt)
   .\install.ps1 -ManagedPolicy Yes   # aplica a managed policy (UAC)
   .\install.ps1 -ExtraPlugins        # + suplementos user-scoped (todos os temas)
-  .\install.ps1 -ExtraPlugins -Themes design   # só os de design (ui-ux-pro-max, impeccable)
+  .\install.ps1 -ExtraPlugins -Themes design   # só os de design (ui-ux-pro-max)
   .\install.ps1 -WithHerdr                     # + binário herdr (multiplexador de agentes, verifica SHA-256)
   .\install.ps1 -Check -WithHerdr              # relata: ausente / pinado / divergente
   .\install.ps1 -WithMods                      # + mods do Claude Code (repo-sync-band)

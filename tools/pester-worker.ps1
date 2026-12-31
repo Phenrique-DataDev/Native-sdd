@@ -28,6 +28,11 @@ $ErrorActionPreference = 'Stop'
 # isolamento que importa é o console próprio por worker (CreateNoWindow, no Invoke-PesterParallel).
 Import-Module Pester -MinimumVersion 5.0
 
+# Um pwsh filho que põe o console em UTF-8 (os hooks fazem isso) e é encerrado à força não desfaz a
+# troca, e o item seguinte leria `já` como `j├í`. O `chcp` repõe a página do console sem tocar no
+# [Console]::OutputEncoding deste processo (ver acima).
+$paginaInicial = [Console]::OutputEncoding.CodePage
+
 $claimed = Join-Path $QueueDir "claimed-$PID"
 $null = New-Item -ItemType Directory -Path $claimed -Force
 
@@ -46,6 +51,7 @@ while ($true) {
     $dest = Join-Path $claimed $next.Name
     try { [System.IO.File]::Move($next.FullName, $dest) } catch { continue }   # outro worker levou
 
+    if ($IsWindows) { $null = & chcp.com $paginaInicial }
     # 1ª linha: o arquivo. 2ª (opcional): o Describe de topo desta fatia.
     $linhas = @((Get-Content -LiteralPath $dest -Raw -Encoding utf8) -split "`n" | ForEach-Object { $_.Trim() })
     $path = $linhas[0]

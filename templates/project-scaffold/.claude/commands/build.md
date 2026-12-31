@@ -16,17 +16,22 @@ Implementar o que foi especificado e registrar o resultado.
 1. Quebre o trabalho em tarefas verificáveis. Cada uma é um **tracer bullet**: caminho estreito e **completo**
    pelas camadas que a feature toca, e não uma camada por vez. Prefactor vem antes, em tarefa própria.
    **Exceção, *wide refactor*:** mudança mecânica que quebra os call-sites de uma vez pede
-   **expand → migrate em lotes → contract**; leia a §*A forma da fatia* de `.claude/postures/orchestration.md`.
+   **expand → migrate em lotes → contract**.
+   - [`.claude/postures/orchestration.md`](../postures/orchestration.md), §*A forma da fatia*: leia para dividir os lotes.
 2. Implemente seguindo a stack e as convenções de `project-context.md`.
 3. Cubra cada **Acceptance Test** do DEFINE e **verifique** com os comandos da seção `## Verificação` do
    `project-context.md` (lint e teste); type-check entra além deles. Sem teste declarado lá, registre o comando
    que deduziu e ofereça gravá-lo. Não marque como pronto com teste falhando.
+   **Um exemplo comum não prova o limite.** Regra com limite (valor, quantidade, prazo, hora, vigência) leva teste no
+   valor exato e no vizinho que muda de lado: o aceito **e** o recusado, e nas duas pontas quando é faixa. Cada valor
+   de tabela e cada recusa nova também leva um caso. Prefira teste parametrizado.
 4. **Prove os testes que guardam o que é caro errar.** Suíte verde não prova cobertura. Para cada regra nova de
    valor, limite, permissão, dado gravado ou concorrência, o teste tem de reprovar quando a regra é desligada:
    - Teste que você viu reprovar antes de o código existir, **pela regra** e não por erro de import, já está provado.
    - Para os demais, liste os defeitos de uma vez (o Falsificador do AT; para regra nova que nenhum AT cobre, a
-     condição invertida) e faça tudo **num script só**, fora do repositório: ele aplica cada defeito,
-     roda só os testes daquele trecho até o primeiro que reprovar, imprime **qual** foi, pelo nome, e restaura o arquivo
+     condição invertida; para limite, a borda trocada, `<` por `<=`, que a condição invertida não testa) e faça tudo
+     **num script só**, fora do repositório: ele aplica cada defeito, roda só os testes daquele trecho até o primeiro
+     que reprovar, imprime **qual** foi, pelo nome, e restaura o arquivo
      pela **cópia** (`git checkout` leva junto o que não foi commitado).
    - Dê a cada defeito um limite de tempo curto, medido pela duração normal desses testes: defeito que trava o teste
      conta como reprovado, com o nome do teste que travou.
@@ -34,6 +39,11 @@ Implementar o que foi especificado e registrar o resultado.
      e repita **só** o defeito que faltava, não o lote. Confira a contagem: parametrização mal formada gera
      **zero** casos e passa verde.
    - Com tudo restaurado, rode a suíte inteira **uma vez**, no fim.
+
+5. **Confira os combinados.** Passe `docs/combinados.md` linha a linha contra o que foi construído, inclusive o que
+   nenhum AT cobre, e corrija o que faltou. No mesmo passe, olhe o contrário: comportamento novo no diff que nenhum
+   AT, regra, combinado ou suposição pede sai do código ou vai para *Desvios e pendências*, com o motivo. Mudou código
+   aqui, rode os testes de novo. Acrescente as *Assumptions* que valeram, marcadas `(suposição)`.
 
 **AT do Eval Set** (saída de modelo): rode o eval com o N declarado e registre a taxa. Para prová-lo, degrade o
 componente (o prompt do baseline, sem o validador de saída) e confirme que a métrica cai abaixo do limiar.

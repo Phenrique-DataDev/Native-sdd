@@ -81,7 +81,7 @@ is_secret_file_path() {
 find_secret_match() {
   local text="${1-}"
   [ -z "$text" ] && return 0
-  local entry name regex out rc err=0 line union=''
+  local entry name regex bare out rc err=0 line union='' LC_ALL=C
   # Pre-filtro, como no .ps1: uma passada com os padroes alternados; so as linhas com achado seguem.
   # LC_ALL=C e -a: byte fora de UTF-8 nao pode fazer o grep tratar o texto como binario.
   for entry in "${_SECRET_PATTERNS_HIGH[@]}"; do union="${union:+$union|}(${entry##*|||})"; done
@@ -91,6 +91,11 @@ find_secret_match() {
   for entry in "${_SECRET_PATTERNS_HIGH[@]}"; do
     name="${entry%%|||*}"
     regex="${entry##*|||}"
+    # Descarta no proprio bash, sem subir processo: o padrao sem `\b` casa tudo que o original casa. So o
+    # "nao casou" (1) pula; erro do motor (2) ou texto grande segue para o grep.
+    if [ "${#text}" -le 65536 ]; then
+      bare="${regex//\\b/}"; [[ $text =~ $bare ]]; [ $? -eq 1 ] && continue
+    fi
     out="$(printf '%s\n' "$text" | LC_ALL=C grep -aoE -e "$regex" 2>/dev/null)"; rc=$?
     if [ "$rc" -gt 1 ]; then err=1; continue; fi
     [ -z "$out" ] && continue

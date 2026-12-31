@@ -1,6 +1,6 @@
 ---
 name: decision-preview
-description: Generate a single self-contained Artifact that compares 2-4 variants of an as-yet-undecided design choice side by side, grounded in real project data, and closes with an explicit choice question. Use when a decision has multiple viable options and getting it wrong after implementing would be costly to redo — a UI copy choice, a terminal/CLI output design, a schema layout, a component variant, an architecture option. Not for explaining or reviewing something already decided (use visual-explainer for that) or for a single mockup with no comparison (use artifact-design directly).
+description: Builds one self-contained Artifact comparing 2-4 variants of a design choice that is still open (UI, copy, CLI output, schema, architecture) side by side, with real project data. Use when picking wrong would be costly to redo. Not for something already decided, nor for a single mockup.
 argument-hint: "<a decisão + as variantes a comparar>"
 metadata:
   maintained_by: native-sdd (internal — not a third-party marketplace skill)
@@ -29,8 +29,7 @@ Don't use this skill for:
 - A **single** mockup with nothing to compare — that's `artifact-design` directly.
 - More than ~4 options — narrow it down first; a wall of variants defeats the point.
 
-[`../../rules/artifact-first.md`](../../rules/artifact-first.md) is the always-on predicate that
-decides *when* to reach for this skill; everything else about the posture lives here.
+- [`artifact-first.md`](../../rules/artifact-first.md) is the always-on predicate that decides *when* to reach for this skill.
 
 ## Routing — which tool fits
 

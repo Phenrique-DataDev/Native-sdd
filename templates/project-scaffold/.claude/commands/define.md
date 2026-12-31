@@ -9,29 +9,31 @@ Transformar o pedido em **requisitos verificáveis**.
 
 ## Antes de começar
 - Leia o BRAINSTORM ou a descrição em `$ARGUMENTS` e o template `.claude/sdd/templates/DEFINE_TEMPLATE.md`.
-- Leia `docs/combinados.md`, se existir: são as regras que o usuário já disse valerem para os próximos
-  pedidos. As que atingem esta feature entram como Constraint ou AT; se o pedido contraria uma delas,
-  pergunte qual vale.
+- Leia `docs/combinados.md`, se existir (seção *Todo pedido que muda código* do `workflow-sdd.md`). As linhas que
+  atingem esta feature entram como AT; se o pedido contraria uma delas, pergunte qual vale.
 - **Quem já usa o dado.** Feature que cria ou muda registro, valor ou cadastro atinge o que já existe em volta.
   Procure no código e na documentação o que hoje soma, lista, exporta, junta, cancela ou apaga esse tipo de
   coisa e decida cada caso pelo que o projeto já diz dele ("o total é tudo o que foi cobrado" inclui a cobrança
   nova): o que muda vira AT; o que fica igual vai para Out of Scope, com a frase ou o arquivo que sustenta. Só
   vira pergunta o que o projeto não responde.
+- **O que já existe.** Em funcionalidade nova, procure no projeto, na plataforma e nas ferramentas já em uso o que
+  resolve o problema, mesmo que em parte, e escreva no DEFINE o que é e por que não basta. Não basta, ou não achou
+  nada: siga, sem pergunta. **Basta:** diga antes de escrever o DEFINE e recomende não fazer (seção *Gate*).
 - **O que o pedido não decide.** Para cada regra do pedido, procure a situação que o sistema aceita e ela não
-  resolve: o valor no limite, a entrada que falta, duas regras valendo ao mesmo tempo, o que muda depois de
-  gravado. Busque a resposta no pedido, no código e na documentação. O que seguir aberto e mudar valor, permissão
-  ou dado gravado vira pergunta: todas numa rodada só, em lista numerada, cada uma com a sua recomendação. Não
-  corte a lista para caber no `AskUserQuestion`, que aceita poucas por vez. O resto você decide e registra em
-  *Assumptions*. Pedido que já responde tudo segue sem pergunta.
+  resolve: o valor no limite, a entrada que falta, o mesmo registro lançado duas vezes, duas regras valendo ao
+  mesmo tempo, o que muda depois de gravado. Busque a resposta no pedido, no código e na documentação. O que
+  seguir aberto e mudar valor, permissão ou dado gravado vira pergunta: todas numa rodada só, em lista numerada,
+  cada uma com a sua recomendação. Não corte a lista para caber no `AskUserQuestion`, que aceita poucas por vez. O
+  resto você decide e registra em *Assumptions*. Pedido que já responde tudo segue sem pergunta.
 
 ## Produza
 Gere `.claude/sdd/features/DEFINE_<FEATURE>.md` seguindo o template. **O documento acompanha o tamanho do
 pedido:** seção que não se aplica sai, em vez de ficar com `N/A`, e o que o pedido já diz não se reescreve com
 outras palavras em três seções.
 
-Regra que o usuário disse valer além desta feature vai também para `docs/combinados.md`, criado na
-primeira: uma linha com a data, sem perguntar e sem esperar a KB. Regra que mudou, corrija a linha dela.
-Suposição sua fica em Assumptions, não lá.
+As regras de negócio do pedido vão também para `docs/combinados.md`, uma linha com a data, sem perguntar e sem
+esperar a KB: a que só vale para pedidos futuros não tem outro lugar onde ficar. As *Assumptions* entram lá no fim
+do `/build`, já confirmadas pelo código.
 
 ## Acceptance Tests
 
@@ -56,9 +58,16 @@ suposição à vista do usuário.
   [`grill-me`](../skills/grill-me/SKILL.md) (tool `Skill`) e feche as lacunas em rodadas, sem inventar requisito.
 - **Pergunta aberta:** espere a resposta. Se o usuário mandar seguir sem responder, siga: cada lacuna vira uma
   linha em **Assumptions**, com o que se supôs e o que muda se estiver errado.
-- Ao fechar, mostre na conversa,
-  numeradas, as *Assumptions* que mudam resultado, para o usuário corrigir pelo número, e siga. Suposição que só
-  existe no arquivo ninguém corrige; a correção que vier atualiza o DEFINE e os AT antes do código.
+- **Suposição que muda valor, permissão ou dado gravado: mostre e espere.** Se o usuário ainda não a viu, liste-a
+  na conversa, numerada, e **termine a resposta ali**: `/spec`, `/build` e código ficam para depois que ele
+  responder. Junte-as às perguntas, se houver, para ele responder uma vez só. "Ok" ou "pode seguir" aceita todas;
+  a correção atualiza o DEFINE e os AT antes do código.
+- **Não fazer é um fim aceito.** Quem decide é o usuário. Se ele aceitar, registre no `BACKLOG.md`, em
+  *Decidido: NÃO fazer*, o motivo e o que reabriria; não gere o DEFINE, e o BRAINSTORM, se houver, vai para
+  `.claude/sdd/archive/<FEATURE>/`: em `features/`, ele contaria como feature aberta. Se ele quiser a feature assim
+  mesmo, ou se não houver quem responda, siga, com isso escrito no DEFINE.
+- **Sem suposição dessas, siga** para a próxima fase na mesma resposta. Siga também, e mostre a lista no fim, se o
+  usuário já mandou ir até o fim sem parar ou se não há quem responda (`claude -p`).
 
 ## O que NÃO fazer
 

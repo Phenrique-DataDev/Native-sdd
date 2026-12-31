@@ -2,8 +2,7 @@
  * DADOS DO GRAFO DE AGENTES — gerado, não editar à mão.
  *
  * Fonte de verdade (todos no repo, nada inventado):
- *   templates/project-scaffold/.claude/agents/graph.json   (nós + arestas, saída do tools/graph-export.ps1)
- *   templates/project-scaffold/.claude/agents/*.md         (frontmatter: tools, model)
+ *   templates/project-scaffold/.claude/agents/*.md         (nós + arestas, montados pelo tools/graph-export.ps1; tools, model)
  *   templates/project-scaffold/.claude/skills/<nome>/SKILL.md (description das skills vendorizadas)
  *   tools/supplements.psd1                                  (source/theme/reason das skills referenciadas)
  *
@@ -11,14 +10,14 @@
  * Carregado por <script defer> ANTES de graph.js (que consome window.__AGENT_GRAPH__).
  */
 window.__AGENT_GRAPH__ ={
-  "generatedAt": "2026-12-24",
-  "source": "templates/project-scaffold/.claude/agents/graph.json + agents/*.md (frontmatter) + skills/<nome>/SKILL.md + tools/supplements.psd1",
+  "generatedAt": "2026-12-31",
+  "source": "templates/project-scaffold/.claude: agents/*.md (frontmatter) + skills/<nome>/SKILL.md + tools/supplements.psd1",
   "nodes": [
     {
       "id": "code-reviewer",
       "type": "Agent",
       "role": "review",
-      "description": "Revisor sênior de diff/PR: prioriza por risco (correção, concorrência, contrato, performance), lê os chamadores além do diff, sinal alto sem nit-bombing. Estilo fica com o linter e segurança profunda com o security-reviewer. Read-only.",
+      "description": "Revisa diff ou PR por risco: correção, concorrência, contrato, performance e quem chama. Use antes do PR ou do merge. Segurança a fundo é do security-reviewer. Read-only.",
       "tools": [
         "Read",
         "Grep",
@@ -32,7 +31,7 @@ window.__AGENT_GRAPH__ ={
       "id": "debugger",
       "type": "Agent",
       "role": "debug",
-      "description": "Da falha à causa-raiz pelo método científico: reproduz primeiro, reduz o reprodutor, instrumenta e usa git bisect em regressão; trata flaky e concorrência. Use quando algo quebra ou um teste falha sem causa óbvia.",
+      "description": "Acha a causa-raiz de falha, teste flaky ou regressão (reproduz, reduz, git bisect). Use quando algo quebra sem motivo óbvio. Não edita arquivos.",
       "tools": [
         "Read",
         "Grep",
@@ -46,7 +45,7 @@ window.__AGENT_GRAPH__ ={
       "id": "designer",
       "type": "Agent",
       "role": "design",
-      "description": "Cria e revisa UI/frontend em três modos: Refinar (UI existente), Fidelidade (reproduzir Figma/print) e Greenfield. Confere por screenshot (`visual-check`) ou declara que não rodou. Cobre acessibilidade, tokens, performance e motion.",
+      "description": "Cria ou revisa UI: refina tela existente, reproduz Figma ou print, ou propõe direções novas. Cobre acessibilidade, responsivo e motion, com screenshot como evidência.",
       "tools": [
         "Read",
         "Grep",
@@ -67,7 +66,7 @@ window.__AGENT_GRAPH__ ={
       "id": "documenter",
       "type": "Agent",
       "role": "documentation",
-      "description": "Escrita técnica em `docs/` (fora da KB): Diátaxis, ADR, changelog derivado de Conventional Commits, runbook e diagramas Mermaid. Registros append-only datados, derivados do git/código; nunca inventa. Use para registrar o que mudou ou explicar como algo funciona.",
+      "description": "Escreve em docs/ a partir do código e do git: ADR, runbook, changelog, guia. Use para registrar uma decisão ou explicar como algo funciona. KB curada é do /train-kb.",
       "tools": [
         "Read",
         "Grep",
@@ -83,7 +82,7 @@ window.__AGENT_GRAPH__ ={
       "id": "explorer",
       "type": "Agent",
       "role": "search",
-      "description": "Explora codebase desconhecida e devolve um mapa conciso (entradas, como conecta, onde a mudança entra), seguindo o call graph e confirmando no trecho. Use para \"onde fica X\" antes de implementar. Read-only, sem Bash.",
+      "description": "Mapeia código desconhecido: onde fica X, quem chama, onde a mudança entra. Use antes de implementar em área que você não conhece. Read-only, sem Bash.",
       "tools": [
         "Read",
         "Grep",
@@ -95,7 +94,7 @@ window.__AGENT_GRAPH__ ={
       "id": "external-observer",
       "type": "Agent",
       "role": "observation",
-      "description": "Observador de caixa-preta: valida ou mapeia alvo externo/opaco (site, API, app rodando) por observação read-only (rede/HAR, headers de cache/CDN, OpenAPI), separando fato de hipótese e respeitando autorização. Nunca replica nem burla. Saída: relatório.",
+      "description": "Observa de fora um alvo externo rodando (site, API, app), read-only: comportamento, desvio do contrato, camada de cache/CDN. Arquivo local é do reverse-engineer. Só relatório.",
       "tools": [
         "Read",
         "Grep",
@@ -116,7 +115,7 @@ window.__AGENT_GRAPH__ ={
       "id": "git-workflow",
       "type": "Agent",
       "role": "vcs",
-      "description": "Fluxo em volta do código: commits atômicos (Conventional Commits), PRs pequenos, rebase × merge, worktrees, CI vermelho (acha o job/step; a causa-raiz é do debugger) e GitHub Projects. Use ao preparar commit/PR, destravar CI ou revisar histórico. Roda git/gh.",
+      "description": "Commits, branches, PRs, worktrees, histórico e GitHub Projects; com CI vermelho, acha o job e o step (a causa-raiz é do debugger).",
       "tools": [
         "Read",
         "Grep",
@@ -130,7 +129,7 @@ window.__AGENT_GRAPH__ ={
       "id": "reverse-engineer",
       "type": "Agent",
       "role": "reverse-engineering",
-      "description": "Engenharia reversa de artefato local opaco (binário nativo, Electron/ASAR, APK, .NET, firmware, HAR/pcap salvo), estática primeiro, com evidência (offset, símbolo, hash). Exige autorização; nunca burla DRM/licença nem executa o alvo sem OK. Saída: relatório clean-room.",
+      "description": "Explica artefato local sem o fonte: binário, ASAR, APK, .NET, firmware, HAR/pcap salvo. Estático primeiro, exige autorização. Relatório clean-room.",
       "tools": [
         "Read",
         "Grep",
@@ -147,7 +146,7 @@ window.__AGENT_GRAPH__ ={
       "id": "security-reviewer",
       "type": "Agent",
       "role": "security",
-      "description": "Revisão de segurança em profundidade (AppSec) por fronteira de confiança: OWASP/ASVS, injeção/SSRF/IDOR, authn/authz, cripto, supply-chain, prompt injection em sistema com LLM, segredos no working-tree e no histórico git, audit de dependências. Read-only.",
+      "description": "Revisão de segurança a fundo: autorização/IDOR, injeção, SSRF, cripto, prompt injection, segredo vazado nos arquivos e no histórico git, CVE em dependências. Read-only.",
       "tools": [
         "Read",
         "Grep",
@@ -161,7 +160,7 @@ window.__AGENT_GRAPH__ ={
       "id": "test-writer",
       "type": "Agent",
       "role": "testing",
-      "description": "Escreve/completa testes na stack do projeto: caminho feliz, bordas, falhas e os Acceptance Tests do DEFINE; testa contrato, determinismo anti-flaky, sem sobre-mock. Lê o setup do projeto, não inventa framework. Cria/edita testes e roda.",
+      "description": "Escreve ou completa testes na stack do projeto, inclusive os Acceptance Tests do DEFINE, e roda.",
       "tools": [
         "Read",
         "Grep",
@@ -177,7 +176,7 @@ window.__AGENT_GRAPH__ ={
       "id": "tracker",
       "type": "Agent",
       "role": "tracking",
-      "description": "Tráfego/traqueamento server-side: sGTM, dedup client×server por `event_id`, click-ids (fbclid/gclid) com fallback, PII com SHA-256, Enhanced Conversions, Consent Mode v2 e QA de runtime. Lê o setup do projeto, sem IDs fixos.",
+      "description": "Analytics e tracking de mídia: GTM/sGTM, GA4, Meta CAPI, click-ids do Google Ads, dedup de eventos, PII com hash, Consent Mode v2, UTM.",
       "tools": [
         "Read",
         "Grep",
@@ -193,7 +192,7 @@ window.__AGENT_GRAPH__ ={
       "id": "validator",
       "type": "Agent",
       "role": "validation",
-      "description": "Verifica se a entrega cumpre a spec e os Acceptance Tests do DEFINE: executa e observa o comportamento real, checa exit code, cobre caso negativo e fronteira, em ambiente reprodutível. Veredito cumpre/parcial/não-cumpre com evidência. Não conserta. Read-only.",
+      "description": "Executa a entrega contra os Acceptance Tests do DEFINE e dá veredito por critério, com evidência. Não conserta. Read-only.",
       "tools": [
         "Read",
         "Grep",
@@ -213,10 +212,10 @@ window.__AGENT_GRAPH__ ={
       "id": "decision-preview",
       "type": "Skill",
       "role": "",
-      "description": "Generate a single self-contained Artifact that compares 2-4 variants of an as-yet-undecided design choice side by side, grounded in real project data, and closes with an explicit choice question. Use when a decision has multiple viable options and getting it wrong after implementing would be costly to redo — a UI copy choice, a terminal/CLI output design, a schema layout, a component variant, an architecture option. Not for explaining or reviewing something already decided (use visual-explainer for that) or for a single mockup with no comparison (use artifact-design directly).",
+      "description": "Builds one self-contained Artifact comparing 2-4 variants of a design choice that is still open (UI, copy, CLI output, schema, architecture) side by side, with real project data. Use when picking wrong would be costly to redo. Not for something already decided, nor for a single mockup.",
       "scope": "project",
       "status": "valid",
-      "argumentHint": "\"<a decisão + as variantes a comparar>\""
+      "argumentHint": "<a decisão + as variantes a comparar>"
     },
     {
       "id": "gerador-de-manuais",
@@ -237,7 +236,7 @@ window.__AGENT_GRAPH__ ={
       "description": "Grill the user relentlessly about a plan, decision, or idea. Use when the user wants to stress-test their thinking, or uses any 'grill' trigger phrases.",
       "scope": "project",
       "status": "valid",
-      "argumentHint": "\"<o plano, decisão ou ideia a ser interrogado>\""
+      "argumentHint": "<o plano, decisão ou ideia a ser interrogado>"
     },
     {
       "id": "handoff",
@@ -246,40 +245,16 @@ window.__AGENT_GRAPH__ ={
       "description": "Compact the current conversation into a handoff document for another agent to pick up.",
       "scope": "project",
       "status": "valid",
-      "argumentHint": "\"What will the next session be used for?\""
-    },
-    {
-      "id": "impeccable",
-      "type": "Skill",
-      "role": "",
-      "description": "",
-      "scope": "",
-      "status": "referenced",
-      "source": "pbakaus/impeccable",
-      "theme": "design",
-      "reason": "design fluency / anti-patterns de UI (cache per-projeto em .impeccable/)",
-      "supplementType": "plugin"
+      "argumentHint": "What will the next session be used for?"
     },
     {
       "id": "page-to-markdown",
       "type": "Skill",
       "role": "",
-      "description": "Fetch a web page and return clean, LLM-ready Markdown using only native tools — no external binary to install. Tries WebFetch first (built-in, zero setup); escalates to claude-in-chrome browser automation when the page needs real JS rendering or blocks simple fetches (anti-scraping/bot detection). Use whenever asked to convert a URL into Markdown, pull external reference content, or save a page for later reading. Not for library/framework documentation (use context7) or investigative black-box analysis (use the external-observer agent).",
+      "description": "Converts a web page into clean Markdown with native tools: WebFetch first, browser automation when the page needs JS or blocks fetches. Use to turn a URL into Markdown or save a page for later. Not for library docs (use context7) or black-box analysis (use the external-observer agent).",
       "scope": "project",
       "status": "valid",
-      "argumentHint": "\"<url> [caminho de saída]\""
-    },
-    {
-      "id": "security-guidance",
-      "type": "Skill",
-      "role": "",
-      "description": "",
-      "scope": "",
-      "status": "referenced",
-      "source": "anthropics/claude-plugins-official",
-      "theme": "security",
-      "reason": "review de segurança do código gerado: avisos por padrão + diagnóstico LLM (Anthropic). Ligado, roda hooks Python em SessionStart, UserPromptSubmit, Edit/Write, Stop e SubagentStop, monta um venv do Agent SDK na 1ª sessão (30-60 s, pede Python 3.8+) e a revisão LLM consome o plano ou a API. Para revisar o diff sob demanda, sem hook, o /security-review nativo basta",
-      "supplementType": "plugin"
+      "argumentHint": "<url> [caminho de saída]"
     },
     {
       "id": "ui-ux-pro-max",
@@ -300,7 +275,7 @@ window.__AGENT_GRAPH__ ={
       "description": "Renderiza uma UI (página ou jogo Godot) em larguras comprovadas, lê o screenshot e confere contra a intenção ou uma fonte (Figma/print). Use antes de afirmar que um layout está certo — responsivo, fidelidade, anti-slop. Sem rota de captura calibrada, declara que não rodou.",
       "scope": "project",
       "status": "valid",
-      "argumentHint": "\"<URL, arquivo HTML ou projeto Godot> [larguras] [fonte: link do Figma ou print]\""
+      "argumentHint": "<URL, arquivo HTML ou projeto Godot> [larguras] [fonte: link do Figma ou print]"
     },
     {
       "id": "visual-explainer",
@@ -328,11 +303,6 @@ window.__AGENT_GRAPH__ ={
     },
     {
       "from": "debugger",
-      "to": "explorer",
-      "type": "CONNECTS_TO"
-    },
-    {
-      "from": "debugger",
       "to": "test-writer",
       "type": "CONNECTS_TO"
     },
@@ -340,11 +310,6 @@ window.__AGENT_GRAPH__ ={
       "from": "designer",
       "to": "code-reviewer",
       "type": "CONNECTS_TO"
-    },
-    {
-      "from": "designer",
-      "to": "impeccable",
-      "type": "USES_SKILL"
     },
     {
       "from": "designer",
@@ -363,11 +328,6 @@ window.__AGENT_GRAPH__ ={
     },
     {
       "from": "documenter",
-      "to": "explorer",
-      "type": "CONNECTS_TO"
-    },
-    {
-      "from": "documenter",
       "to": "gerador-de-manuais",
       "type": "USES_SKILL"
     },
@@ -377,23 +337,8 @@ window.__AGENT_GRAPH__ ={
       "type": "USES_SKILL"
     },
     {
-      "from": "explorer",
-      "to": "code-reviewer",
-      "type": "CONNECTS_TO"
-    },
-    {
-      "from": "explorer",
-      "to": "debugger",
-      "type": "CONNECTS_TO"
-    },
-    {
       "from": "external-observer",
       "to": "debugger",
-      "type": "CONNECTS_TO"
-    },
-    {
-      "from": "external-observer",
-      "to": "documenter",
       "type": "CONNECTS_TO"
     },
     {
@@ -403,17 +348,17 @@ window.__AGENT_GRAPH__ ={
     },
     {
       "from": "external-observer",
+      "to": "reverse-engineer",
+      "type": "CONNECTS_TO"
+    },
+    {
+      "from": "external-observer",
       "to": "security-reviewer",
       "type": "CONNECTS_TO"
     },
     {
       "from": "external-observer",
       "to": "validator",
-      "type": "CONNECTS_TO"
-    },
-    {
-      "from": "git-workflow",
-      "to": "code-reviewer",
       "type": "CONNECTS_TO"
     },
     {
@@ -483,11 +428,6 @@ window.__AGENT_GRAPH__ ={
     },
     {
       "from": "reverse-engineer",
-      "to": "debugger",
-      "type": "CONNECTS_TO"
-    },
-    {
-      "from": "reverse-engineer",
       "to": "documenter",
       "type": "CONNECTS_TO"
     },
@@ -508,8 +448,8 @@ window.__AGENT_GRAPH__ ={
     },
     {
       "from": "security-reviewer",
-      "to": "security-guidance",
-      "type": "USES_SKILL"
+      "to": "git-workflow",
+      "type": "CONNECTS_TO"
     },
     {
       "from": "test-writer",
@@ -529,6 +469,16 @@ window.__AGENT_GRAPH__ ={
     {
       "from": "tracker",
       "to": "validator",
+      "type": "CONNECTS_TO"
+    },
+    {
+      "from": "validator",
+      "to": "code-reviewer",
+      "type": "CONNECTS_TO"
+    },
+    {
+      "from": "validator",
+      "to": "debugger",
       "type": "CONNECTS_TO"
     },
     {

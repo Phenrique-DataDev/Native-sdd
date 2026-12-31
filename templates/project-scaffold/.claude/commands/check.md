@@ -66,7 +66,7 @@ detalhe · veredito). A seção **link** diz também quantos `.md` varreu (`link
 confira que o número bate com o projeto — um `ok` sobre poucos arquivos não aprova o resto.
 
 **Próximo passo do veredito:** `issues` → corrija os `error` antes de confiar na curadoria (KB malformada
-→ revisar/`/reflect`; agente com dangling → ajustar `connects_to`; config malformada → corrigir o JSON;
+→ revisar/`/reflect`; agente com dangling → ajustar `connects_to`; ligação fora do corpo → `/sync-context`; config malformada → corrigir o JSON;
 `orphan-build-report` → mova o relatório para `.claude/sdd/archive/<FEATURE>/`, como manda o passo 3 do
 `/sdd-ship`; `build-report-sem-mapa`/`-mapa-vazio` → declare no BUILD_REPORT o que o código aceita e você
 não executou (ou `Nenhuma — <o que sustenta>`); é dela que a revisão parte; `broken-link` → conserte o caminho relativo ou o arquivo que sumiu, no arquivo e linha

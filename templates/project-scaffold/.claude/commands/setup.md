@@ -86,10 +86,11 @@ Você vai configurar este projeto preenchendo `.claude/rules/project-context.md`
      Mostre o arquivo gerado. Stack fora de python/dbt, node e go não ganha step de setup do
      runtime: diga isso ao usuário, que acrescenta o setup à mão. Sem `$toolsRoot`, não escreva o
      YAML de memória: avise e registre a lacuna.
-7. **Confirme** o resultado, **peça o pedido** ("o que você quer construir?") e diga por onde ele entra:
-   `/brainstorm` (ideia aberta), `/define` (feature com regra a descobrir) ou `/dev` (regras já ditas).
-   **Pare aqui.** "Pode seguir" sem pedido não autoriza construir: o contexto do projeto diz a stack, não o
-   que o usuário quer. Pergunte de novo em vez de supor.
+7. **Confirme** o resultado e **encerre** dizendo que o projeto está pronto para receber o pedido, e por onde ele
+   entra: `/brainstorm` (ideia aberta), `/define` (feature com regra a descobrir) ou `/dev` (regras já ditas).
+   **Pare aqui.** O pedido é o usuário dizer o que quer agora. README, nome e domínio do projeto não são pedido, e
+   "pode seguir", "sim" ou "a sua sugestão" também não. Se vier só isso, responda em uma linha que o `/setup`
+   acabou e que você espera o pedido: sem outra pergunta, sem escolher a feature e sem rodar fase nenhuma.
 
 ## Regras
 

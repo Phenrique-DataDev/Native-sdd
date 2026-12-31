@@ -235,7 +235,8 @@ function Build-DocsIndex {
 function Get-ArchiveSummary {
     <#
     .SYNOPSIS
-        Resumo de uma linha de um .md do archive: a 1ª linha de conteúdo depois do H1. Pula linha
+        Resumo de uma linha de um .md do archive: o 1º parágrafo do `## Resumo` (ou `## Summary`); sem
+        a seção, ou com ela vazia, a 1ª linha de conteúdo depois do H1. Pula linha
         vazia, tabela, heading, cerca de código, link solto e o boilerplate "Feature encerrada";
         tira `>`, ênfase, crase e links markdown (o `[x](./y.md)` relativo à pasta da feature
         quebraria no catálogo, que mora um nível acima). Corta em -MaxLength. Nada útil → ''.
@@ -248,6 +249,35 @@ function Get-ArchiveSummary {
         [int]$MaxLength = 220
     )
 
+    # Texto entre o título e o Resumo (citação, aviso) virava a linha do catálogo
+    # (CATALOGO_RESUMO_ERRADO, 2026-12-31).
+    $lines = [System.IO.File]::ReadAllLines($Path)
+    $body = @(); $inside = $false; $fence = $false
+    foreach ($l in $lines) {
+        if ($l -match '^\s*(```|~~~)') { $fence = -not $fence }
+        if (-not $fence -and $l -match '^#{1,2}\s') {
+            if ($inside) { break }
+            $inside = $l -match '^##\s+(Resumo|Summary)\s*$'
+            continue
+        }
+        if ($inside) { $body += $l }
+    }
+    $s = if ($body.Count -gt 0) { Get-FirstParagraph -Lines (@('# Resumo') + $body) -MaxLength $MaxLength } else { '' }
+    if ($s) { return $s }
+    return (Get-FirstParagraph -Lines $lines -MaxLength $MaxLength)
+}
+
+function Get-FirstParagraph {
+    <#
+    .SYNOPSIS  PURA: o 1º parágrafo de conteúdo depois do H1, numa linha só (regras em Get-ArchiveSummary).
+    .OUTPUTS   [string]
+    #>
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)][AllowEmptyCollection()][AllowEmptyString()][string[]]$Lines,
+        [int]$MaxLength = 220
+    )
+
     $seenH1 = $false
     # O parágrafo inteiro, não a 1ª linha física: o Resumo pede 2–3 frases e o agente quebra a linha.
     $para = [System.Collections.Generic.List[string]]::new()
@@ -255,32 +285,28 @@ function Get-ArchiveSummary {
     # 2026-12-19): a linha em branco antes dela não encerra o resumo, e os itens entram nele.
     $items = [System.Collections.Generic.List[string]]::new()
     $listMode = $false
-    # Mesmo motivo do Get-DocTitle: `return` no meio de `foreach` sobre ReadLines vaza o handle.
-    $reader = [System.IO.StreamReader]::new($Path)
-    try {
-        while ($null -ne ($line = $reader.ReadLine())) {
-            if (-not $seenH1) { if ($line -match '^#\s+') { $seenH1 = $true }; continue }
-            $s = ($line.Trim() -replace '^>\s*', '').Trim()
-            $structural = (-not $s) -or $s -match '^(\||#|---|```|\[)'
-            $item = [regex]::Match($s, '^(?:[-*+]|\d+[.)])\s+(.*)$')
-            if ($listMode) {
-                if (-not $s) { if ($items.Count -gt 0) { break }; continue }
-                if ($item.Success) { $items.Add($item.Groups[1].Value); continue }
-                if ($items.Count -gt 0 -and -not $structural) { $items[$items.Count - 1] += ' ' + $s; continue }
-                break
-            }
-            if ($para.Count -gt 0) {
-                if ($para[$para.Count - 1].EndsWith(':') -and ((-not $s) -or $item.Success)) {
-                    $listMode = $true
-                    if ($item.Success) { $items.Add($item.Groups[1].Value) }
-                    continue
-                }
-                if ($structural) { break }; $para.Add($s); continue
-            }
-            if ($structural -or $s -match '^(?i)feature encerrada') { continue }
-            $para.Add($s)
+    foreach ($line in $Lines) {
+        if (-not $seenH1) { if ($line -match '^#\s+') { $seenH1 = $true }; continue }
+        $s = ($line.Trim() -replace '^>\s*', '').Trim()
+        $structural = (-not $s) -or $s -match '^(\||#|---|```|\[)'
+        $item = [regex]::Match($s, '^(?:[-*+]|\d+[.)])\s+(.*)$')
+        if ($listMode) {
+            if (-not $s) { if ($items.Count -gt 0) { break }; continue }
+            if ($item.Success) { $items.Add($item.Groups[1].Value); continue }
+            if ($items.Count -gt 0 -and -not $structural) { $items[$items.Count - 1] += ' ' + $s; continue }
+            break
         }
-    } finally { $reader.Dispose() }
+        if ($para.Count -gt 0) {
+            if ($para[$para.Count - 1].EndsWith(':') -and ((-not $s) -or $item.Success)) {
+                $listMode = $true
+                if ($item.Success) { $items.Add($item.Groups[1].Value) }
+                continue
+            }
+            if ($structural) { break }; $para.Add($s); continue
+        }
+        if ($structural -or $s -match '^(?i)feature encerrada') { continue }
+        $para.Add($s)
+    }
     $s = $para -join ' '
     # Com itens, eles completam a frase; sem itens (tabela ou nada depois), o ":" não fica solto.
     if ($items.Count -gt 0) {

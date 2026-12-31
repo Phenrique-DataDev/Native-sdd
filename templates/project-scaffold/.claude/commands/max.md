@@ -8,7 +8,7 @@ description: "Modo de operação máxima — usa a metodologia no máximo (Workf
 > potência, aciona o **orquestrador-mestre** e **reduz a fricção do não-crítico** — **mantendo todos os
 > guardas** e a verificação de qualidade. **v2 (H7):** usa o **Workflow nativo** p/ fan-out de escala
 > (só não-mutador/não-outward), **aciona o arsenal seguro** (auto-fire só bounded/local; outward confirma),
-> **aterra o trabalho na KB** e opera como **hub** do grafo. Aplica a regra [`max-mode.md`](../postures/max-mode.md).
+> **aterra o trabalho na KB** e opera como **hub** dos agentes. Aplica a regra [`max-mode.md`](../postures/max-mode.md).
 > Estado + aviso + ledger em `tools/max.ps1`. **Permissão-só, guardas mantidos**; sem engine (orquestração =
 > `Agent`/`Workflow` nativo). Freio de custo = `budget` **nativo** do Workflow (do usuário); o MAX **não inventa quota**.
 
@@ -24,7 +24,7 @@ description: "Modo de operação máxima — usa a metodologia no máximo (Workf
 
 A postura do MAX **não está no contexto** desta sessão: ela vive em
 [`.claude/postures/max-mode.md`](../postures/max-mode.md), **fora** de `.claude/rules/`, justamente
-para não cobrar ~8k tokens de **toda** sessão que nunca liga o MAX. Ela só entra no contexto **agora**,
+para não cobrar ~6 mil tokens (estimado) de **toda** sessão que nunca liga o MAX. Ela só entra no contexto **agora**,
 porque você a está pedindo.
 
 1. **Leia** `.claude/postures/max-mode.md` (ferramenta `Read`) — **antes** do bootstrap, antes de ligar
@@ -38,8 +38,7 @@ porque você a está pedindo.
 > ligar o MAX. **Falhe alto.**
 
 > **`agent-routing-advanced.md` é leitura sob demanda, no Passo 3** — quando você for **agir como
-> hub ou orquestrar**, e não antes: são ~11.200 tokens de postura, e o grafo só serve quando há
-> encadeamento de experts. A
+> hub ou orquestrar**, e não antes: só serve quando há encadeamento de experts. A
 > fronteira de risco — que é o que justifica ler antes de ligar — mora na `max-mode.md`, e essa
 > continua obrigatória aqui.
 
@@ -83,10 +82,10 @@ v2 — **workflows de escala autorizados**, **outward confirma a cada uso**, **b
 **Passo 3 — operar no máximo (postura `max-mode.md`).**
 - **Potência:** para tasks densas, **recomende** modelo maior + `effort` alto — **não troque o modelo à
   força** (segue `model: inherit`/B9; a troca é da sessão/por-invocação).
-- **Hub + KB:** aja como **hub** do grafo — consulte `role`/`connects_to` ([`agent-routing.md`](../rules/agent-routing.md))
-  p/ escolher/encadear experts; ao montar o pacote de uma task, **puxe a KB do domínio**
+- **Hub + KB:** aja como **hub**: consulte as ligações dos agentes (`Grep '^connects_to:'` em `.claude/agents/`)
+  p/ encadear experts; ao montar o pacote de uma task, **puxe a KB do domínio**
   (`operations`+`implementation`, reusa `Build-KbIndex`) — aterra o subagente, não improvisa.
-  **Ao encadear de verdade** (hub, `ultracode`, grafo `:USES_SKILL`/`:PRESUPPOSES`/`:IN_DOMAIN`),
+  **Ao encadear de verdade** (hub, `ultracode`),
   **leia agora** [`.claude/postures/agent-routing-advanced.md`](../postures/agent-routing-advanced.md)
   — é o momento em que ela serve, e ela custa 0 token nas sessões de `/max` que não encadeiam.
   Ausente/ilegível? **Avise** e siga com o núcleo: degradação consciente, nunca silenciosa.

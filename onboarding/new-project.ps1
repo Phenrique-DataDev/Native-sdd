@@ -26,7 +26,9 @@
     novo         não existe no projeto     -> criado
     em-dia       já é o que o template quer-> pulado
     merge        .json                     -> merge (preserva sua config)
-    conflito     VOCÊ editou e o template também mudou -> PRESERVADO e listado (use -Force p/ sobrescrever)
+    conflito     VOCÊ editou e o template também mudou -> PRESERVADO e listado, com o comando que mostra
+                 a mudança do template (use -Force p/ sobrescrever). Só volta se o template mudar de novo
+    customizado  VOCÊ editou e o template não mudou desde o último -Update -> PRESERVADO
     desconhecido projeto sem manifest (anterior à v0.8.18) -> PRESERVADO (fail-safe: não dá p/ saber)
 
   Arquivos SEUS, fora do template, nunca são tocados. O marcador e o manifest são reescritos ao fim.
@@ -48,8 +50,8 @@
         predicado do /complementary-repos e as 2 rules de área (docs-first, kb-taxonomy, que têm
         `paths:` e custam 0 de always-on); dos hooks, o curation-nudge, o supplement-hint e o
         complementary-repo-guard. Não entrega /orchestrate, /max, /peers nem as posturas da
-        orquestração. São ~10k chars (~5k tokens) a menos de contexto always-on: ~19,2k tok no full
-        contra ~13,9k no mvp (tools/rules-budget.ps1, 2026-12-29, sem o ~/.claude de quem mede).
+        orquestração. São ~8k chars de rules a menos, e ~4,3k tokens a menos de contexto always-on:
+        ~15,6k tok no full contra ~11,3k no mvp (tools/rules-budget.ps1, 2026-12-31, sem o ~/.claude de quem mede).
   full  Tudo. Opt-in, para projeto que já sabe que vai viver sob SDD por muito tempo.
 
   POR QUE mvp É O DEFAULT: nas medições pareadas o full custou mais (+32,9% em 9 tarefas, +40% por
@@ -153,6 +155,12 @@ Write-Host '╚═════════════════════�
 $RepoRoot   = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
 $SourceRoot = Join-Path $RepoRoot 'templates\project-scaffold'
 $FrameworkVersion = Get-FrameworkVersion -RepoRoot $RepoRoot
+# Commit do framework (se o clone for um repo git); senão 'unknown'.
+$FrameworkCommit = 'unknown'
+if (Test-CommandExists 'git') {
+    $rev = git -C $RepoRoot rev-parse --short HEAD 2>$null
+    if ($LASTEXITCODE -eq 0 -and $rev) { $FrameworkCommit = $rev.Trim() }
+}
 
 if (-not (Test-Path -LiteralPath $SourceRoot -PathType Container)) {
     Write-Step FAIL "Scaffold não encontrado: $SourceRoot"
@@ -395,6 +403,9 @@ if ($Update) {
     # ForEach-Object e não @(...).Rel: sob Set-StrictMode -Latest, acessar .Rel numa coleção VAZIA lança.
     $script:ManifestSkip = @($upgrade | Where-Object { ($_.Action -eq 'hold' -or $_.Class -eq 'dispensado') -and -not $Force } | ForEach-Object { $_.Rel })
     $script:ManifestPrev = $manifest
+    # Avisado agora: esta versão do template vira o baseline do arquivo, e o mesmo conflito não volta.
+    $script:ManifestOffered = @{}
+    foreach ($p in $upgrade | Where-Object Class -eq 'conflito') { $script:ManifestOffered[$p.Rel] = $p.TemplateHash }
 
     $hold  = @($upgrade | Where-Object Action -eq 'hold')
     $write = @($upgrade | Where-Object { $_.Action -eq 'apply' -and $_.Class -ne 'merge' })
@@ -427,11 +438,21 @@ if ($Update) {
         Write-Step WARN 'NÃO serão tocados — você editou estes arquivos E o template também mudou:'
         foreach ($p in $holdConflito) { Write-Step WARN "  [$($p.Class)] $($p.Rel)" }
         if ($Force) { Write-Step WARN '-Force: serão SOBRESCRITOS mesmo assim (com backup .bak-*).' }
-        else { Write-Step INFO 'Compare à mão e reaplique o que quiser; ou use -Force para sobrescrever (com backup).' }
+        else {
+            Write-Step INFO 'Veja o que mudou e reaplique o que quiser; ou use -Force para sobrescrever (com backup):'
+            $oldCommit = if ($prev) { $prev.FrameworkCommit } else { 'unknown' }
+            # Sem prefixo [INFO]: a linha inteira se cola no terminal.
+            foreach ($p in $holdConflito) {
+                Write-Host "  $(Get-ScaffoldDiffCommand -Item $p -RepoRoot $RepoRoot -OldCommit $oldCommit -NewCommit $FrameworkCommit)"
+            }
+            if ($script:ManifestOffered.Count -gt 0) {
+                Write-Step INFO 'O aviso de [conflito] sai uma vez: depois deste -Update, só volta se o template mudar de novo.'
+            }
+        }
     }
     if ($holdCustomizado.Count -gt 0) {
         Write-Host ''
-        Write-Step OK 'PRESERVADOS — customização sua; o template não mudou, nada a reaplicar:'
+        Write-Step OK 'PRESERVADOS — customização sua; o template não mudou desde o último -Update, nada novo a reaplicar:'
         foreach ($p in $holdCustomizado) { Write-Step OK "  [customizado] $($p.Rel)" }
         if ($Force) { Write-Step WARN '-Force: serão SOBRESCRITOS mesmo assim (com backup .bak-*) — sua edição volta ao template.' }
     }
@@ -594,7 +615,7 @@ if ($ScaffoldProfile -eq 'mvp' -and -not $Check -and -not $DryRun -and @($Removi
 }
 
 # --- Perfil mvp: os DERIVADOS descrevem o projeto que o perfil entregou ---
-# O AGENT_MAP.md e o graph.json saem do template com o conteúdo do 'full', e a reescrita acima não os
+# O AGENT_MAP.md sai do template com o conteúdo do 'full', e a reescrita acima não os
 # alcança (um nó de mermaid não é link). Regenera pela fonte única (tools/resync.ps1, a mesma que o nudge
 # consulta), e SÓ o que já está no disco e diverge: artefato ausente é sinal de curadoria que o nudge trata
 # à parte (/curate).
@@ -603,7 +624,7 @@ if ($ScaffoldProfile -eq 'mvp' -and -not $Check -and -not $DryRun -and @($Removi
 if ($ScaffoldProfile -eq 'mvp' -and -not $Update -and -not $Check -and -not $DryRun -and @($RemovidosDoPerfil).Count -gt 0) {
     $resyncPs1 = Join-Path $PSScriptRoot '..\tools\resync.ps1'
     if (-not (Test-Path -LiteralPath $resyncPs1 -PathType Leaf)) {
-        Write-Step WARN 'perfil mvp: tools\resync.ps1 não encontrado — AGENT_MAP.md/graph.json seguem com o conteúdo do full; rode /sync-context no projeto'
+        Write-Step WARN 'perfil mvp: tools\resync.ps1 não encontrado — AGENT_MAP.md segue com o conteúdo do full; rode /sync-context no projeto'
         $summary.Warn++
     }
     else {
@@ -644,7 +665,8 @@ else {
         # Na CRIAÇÃO nada é preservado (escrevemos tudo) -> Skip vazio, sem baseline anterior.
         $mSkip = if ($Update) { $script:ManifestSkip } else { @() }
         $mPrev = if ($Update) { $script:ManifestPrev } else { $null }
-        $mContent = Get-ScaffoldManifestContent -Map $map -Previous $mPrev -Skip $mSkip
+        $mOffer = if ($Update) { $script:ManifestOffered } else { $null }
+        $mContent = Get-ScaffoldManifestContent -Map $map -Previous $mPrev -Skip $mSkip -Offered $mOffer
         $mDir = Split-Path -Parent $manifestFile
         if (-not (Test-Path -LiteralPath $mDir)) { New-Item -ItemType Directory -Path $mDir -Force | Out-Null }
         [System.IO.File]::WriteAllText($manifestFile, $mContent, [System.Text.UTF8Encoding]::new($false))
@@ -666,12 +688,7 @@ $versionFile = Join-Path $DestRoot '.claude\.scaffold-version'
 if ($Check)      { Write-Step INFO 'baseline: .claude\.scaffold-version (gerado)' }
 elseif ($DryRun) { Write-Step DRY  "escreve: .claude\.scaffold-version (template_version: $FrameworkVersion)" }
 else {
-    # Commit do framework (se o clone for um repo git); senão 'unknown'.
-    $commit = 'unknown'
-    if (Test-CommandExists 'git') {
-        $rev = git -C $RepoRoot rev-parse --short HEAD 2>$null
-        if ($LASTEXITCODE -eq 0 -and $rev) { $commit = $rev.Trim() }
-    }
+    $commit = $FrameworkCommit
     try {
         $content = Get-ScaffoldVersionContent -RepoRoot $RepoRoot -Commit $commit -Version $FrameworkVersion -Profile $ScaffoldProfile
         $vDir = Split-Path -Parent $versionFile
@@ -686,22 +703,16 @@ else {
     }
 }
 
-# --- -Update: a tabela de commands do CLAUDE.md preservado ainda bate? -----
-# O CLAUDE.md quase sempre cai em 'conflito' (o /setup e o /sync-context o editam) e é preservado inteiro,
-# inclusive a região `sync-context:start:commands`, que pode seguir anunciando command renomeado ou
-# retirado. Não reescrevemos a região: ela pode listar commands locais, e o /sync-context é o dono dela.
-# Aqui só dizemos, pelo nome, o que divergiu.
-$tableLintPs1 = Join-Path $RepoRoot 'tools\command-table-lint.ps1'
-$projClaudeMd = Join-Path $DestRoot 'CLAUDE.md'
-if ($Update -and -not $Check -and -not $DryRun -and
-    (Test-Path -LiteralPath $tableLintPs1 -PathType Leaf) -and
-    (Test-Path -LiteralPath $projClaudeMd -PathType Leaf)) {
-    . $tableLintPs1
-    $drift = @(Invoke-CommandTableLint -ClaudeMdPath $projClaudeMd -CommandsDir (Join-Path $DestRoot '.claude\commands') |
-            Where-Object { $_.Rule -in @('extra-in-table', 'missing-from-table') })
-    if ($drift.Count -gt 0) {
-        Write-Step WARN "CLAUDE.md: a tabela de commands não bate com .claude\commands\ ($($drift.Count) divergência(s)) — rode /sync-context no projeto"
-        foreach ($d in $drift) { Write-Step WARN "  $($d.Message)" }
+# --- -Update: CLAUDE.md e AGENTS.md preservados ainda combinam? -----------
+# Os dois quase sempre caem em 'conflito' (o /setup e o /sync-context os editam) e são preservados inteiros.
+if ($Update -and -not $Check -and -not $DryRun) {
+    $lerDoc = {
+        param([string]$Nome)
+        $p = Join-Path $DestRoot $Nome
+        if (Test-Path -LiteralPath $p -PathType Leaf) { Get-Content -LiteralPath $p -Raw -Encoding utf8 } else { '' }
+    }
+    foreach ($aviso in @(Get-ClaudeMdAdvice -ClaudeMd (& $lerDoc 'CLAUDE.md') -AgentsMd (& $lerDoc 'AGENTS.md'))) {
+        Write-Step WARN $aviso
         $summary.Warn++
     }
 }

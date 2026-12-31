@@ -45,7 +45,7 @@ O MAX usa as **tecnologias nativas no máximo** sem virar motor. Três regras de
 
 | Sinal do objetivo | Use | Por quê |
 |-------------------|-----|---------|
-| Poucas tasks **sequenciais com gate** / encadeamento dependente | **`/orchestrate`** ([`orchestration.md`](../rules/orchestration.md), `Agent` síncrono) | gate determinístico + re-invocação com feedback; o líder coleta cada `result` |
+| Poucas tasks **sequenciais com gate** / encadeamento dependente | **`/orchestrate`** ([`orchestration.md`](../rules/orchestration.md), `Agent`) | gate determinístico + re-invocação com feedback; o líder coleta cada `result` |
 | **Fan-out de N itens**, **pipeline** sobre uma work-list, ou **loop-until-dry/budget** | **emitir Workflow nativo** | paralelismo massivo + pipeline + `budget` + resume — ordens de grandeza mais potente |
 
 Regra de bolso: **≥ ~5 itens independentes** ou **multi-estágio sobre lista** ou **escala incerta** →
@@ -60,7 +60,7 @@ os sinais de escala da tabela acima. Ao ver `ultracode`:
   usuário **substitui** a regra de bolso.
 - A ausência da palavra **não** proíbe `Workflow`: a heurística de escala continua valendo. Esta seção é a
   **fonte única** da definição; [`orchestration.md`](../rules/orchestration.md) e
-  [`agent-routing.md`](../rules/agent-routing.md) só apontam para cá.
+  [`agent-routing-advanced.md`](agent-routing-advanced.md) só apontam para cá.
 
 Tarefa de codificação **regular** não precisa de painel de revisores, e Workflow **custa mais tokens**: a regra
 de bolso acima já filtra. Os padrões de script (fan-out, pipeline, verificação adversarial, loop-until-dry)
@@ -110,7 +110,7 @@ pesquisa, mapeamento). Fica **no loop principal** (onde o humano atende o `ask`/
 
 > **Repertório de suplementos (`/supplements`) é opt-in e por-disciplina.** Skills/plugins curados
 > (`tools/supplements.psd1`) instalados user-scoped sob `-ExtraPlugins -Themes` (ou `/supplements <tema>`):
-> `design` (impeccable/ui-ux-pro-max), `reporting` (visual-explainer), `data`, `security`, `docs`
+> `design` (ui-ux-pro-max), `reporting` (visual-explainer), `data`, `security`, `docs`
 > (gerador-de-manuais), `ai`, `meta`, `gamedev` (unity/unreal).
 > **Auto-surgem pela `description` da skill** só quando a tarefa é **daquela disciplina** — num projeto sem a
 > superfície (ex.: sem UI num projeto de dados) ficam **inertes**; não force tooling fora do domínio. Se não
@@ -138,9 +138,9 @@ um ao outro** (editar a mesma área, refazer trabalho). A postura (sem engine; o
 | **Você é um MAX e há outro MAX** | Trate como **divisão de trabalho**: anuncie seu escopo no `summary` (`/peers summary "MAX: refactor auth"`) e leia o do outro — dois mestres coordenados, não competindo pelo mesmo alvo. |
 | **Sem peers** | Siga normal (você está sozinho no projeto). |
 
-> É **leitura on-demand** (igual ao grafo): consulte o `/peers` **quando** for orquestrar — não despeje o
-> board no contexto always-on. O peer board é runtime/efêmero (`.claude/.cache/peers/`), **não** entra no
-> `graph.json` (estrutura curada, lifecycle diferente). Coordenação é **postura**, não trava.
+> É **leitura on-demand**: consulte o `/peers` **quando** for orquestrar — não despeje o
+> board no contexto always-on. O peer board é runtime/efêmero (`.claude/.cache/peers/`), nunca
+> versionado. Coordenação é **postura**, não trava.
 
 ## Custo — freio é o `budget` nativo do Workflow, não uma quota do MAX
 
@@ -164,24 +164,12 @@ não um pipeline de promoção.
 | **Promoção a `tools/`** | só pelo **ciclo SDD normal** (`/dev` ou fase de build) — com **Pester + lint + PR**. **Sem `/promote` atalho**, sem tool não-testada entrando em `tools/` |
 | **Nunca-destrutivo** | o efêmero **lê/calcula/gera-em-scratch**; ação mutadora/outward segue a fronteira (b)/(c) |
 
-## Hub do grafo — orquestrador-mestre, ápice permanente; MAX **ativa todas as conexões**
+## Hub — orquestrador-mestre, ápice permanente
 
-O **`:Hub`** (nó `max`) é o **orquestrador-mestre** e o **ápice permanente** do grafo: está **sempre** no
-`graph.json`, ligado a **todos** os agentes pela relação dedicada **`:ORCHESTRATES`** (distinta do peer
-`connects_to`). Qualquer agente que seja **nó válido** (`role`+`connects_to`, exigidos pelo `agent-lint`)
-**auto-adere** — adicionar um agente (base ou de domínio via `/audit-agents`) faz o hub alcançá-lo **sem
-editar lista**. **Ligar o MAX = operar como esse hub no máximo:** o líder amplifica o orquestrador-mestre
-que já está no grafo e **ativa todas as conexões** — delega a qualquer expert via `:ORCHESTRATES`
-(`/orchestrate`) e aciona o arsenal por gatilho. Detalhe em [`agent-routing.md`](../rules/agent-routing.md); o
-`Invoke-GraphExport -Cypher` exporta o hub p/ o neo4j sob demanda, se o volume justificar
-(servidor H4 adiado) — o dump não é artefato versionado.
-
-**Consumir o grafo unificado (H9):** ao montar o **pacote de contexto** de uma task, o hub **consulta o
-grafo unificado** (`.claude/agents/graph.json`, gerado por `/sync-context`) — não só `agente↔agente`, mas
-**`:USES_SKILL`** (que skill cada agente usa), **`:PRESUPPOSES`** (que skill um domínio exige) e
-**`:KbEntry`/`:IN_DOMAIN`** (que conhecimento existe no domínio). Assim o subagente recebe **o expert + a
-skill + a KB certos** do domínio, aterrado no grafo, não improvisado. **On-demand** (lido ao montar o
-pacote, não despejado no always-on; ver [`agent-routing.md`](../rules/agent-routing.md) §Consultar o grafo).
+**Ligar o MAX = operar como hub:** todo agente de `.claude/agents/` está ao seu alcance, inclusive os de
+domínio, sem lista a editar. Delegue a qualquer expert e acione o arsenal por gatilho. Como consultar as
+ligações e montar o pacote de cada task (expert, skill e KB do domínio):
+[`agent-routing-advanced.md`](agent-routing-advanced.md).
 
 ## O que NÃO fazer
 
@@ -197,4 +185,4 @@ pacote, não despejado no always-on; ver [`agent-routing.md`](../rules/agent-rou
 - **Não** inventar quota de orçamento: o freio é o `budget` nativo do Workflow, que vem do usuário.
 - **Não** promover script efêmero a `tools/` por atalho, nem versionar ou acumular scratch.
 - **Não** disparar fan-out às cegas havendo **peer ativo na mesma área** — consulte `/peers`, coordene/avise (H10).
-- **Não** pôr o peer board no `graph.json` nem no contexto always-on — é runtime/efêmero, lido on-demand.
+- **Não** pôr o peer board em arquivo versionado nem no contexto always-on — é runtime/efêmero, lido on-demand.

@@ -41,7 +41,7 @@ function Read-AgentFrontmatter {
         $val = $line.Substring($idx + 1).Trim()
         # Escalar YAML entre aspas: desembrulha, como um parser estrito faria. Sem isto, pôr aspas num
         # `description:` com `: ` no meio (a forma que passa em YAML estrito) vazaria as aspas para o
-        # graph.json e o AGENT_MAP, que são gerados daqui.
+        # AGENT_MAP e o graph.html, que são gerados daqui.
         if ($val.Length -ge 2 -and $val[0] -eq "'" -and $val[-1] -eq "'") { $val = $val.Substring(1, $val.Length - 2) -replace "''", "'" }
         elseif ($val.Length -ge 2 -and $val[0] -eq '"' -and $val[-1] -eq '"') { $val = $val.Substring(1, $val.Length - 2) -replace '\\"', '"' -replace '\\\\', '\' }
         if ($key) { $fm[$key] = $val }
@@ -349,6 +349,169 @@ function Get-AgentRelationalFindings {
     return $findings.ToArray()
 }
 
+function Get-AgentLinkGap {
+    <#
+    .SYNOPSIS  Diferença entre o connects_to e os agentes que o corpo cita. PURA.
+    .OUTPUTS   @{ Dead = declarado e não citado; Loose = citado e não declarado }
+    #>
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)][System.Collections.IDictionary]$Frontmatter,
+        [Parameter(Mandatory)][AllowEmptyString()][string]$Text,
+        [Parameter()][AllowNull()][string[]]$KnownNames
+    )
+    $self = if ($Frontmatter.Contains('name')) { [string]$Frontmatter['name'] } else { '' }
+    $declared = if ($Frontmatter.Contains('connects_to')) { @(ConvertFrom-InlineList -Value $Frontmatter['connects_to']) } else { @() }
+    $body = Get-AgentBody -Text $Text
+    $dead = [System.Collections.Generic.List[string]]::new(); $loose = [System.Collections.Generic.List[string]]::new()
+    foreach ($n in @($KnownNames | Where-Object { $_ -and $_ -ne $self } | Sort-Object -Unique)) {
+        $cited = Test-AgentCitation -Body $body -Name $n
+        if ($n -in $declared -and -not $cited) { $dead.Add($n) }
+        if ($n -notin $declared -and $cited) { $loose.Add($n) }
+    }
+    return @{ Dead = $dead.ToArray(); Loose = $loose.ToArray() }
+}
+
+function Get-AgentBody {
+    # PURA. O texto sem o frontmatter: é só isto que chega ao subagente.
+    param([Parameter(Mandatory)][AllowEmptyString()][string]$Text)
+    return [regex]::Replace($Text, '(?s)\A\uFEFF?---\r?\n.*?\r?\n---[ \t]*(\r?\n|\z)', '')
+}
+
+function Test-AgentCitation {
+    # PURA. Citação = nome entre crases ou `@nome`; nome solto em prosa pode ser palavra comum.
+    param([Parameter(Mandatory)][AllowEmptyString()][string]$Body, [Parameter(Mandatory)][string]$Name)
+    return $Body -cmatch ('(?:`@?|(?<![\w`])@)' + [regex]::Escape($Name) + '(?![\w-])')
+}
+
+function Repair-AgentHandoff {
+    <#
+    .SYNOPSIS  Faz toda ligação entre agentes chegar ao subagente: conserta os arquivos, sem apagar texto.
+    .DESCRIPTION
+        Declarada e não citada: acrescenta no fim da seção `## Saída` (ou do arquivo) uma linha de próximo
+        passo, com a primeira frase da description do agente de destino. Citada e não declarada: entra no
+        connects_to. Idempotente. Mantém BOM e fim de linha. -Check só diz o que mudaria.
+
+        Agente que veio do scaffold (está no `.scaffold-manifest`) fica de fora: editado aqui, viraria
+        "customizado" e deixaria de receber o `-Update`, que é quem o conserta. -IncludeScaffold o inclui.
+    .OUTPUTS   [pscustomobject[]] { Path; Added (corpo); Declared (cabeçalho) } dos arquivos que mudam
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][string]$Dir, [switch]$Check, [switch]$IncludeScaffold)
+
+    if (-not (Test-Path -LiteralPath $Dir -PathType Container)) { return }
+    $files = @(Get-ChildItem -LiteralPath $Dir -Filter '*.md' -File -Recurse |
+            Where-Object { $_.Name -ne 'AGENT_MAP.md' -and -not $_.Name.StartsWith('_') })
+    $fms = @{}; $about = @{}
+    foreach ($f in $files) {
+        $fm = Read-AgentFrontmatter -Path $f.FullName
+        if (-not $fm -or -not $fm.Contains('name') -or -not $fm['name']) { continue }
+        $fms[$f.FullName] = $fm
+        $d = if ($fm.Contains('description')) { ([string]$fm['description']).Trim().Trim('"', "'").Replace('`', '') } else { '' }
+        $d = [regex]::Match($d, '^.*?(?=\.(?:\s|$)|$)').Value
+        if ($d.Length -gt 110) { $d = ($d.Substring(0, 110) -replace '[\s,;:(]+\S*$', '').TrimEnd(',', ';', ':') + '…' }
+        $about[[string]$fm['name']] = $d
+    }
+
+    $manifest = Join-Path (Split-Path -Parent $Dir) '.scaffold-manifest'
+    $shipped = if (-not $IncludeScaffold -and (Test-Path -LiteralPath $manifest)) {
+        @(Get-Content -LiteralPath $manifest | ForEach-Object { if ($_ -match '\.claude[\\/]agents[\\/](?<rel>.+)$') { $Matches['rel'].Trim().Replace('\', '/') } })
+    } else { @() }
+
+    foreach ($f in $files) {
+        $rel = [System.IO.Path]::GetRelativePath((Resolve-Path -LiteralPath $Dir).Path, $f.FullName).Replace('\', '/')
+        if ($rel -in $shipped) { continue }
+        $fm = $fms[$f.FullName]
+        if (-not $fm -or -not $fm.Contains('connects_to')) { continue }
+        $bytes = [System.IO.File]::ReadAllBytes($f.FullName)
+        $bom = $bytes.Length -ge 3 -and $bytes[0] -eq 0xEF -and $bytes[1] -eq 0xBB -and $bytes[2] -eq 0xBF
+        $text = [System.IO.File]::ReadAllText($f.FullName)
+        $gap = Get-AgentLinkGap -Frontmatter $fm -Text $text -KnownNames @($about.Keys)
+        # Lista em várias linhas (`connects_to:` + `- x`) não se edita por regex: fica para o aviso do lint.
+        $rxField = [regex]'(?m)^connects_to:[ \t]*\[([^\]\r\n]*)\]'
+        $loose = @(if ($rxField.IsMatch($text)) { $gap.Loose })
+        $dead = @($gap.Dead)
+        if (-not $dead -and -not $loose) { continue }
+
+        $nl = if ($text.Contains("`r`n")) { "`r`n" } else { "`n" }
+        if ($loose) {
+            $all = @(@(ConvertFrom-InlineList -Value $fm['connects_to']) + $loose | Where-Object { $_ })
+            $text = $rxField.Replace($text, "connects_to: [$($all -join ', ')]", 1)
+        }
+        if ($dead) {
+            $to = @($dead | ForEach-Object { if ($about[$_]) { "``$_`` ($($about[$_]))" } else { "``$_``" } }) -join '; '
+            $line = "**Próximo passo:** feche o relatório dizendo qual destes agentes precisa rodar por causa do que você fez ou achou, e por quê, ou 'nenhum': $to."
+            $out = [regex]::Match($text, '(?ms)^##[ \t]+Saída\b.*?(?=^##[ \t]|\z)')
+            $at = if ($out.Success) { $out.Index + $out.Length } else { $text.Length }
+            $tail = $text.Substring($at)
+            $text = $text.Substring(0, $at).TrimEnd() + $nl + $nl + $line + $nl + $(if ($tail) { $nl + $tail })
+        }
+        if (-not $Check) { [System.IO.File]::WriteAllText($f.FullName, $text, [System.Text.UTF8Encoding]::new($bom)) }
+        [pscustomobject]@{ Path = $f.FullName; Added = $dead; Declared = $loose }
+    }
+}
+
+function Get-AgentHandoffFindings {
+    <#
+    .SYNOPSIS  Confere se o cabeçalho e o CORPO do agente dizem o mesmo sobre agentes e skills. PURA.
+    .DESCRIPTION
+        O subagente não recebe o próprio frontmatter: ligação que só está no `connects_to` ou no `skills_used`
+        não chega a quem deveria usá-la, e a que só está no corpo falta no mapa. Citação = nome entre crases
+        ou `@nome`. Um achado por regra e por agente, com todos os nomes. Sempre `warn`: agente de domínio
+        antigo não pode reprovar o /check do projeto.
+
+        handoff-not-in-body · handoff-not-declared : connects_to × agentes citados
+        handoff-to-unknown                         : o corpo encaminha para agente que não existe
+        skill-not-in-body · skill-not-declared     : skills_used × skills citadas (`skills` já chega
+                                                     carregada, então não precisa aparecer no corpo)
+    .OUTPUTS   finding[] (vazio = conforme)
+    #>
+    [CmdletBinding()]
+    param(
+        [Parameter()][AllowNull()][System.Collections.IDictionary]$Frontmatter,
+        [Parameter(Mandatory)][AllowEmptyString()][string]$Text,
+        [Parameter()][AllowNull()][string[]]$KnownNames,
+        [Parameter(Mandatory)][string]$Source,
+        # Skills de .claude/skills. $null = inventário indisponível: não confere as citadas sem declarar.
+        [Parameter()][AllowNull()][string[]]$ProjectSkills,
+        # Todo nome de skill conhecido (projeto + catálogo): não é agente faltando.
+        [Parameter()][AllowNull()][string[]]$KnownSkills
+    )
+
+    $findings = [System.Collections.Generic.List[object]]::new()
+    if ($null -eq $Frontmatter) { return $findings.ToArray() }
+
+    $field = { param($k) if ($Frontmatter.Contains($k)) { @(ConvertFrom-InlineList -Value $Frontmatter[$k]) } else { @() } }
+    $self = if ($Frontmatter.Contains('name')) { [string]$Frontmatter['name'] } else { '' }
+    $body = Get-AgentBody -Text $Text
+    $cites = { param($n) Test-AgentCitation -Body $body -Name $n }
+    $quote = { param($l) "'" + (@($l) -join "', '") + "'" }
+    $base = @{ Severity = 'warn'; Path = $Source }
+    $warn = { param($rule, $msg) $findings.Add((New-AgentFinding @base -Rule $rule -Message $msg)) }
+
+    $agents = @($KnownNames | Where-Object { $_ -and $_ -ne $self } | Sort-Object -Unique)
+    if ($Frontmatter.Contains('connects_to')) {
+        $gap = Get-AgentLinkGap -Frontmatter $Frontmatter -Text $Text -KnownNames $agents
+        $dead = $gap.Dead; $loose = $gap.Loose
+        if ($dead) { & $warn 'handoff-not-in-body' "connects_to declara $(& $quote $dead), mas o corpo não cita: o subagente não recebe o frontmatter. Conserte com Repair-AgentHandoff, ou tire a ligação" }
+        if ($loose) { & $warn 'handoff-not-declared' "o corpo encaminha para $(& $quote $loose), que falta no connects_to (o mapa não vê a ligação)" }
+    }
+
+    # Só frase de encaminhamento conta; sem "agente" na frente, o nome precisa ter hífen. `x-y` solto é CLI, branch, flag.
+    $rx = '(?i)(?:\bagente\s+`@?(?<n>[a-z][a-z0-9-]*)`|(?:\b(?:passe|passar|entregue|encaminhe|delegue)\b[^.`\n]{0,40}\b(?:ao|para\s+o)|\b(?:é|são|vai\s+para)\s+[do]o?)\s+`@?(?<n>[a-z][a-z0-9]*(?:-[a-z0-9]+)+)`)'
+    $builtin = @('general-purpose', 'explore', 'plan', 'claude', 'claude-code-guide')
+    $ghost = @([regex]::Matches($body, $rx) | ForEach-Object { $_.Groups['n'].Value } |
+            Where-Object { $_ -ne $self -and $_ -notin $agents -and $_ -notin $builtin -and $_ -notin @($KnownSkills) -and $_ -notin @($ProjectSkills) } | Sort-Object -Unique)
+    if ($ghost) { & $warn 'handoff-to-unknown' "o corpo encaminha para $(& $quote $ghost), que não é agente do projeto: quem receber o relatório não terá a quem chamar" }
+
+    $used = @(& $field 'skills_used')
+    $silent = @($used | Where-Object { -not (& $cites $_) })
+    if ($silent) { & $warn 'skill-not-in-body' "skills_used declara $(& $quote $silent), mas o corpo não cita: o subagente não fica sabendo. Diga no corpo quando usar, ou tire do campo" }
+    $undeclared = @(@($ProjectSkills) | Where-Object { $_ -and $_ -notin $used -and $_ -notin @(& $field 'skills') -and (& $cites $_) } | Sort-Object -Unique)
+    if ($undeclared) { & $warn 'skill-not-declared' "o corpo usa a skill $(& $quote $undeclared), que falta em skills/skills_used (o mapa não vê a ligação)" }
+    return $findings.ToArray()
+}
+
 function Format-AgentLintReport {
     [CmdletBinding()]
     param([Parameter()][AllowNull()][object[]]$Findings)
@@ -445,6 +608,7 @@ function Invoke-AgentLint {
         foreach ($x in (Get-AgentRelationalFindings -Frontmatter $fmMap[$src] -KnownNames $known -Source $src -KnownSkills $knownSkills)) {
             $findings.Add($x)
         }
+        foreach ($x in (Get-AgentHandoffFindings -Frontmatter $fmMap[$src] -Text $text -KnownNames $known -Source $src -ProjectSkills $localSkills -KnownSkills $knownSkills)) { $findings.Add($x) }
     }
     return $findings.ToArray()
 }

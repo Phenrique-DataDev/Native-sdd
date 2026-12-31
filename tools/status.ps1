@@ -454,7 +454,7 @@ function Get-NextStep {
 # --- I/O leitura: agrega as seções (fail-safe por seção) --------------------------------------
 function Get-StatusReport {
     <#
-    .OUTPUTS [pscustomobject] { Root; Curation; Features; Inbox; Backlog; Git; Memory; Staleness; Peers; NextStep }
+    .OUTPUTS [pscustomobject] { Root; Curation; Features; Inbox; Backlog; Git; Memory; Staleness; Peers; PeerTracking; NextStep }
     .NOTES  -SelfId (opcional): id desta sessão (anunciado pelo hook peer-heartbeat no SessionStart);
             marca/exclui a própria sessão na seção de peers. Read-only: NÃO poda stale (só filtra na exibição).
     #>
@@ -490,7 +490,9 @@ function Get-StatusReport {
     try { $staleness = Get-CurationStaleness -Root $Root } catch { Write-Verbose "staleness indisponível: $($_.Exception.Message)" }
 
     # Peers: sessões concorrentes ativas (H10). READ-ONLY -> só lê o board, NÃO poda stale.
+    # Sem o hook peer-heartbeat (perfil mvp) nada alimenta o quadro: vazio não prova que não há sessão.
     $peers = @()
+    $peerTracking = Test-Path -LiteralPath (Join-Path $Root '.claude/hooks/peer-heartbeat.ps1') -PathType Leaf
     try {
         . (Join-Path $PSScriptRoot 'peers.ps1')
         $peers = @(Get-PeerInventory -BoardDir (Resolve-PeerBoard -Root $Root) -SelfId $SelfId | Where-Object { -not $_.IsStale })
@@ -499,7 +501,7 @@ function Get-StatusReport {
 
     $report = [pscustomobject]@{
         Root = $Root; Curation = $curation; Features = $features; Inbox = $inbox; Backlog = $backlog
-        Git = $git; Memory = $memory; Staleness = $staleness; Peers = $peers; NextStep = $null
+        Git = $git; Memory = $memory; Staleness = $staleness; Peers = $peers; PeerTracking = $peerTracking; NextStep = $null
     }
     $report.NextStep = Get-NextStep -Report $report
     return $report
@@ -600,7 +602,10 @@ function Format-StatusReport {
     $peers = @()
     if ($Report -and (Get-PropOrNull $Report 'Peers')) { $peers = @($Report.Peers) }
     $others = @($peers | Where-Object { -not $_.IsSelf })
-    if ($others.Count -eq 0) {
+    if ($others.Count -eq 0 -and $Report -and (Get-PropOrNull $Report 'PeerTracking') -eq $false) {
+        # Projeto sem o hook que registra sessões: não afirma nada.
+    }
+    elseif ($others.Count -eq 0) {
         $lines.Add('  Peers     : nenhuma outra sessao ativa')
     }
     else {

@@ -33,16 +33,17 @@ harness. Reexporte depois de mexer nos commands: a fonte única é o `.claude/co
 | **SKILL.md sem BOM** | O parser do Codex faz `content.strip_prefix("---\n")`. **Medido:** com BOM, o frontmatter não é lido e **a skill some da sessão**. É o oposto da convenção deste repo (BOM sempre) — por isso está escrito no código e travado por teste |
 | **Bloco de degradação** | Command que usa `Agent`/`Workflow`/`Artifact` gera uma skill com aviso do que **não** existe no Codex, mandando executar o passo em vez de delegar. Melhor degradar declarando do que entregar instrução que o harness não cumpre |
 | **Caminho absoluto no `hooks.json`** | O Codex não tem `${CLAUDE_PROJECT_DIR}`. Moveu o projeto, reexporte |
+| **`hooks.json` sem BOM** | **Medido em 2026-12-31 (codex-cli 0.180.0):** com BOM, `failed to parse hooks config: expected value at line 1 column 1`, e **nenhum** hook do arquivo roda. O export gravava com BOM até essa data: projeto exportado antes precisa reexportar e aprovar os hooks |
+| **Guard com `-OnMatch deny`** | **Medido em 2026-12-31 (0.180.0):** `ask` no `PreToolUse` dá `unsupported permissionDecision:ask`, o hook sai como falho e **a edição é feita**. Com `deny`, ela é bloqueada e o motivo chega ao modelo |
 | **Só `description` e `hooks` no topo do `hooks.json`** | **Medido em 2026-10-10 (codex-cli 0.146.0):** qualquer outra chave de topo (o arquivo levava três `_comment*`) dá `unknown field`, e o Codex **recusa o arquivo inteiro**, deixando todo hook exportado inerte e sem aviso. As notas vão no `description`, e há teste travando isso |
 
 **O que o export NÃO entrega, e por quê (não é esquecimento):**
 
-- **Os hooks de `Write`/`Edit` ficam de fora.** O `curation-nudge` e o `complementary-repo-guard`
-  leem `tool_input.file_path`, e **o payload de edição de arquivo do Codex não foi medido** — o
-  sandbox de escrita do Windows foi removido do Codex (`-s workspace-write` cai para `read-only`) e
-  o caminho alternativo exige flag de bypass. Hook que lê campo que talvez não exista **degrada em
-  silêncio**, que é o modo de falha que o gate de confiança já cria uma vez. Só `SessionStart`
-  (medido) é emitido.
+- **Os hooks que o Claude Code roda a cada mensagem** (`UserPromptSubmit`: `curation-nudge`, `peer-heartbeat`,
+  `supplement-hint`). O payload foi medido e serve (`prompt`, `session_id`, `cwd`), mas a linha exportada não tem o
+  gate que evita subir o `pwsh` à toa. `curation-nudge` e `peer-heartbeat`, quando o projeto os tem, vão no `SessionStart`.
+- **O `complementary-repo-guard` num projeto sem repositório registrado.** Ele não teria o que proteger e subiria
+  um `pwsh` a cada chamada. Registrou o primeiro repositório: reexporte e aprove no `/hooks`.
 - **As `.claude/rules/` no Codex.** Lá elas seguem só pelo sumário de 1 linha no `AGENTS.md`. No
   Hermes vão inteiras no `.hermes.md` (seção abaixo). O Codex não foi medido com elas embutidas.
 
@@ -74,7 +75,7 @@ O formato atual do Codex é **TOML**, e o namespace dos roles é **global**.
 | **Colisão de `name` é silenciosa** | dois roles com `name = "code-reviewer"` em subpastas distintas → o Codex expõe **um só**, sem aviso | `name` sai **prefixado** com o slug do projeto. Sem isso, o 2º projeto scaffolded apagaria os agentes do 1º — e o nosso `explorer` colidiria com o **built-in** `explorer` do próprio Codex |
 | **O prefixo só protege se o slug preservar o nome** | só com o filtro `[^a-z0-9]+`, `Ação/` e `Aço/` gerariam **ambos** `a-o-`, e um projeto sobrescreveria o outro em silêncio | O slug **translitera** antes de filtrar (decomposição Unicode, sem code page). Nome que não folda para ASCII (CJK, cirílico) recebe sufixo do SHA-256 do nome original: ilegível, porém **único** — no namespace global, unicidade é o que não pode faltar |
 | **`deny_unknown_fields`** | um campo desconhecido descarta o **role inteiro** | Só `name`, `description`, `sandbox_mode`, `developer_instructions` são emitidos (travado em teste) |
-| **`sandbox_mode` ∈ `read-only`/`workspace-write`/`danger-full-access`** | a lista veio da mensagem de erro do Codex ao recusar valor inválido | Agente sem `Edit`/`Write` vira `read-only`; **`tools:` ausente vira `workspace-write`**, porque rebaixar quem escreve o faria falhar em silêncio |
+| **`sandbox_mode` ∈ `read-only`/`workspace-write`/`danger-full-access`** | a lista veio da mensagem de erro do Codex ao recusar valor inválido | Agente sem `Edit`/`Write` vira `read-only`; **`tools:` ausente vira `workspace-write`**, porque rebaixar quem escreve o faria falhar em silêncio. No Windows, `workspace-write` só grava com `windows.sandbox` configurado ([abaixo](#sandbox-no-windows)) |
 | **Não há equivalente do `tools:`** | `tools = "Read, Grep"` → `invalid type: string [...] expected struct ToolsToml`; o `[tools]` do Codex liga/desliga ferramenta **nativa** (shell, apply_patch, view_image, plan) | O allowlist vira **texto** nas instruções do role, com a degradação declarada |
 
 **Opt-in de propósito:** é o único export que escreve fora do projeto. Sem a flag, `RoleCount = 0`
@@ -86,6 +87,33 @@ função escrita no corpo do agente — as `developer_instructions` chegam ao mo
 
 **NÃO medido:** se `tools = { ... }` (a struct) dentro de um role surte efeito — campo desconhecido
 ali passa em silêncio, então a sonda de erro não decide.
+
+## Sandbox no Windows
+
+**Medido em 2026-12-31 (codex-cli 0.180.0, Windows 11 build 26300).** Sem `windows.sandbox` no
+`config.toml`, o `workspace-write` se comporta como `read-only`, sem erro que diga isso. Para um agente
+que escreve funcionar, ponha no `~/.codex/config.toml`:
+
+```toml
+[windows]
+sandbox = "mxc"
+```
+
+| `windows.sandbox` | `read-only` | `workspace-write` |
+|---|---|---|
+| ausente | lê; não grava; sem rede | **igual a `read-only`** |
+| `mxc` | lê; não grava; sem rede | grava na pasta do projeto e no `%TEMP%`; negado no resto; sem rede |
+| `unelevated` | lê; não grava; sem rede | travou: quatro comandos sem resposta em 25 s |
+| `elevated` | não medido | não medido: o setup pede administrador |
+
+- **Como:** `codex sandbox -- <comando>`, que não usa modelo nem cota, com o disco conferido depois. O
+  caso `mxc` foi repetido no `codex exec`: edição e shell gravaram dentro, e o shell foi negado fora.
+- **`codex exec` sem a chave** pede aprovação para cada ação e a recusa sozinho, com `exit 0`. O código
+  de saída não mostra que nada foi feito.
+- **`%TEMP%` é gravável por padrão.** Para fechar: `sandbox_workspace_write.exclude_tmpdir_env_var = true`.
+- **Rede:** `sandbox_workspace_write.network_access = true` abriu, medido com `curl.exe`.
+- **O MXC depende do Windows.** A [doc do Codex](https://developers.openai.com/codex/windows) pede Windows 11
+  24H2 (26100.9278) ou 25H2 (26200.9278) e manda usar `elevated` onde ele não existe.
 
 ## Instalação no Codex — o passo de confiança (não é opcional)
 
@@ -102,6 +130,20 @@ exemplo, faça **uma** das duas:
 > **A confiança é por hash do `command`.** Mudou a linha de comando (path do adapter, flag), o
 > status vira `Modified` e o hook **para de rodar** até ser reconfiado — mesma falha silenciosa.
 > Confira sempre com `/hooks`.
+
+## Edição de arquivo no Codex — payload medido
+
+**Medido em 2026-12-31 (codex-cli 0.180.0)**, com hook aprovado pelo `/hooks`, em cinco edições. `PreToolUse` e
+`PostToolUse` disparam com matcher `Write|Edit` ou `apply_patch`, e chegam assim (sessão e turno omitidos):
+
+```json
+{ "hook_event_name": "PreToolUse", "tool_name": "apply_patch", "cwd": "C:\\proj",
+  "tool_input": { "command": "*** Begin Patch\n*** Update File: a.txt\n*** Move to: pasta/b.txt\n@@\n ola\n*** End Patch" } }
+```
+
+- Uma chamada pode tocar vários arquivos: cada um tem o seu `*** Add File:`, `*** Update File:` ou `*** Delete File:`.
+- O caminho sai como o modelo escreveu, relativo ao `cwd` ou absoluto.
+- O `PostToolUse` acrescenta `tool_response`, em texto.
 
 ## Por que este documento existe
 
@@ -202,14 +244,14 @@ cada harness (ver §Procedência); nada aqui foi inventado — onde a doc não d
 | `hook_event_name` | `hook_event_name` | `hook_event_name` (campo comum a todo hook) + o **nome do evento em si** já seleciona a rota (`beforeShellExecution`/`preToolUse`/…) | `hook_event_name` (**idêntico** ao canônico) | **não existe como campo** — a rota é o **nome do hook registrado** (`tool.execute.before`/`tool.execute.after`); estrutural, não um valor de campo |
 | `tool_name` | `tool_name` | `preToolUse.tool_name` (`Shell`/`Read`/`Write`/`Task`…); em `beforeShellExecution` não há campo — o próprio evento já é "é um Shell" | `tool_name` (evento `PreToolUse`/`PostToolUse`; nome citado na doc, não detalhado por tool) | `input.tool` (ex.: `"bash"`) |
 | `tool_input.command` | `tool_input.command` | `beforeShellExecution.command` (evento dedicado a shell) OU `preToolUse.tool_input` (objeto, quando `tool_name="Shell"`) | `tool_input` (objeto; campo `.command` não citado literalmente na doc, mas o shape geral é `tool_name`+`tool_input` igual ao canônico) | `input.args.command` (quando `input.tool === "bash"`) |
-| `tool_input.file_path` | `tool_input.file_path` | `afterFileEdit.file_path` (evento dedicado; sem `permission`, é pós-fato) | _a verificar_ — doc não lista `file_path` explicitamente para `apply_patch` | `input.args.filePath` |
+| `tool_input.file_path` | `tool_input.file_path` | `afterFileEdit.file_path` (evento dedicado; sem `permission`, é pós-fato) | **não existe** na edição: `tool_name` é `apply_patch` e os caminhos vêm no texto do patch, em `tool_input.command` (medido, 0.180.0) | `input.args.filePath` |
 | `cwd` | `cwd` | `beforeShellExecution.cwd` / `preToolUse.cwd` | `cwd` (campo comum a todo hook, **idêntico** ao canônico) | **não é campo do evento** — disponível só no **contexto do plugin** (`directory`/`worktree`, passado 1x ao registrar, não por-chamada) |
 
 ### Saída — `forma canônica → forma nativa do harness`
 
 | Forma canônica | Claude Code (nativo) | Cursor | Codex | OpenCode |
 |----------------|----------------------|--------|-------|----------|
-| Decisão de permissão | `hookSpecificOutput.permissionDecision` (`allow\|ask\|deny`) | `permission` **top-level** (`"allow"\|"deny"\|"ask"` em `beforeShellExecution`; mas **`preToolUse` só aceita `allow\|deny`, sem `ask`** — diferença real de capacidade) | `hookSpecificOutput.permissionDecision` (`allow\|deny`) — **nome de campo idêntico** ao canônico; doc não mostra `ask` explícito para `PreToolUse` (usa `PermissionRequest` à parte para isso) | **não é campo de retorno** — o hook **lança exceção** (`throw`) para bloquear; ausência de exceção = allow implícito. Não há "ask" (binário allow/deny por design) |
+| Decisão de permissão | `hookSpecificOutput.permissionDecision` (`allow\|ask\|deny`) | `permission` **top-level** (`"allow"\|"deny"\|"ask"` em `beforeShellExecution`; mas **`preToolUse` só aceita `allow\|deny`, sem `ask`** — diferença real de capacidade) | `hookSpecificOutput.permissionDecision` (`allow\|deny`) — **nome de campo idêntico** ao canônico; `ask` **não é aceito** no `PreToolUse`: o hook falha e a ação segue (medido, 0.180.0) | **não é campo de retorno** — o hook **lança exceção** (`throw`) para bloquear; ausência de exceção = allow implícito. Não há "ask" (binário allow/deny por design) |
 | Contexto informativo | `hookSpecificOutput.additionalContext` | `postToolUse.additional_context` (snake_case, campo próprio — não aninhado em `hookSpecificOutput`) | `hookSpecificOutput.additionalContext` (**idêntico**) | _a verificar_ — não encontrado equivalente direto nos hooks `tool.execute.*`; pode exigir hook de `session`/`chat.message` separado |
 | Silêncio | `exit 0` sem stdout | stdout vazio + exit 0 = segue; exit code 2 = bloqueia (`deny` equivalente); outro código = **fail-open** (segue mesmo assim — diverge do fail-safe do Claude Code) | exit 0 com stdout vazio = sucesso (igual canônico) | não lançar erro = segue (é o "silêncio" do modelo imperativo) |
 

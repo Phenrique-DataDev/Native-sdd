@@ -25,7 +25,7 @@ com estado **resumível**. Sem engine: `invocar/aguardar/paralelizar/resume` é 
 
 ## Passo 0 — Medir o regime ANTES de qualquer leitura
 
-**Este passo vem antes de qualquer leitura de postura.** As duas posturas custam ~19.400 tokens e só
+**Este passo vem antes de qualquer leitura de postura.** As duas posturas custam ~12 mil tokens (estimado) e só
 servem se o regime não for `solo` — e `solo` é o desfecho comum, por construção do próprio predicado
 (em 11 sessões reais o fan-out não emergiu **nenhuma vez**). Medir custa uma função pura.
 
@@ -68,8 +68,8 @@ Os sinais são seus de observar, não de supor: `-Disciplines` sobre domínios d
    checkpoint humano, paralelismo, schema do STATE, destino (subagente × chat externo) **e a
    §*Modo mínimo*, que é o que os sufixos precisam**. A rule
    [`rules/orchestration.md`](../rules/orchestration.md) guarda só o **gatilho**; os invariantes estão na postura.
-2. [`.claude/postures/agent-routing-advanced.md`](../postures/agent-routing-advanced.md): o **grafo
-   unificado** (`:USES_SKILL`/`:PRESUPPOSES`/`:IN_DOMAIN`) e o **contrato de hub**, que permitem montar
+2. [`.claude/postures/agent-routing-advanced.md`](../postures/agent-routing-advanced.md): onde
+   buscar as **ligações** entre agentes, skills e KB e o **contrato de hub**, que permitem montar
    o pacote de contexto com o **expert + skill + KB certos** do domínio em vez de improvisar.
 
 **Se a postura de orquestração não existir, aborte** e diga isso: sem ela você estaria improvisando um

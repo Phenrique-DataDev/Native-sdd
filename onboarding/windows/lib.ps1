@@ -223,7 +223,7 @@ function Backup-File {
 # onboarding/tests/scaffold-higiene.Tests.ps1, que compara o disco com `git ls-files` e NÃO deve ser
 # afrouxado. Item novo aqui = acrescente à lista E confira por que o teste não bastou.
 $script:BaselineJunkPattern = @(
-    '.impeccable/hook.cache.json'   # cache de sessão do plugin impeccable (o que mordeu 2x)
+    '.impeccable/hook.cache.json'   # cache de plugin de terceiro que ainda pode estar na máquina (já vazou 2x)
     'node_modules/'                 # dependências JS
     '.venv/'                        # virtualenv Python
     'venv/'
@@ -1385,7 +1385,7 @@ function Test-ScaffoldRelInProfile {
 
     $r = $Rel -replace '\\', '/'
 
-    # Rules: só o núcleo. É o grosso da economia: ~10k chars (~5k tokens always-on), medido com
+    # Rules: só o núcleo. É o grosso da economia: ~8k chars (~3,8k tokens always-on), medido com
     # tools/rules-budget.ps1 e guardado por tools/tests/perfil-claims.Tests.ps1.
     if ($r -match '^\.claude/rules/(.+)$') {
         return ($script:MvpRulesKeep -contains $Matches[1])
@@ -1856,10 +1856,16 @@ function Get-ScaffoldManifestContent {
     # Hashear também o que acabou de ser preservado gravaria a customização do usuário como "foi isto que
     # entregamos", e o update SEGUINTE a sobrescreveria em silêncio. Regra: o manifest registra o que NÓS
     # escrevemos, nunca o que o usuário escreveu.
+    #
+    # -Offered (Rel -> hash do template): os que saíram como 'conflito' NESTA rodada. Já avisamos dessa versão
+    # do template, então ela vira o baseline: enquanto o template não mudar de novo, o arquivo é 'customizado',
+    # e não o mesmo conflito a cada -Update (UPDATE_REPETE_CONFLITO, 2026-12-31). Continua sendo hash do
+    # template, nunca do disco: a edição do usuário segue protegida.
     param(
         [Parameter(Mandatory)][AllowEmptyCollection()][object[]]$Map,
         [AllowNull()][hashtable]$Previous,
-        [string[]]$Skip = @()
+        [string[]]$Skip = @(),
+        [AllowNull()][hashtable]$Offered
     )
     # 5.1-SAFE de propósito: `[string[]]@($null)` devolve $null no 5.1 e um array no 7, e o ctor do
     # HashSet lança com $null. Construir vazio e popular no laço funciona nos dois e descarta entradas
@@ -1878,7 +1884,10 @@ function Get-ScaffoldManifestContent {
             # Preservado: mantém o baseline ANTIGO (se havia). Sem baseline anterior, fica FORA do
             # manifest — "não sei o que foi entregue aqui" segue sendo a verdade, e o arquivo
             # continua caindo em 'desconhecido' (preservado) até uma decisão humana.
-            if ($Previous -and $Previous.ContainsKey($item.Rel)) {
+            if ($Offered -and $Offered.ContainsKey($item.Rel)) {
+                $lines.Add("$($Offered[$item.Rel])  $($item.Rel)")
+            }
+            elseif ($Previous -and $Previous.ContainsKey($item.Rel)) {
                 $lines.Add("$($Previous[$item.Rel])  $($item.Rel)")
             }
             continue
@@ -1994,11 +2003,27 @@ function Get-ScaffoldGeneratedFile {
     # deriva os caminhos do próprio Get-ResyncPlan.
     return @(
         '.claude\agents\AGENT_MAP.md'
-        '.claude\agents\graph.json'
         '.claude\kb\_index.yaml'
         'docs\_index.md'
         '.claude\sdd\archive\_index.md'
     )
+}
+
+function Get-ClaudeMdAdvice {
+    # PURA. Mensagens do -Update sobre o CLAUDE.md preservado. Ele hoje só carrega o AGENTS.md; o projeto que
+    # o editou continua com a tabela de commands, que repete em toda sessão o que o Claude Code já injeta. O
+    # inverso também acontece: CLAUDE.md trocado e AGENTS.md preservado, sem a seção que mudou de arquivo.
+    # Só avisa: o texto é do projeto, e quem faz a troca é o /sync-context, com o ok do usuário.
+    param(
+        [AllowEmptyString()][AllowNull()][string]$ClaudeMd,
+        [AllowEmptyString()][AllowNull()][string]$AgentsMd
+    )
+    if ($ClaudeMd -match '<!--\s*sync-context:start:commands\s*-->') {
+        'CLAUDE.md: repete a lista de commands que o Claude Code já carrega em toda sessão — rode /sync-context no projeto para enxugar'
+    }
+    elseif ($AgentsMd -and $AgentsMd -notmatch '(?m)^## Específico do Claude Code') {
+        "AGENTS.md: falta a seção 'Específico do Claude Code', que saiu do CLAUDE.md — rode /sync-context no projeto para trazê-la"
+    }
 }
 
 function Get-ScaffoldRetiredGeneratedFile {
@@ -2008,6 +2033,7 @@ function Get-ScaffoldRetiredGeneratedFile {
     # ESTEVE em Get-ScaffoldGeneratedFile.
     return @(
         '.claude\agents\graph.cypher'
+        '.claude\agents\graph.json'     # 2026-12-31: a ligação mora no agente; graph.html é sob demanda
     )
 }
 
@@ -2034,7 +2060,8 @@ function Get-ScaffoldDeliveredBytes {
 function Get-ScaffoldUpgradePlan {
     # Classifica CADA arquivo do template para o destino. Read-only, determinístico (ordena por Rel).
     # -Manifest $null = projeto legado (sem baseline) -> tudo que difere cai em 'desconhecido'.
-    # Devolve { Rel; Class; Action } — Action: 'apply' (escreve), 'skip' (nada), 'hold' (humano).
+    # Devolve { Rel; Class; Action; Src; Dst; BaselineHash; TemplateHash } — Action: 'apply' (escreve),
+    # 'skip' (nada), 'hold' (humano).
     param(
         [Parameter(Mandatory)][string]$SourceRoot,
         [Parameter(Mandatory)][string]$DestRoot,
@@ -2114,9 +2141,57 @@ function Get-ScaffoldUpgradePlan {
             'desconhecido' { 'hold' }
             default        { 'hold' }   # classe nova sem action = fail-safe, não escreve
         }
-        [pscustomobject]@{ Rel = $item.Rel; Class = $class; Action = $action }
+        [pscustomobject]@{
+            Rel = $item.Rel; Class = $class; Action = $action
+            Src = $item.Src; Dst = $item.Dst; BaselineHash = $baseline; TemplateHash = $tplHash
+        }
     }
     return @($plan | Sort-Object Rel)
+}
+
+function Get-GitBlobSha256 {
+    # Hash (como Get-FileSha256) de um arquivo num commit do clone; $null se o commit ou o arquivo não existe
+    # lá. Lê o stdout em BYTES: o pipeline do PowerShell decodificaria o texto e mudaria o hash.
+    param([Parameter(Mandatory)][string]$RepoRoot, [Parameter(Mandatory)][string]$Commit, [Parameter(Mandatory)][string]$RelPath)
+    $psi = [System.Diagnostics.ProcessStartInfo]::new('git', "-C `"$($RepoRoot -replace '\\', '/')`" show `"${Commit}:$RelPath`"")
+    $psi.RedirectStandardOutput = $true; $psi.RedirectStandardError = $true; $psi.UseShellExecute = $false; $psi.CreateNoWindow = $true
+    try {
+        $p  = [System.Diagnostics.Process]::Start($psi)
+        $err = $p.StandardError.ReadToEndAsync()
+        $ms = [System.IO.MemoryStream]::new()
+        $p.StandardOutput.BaseStream.CopyTo($ms)
+        $p.WaitForExit(); $null = $err.Result
+        if ($p.ExitCode -ne 0) { return $null }
+        return (Get-BytesSha256 -Bytes $ms.ToArray())
+    }
+    catch { return $null }
+}
+
+function Get-ScaffoldDiffCommand {
+    # O comando que mostra o que o template mudou num arquivo em conflito, pronto para colar
+    # (UPDATE_SEM_COMANDO_DE_DIFF, 2026-12-31).
+    #
+    # 1ª escolha: `git diff <commit antigo> <novo>` no clone do framework, que mostra só a mudança do template.
+    # Vale apenas se o arquivo naquele commit é MESMO o que entregamos (hash = baseline): o commit do
+    # .scaffold-version avança a cada -Update e o baseline de um arquivo preservado podia ficar para trás, e um
+    # diff incompleto esconderia mudança. Cobre também zip, espelho e 'unknown', onde o commit não existe.
+    # 2ª: `git diff --no-index` entre o seu arquivo e o do template, que mistura a sua edição e nunca omite nada.
+    param(
+        [Parameter(Mandatory)][object]$Item,
+        [Parameter(Mandatory)][string]$RepoRoot,
+        [string]$OldCommit = 'unknown',
+        [string]$NewCommit = 'unknown'
+    )
+    $repo = ($RepoRoot -replace '\\', '/').TrimEnd('/')
+    $src  = $Item.Src -replace '\\', '/'
+    if ($src.StartsWith("$repo/", [System.StringComparison]::OrdinalIgnoreCase) -and $OldCommit -ne $NewCommit -and
+        $OldCommit -match '^[0-9a-f]{4,40}$' -and $NewCommit -match '^[0-9a-f]{4,40}$') {
+        $rel = $src.Substring($repo.Length + 1)
+        if ($Item.BaselineHash -and (Get-GitBlobSha256 -RepoRoot $repo -Commit $OldCommit -RelPath $rel) -eq $Item.BaselineHash) {
+            return "git -C `"$repo`" diff $OldCommit $NewCommit -- `"$rel`""
+        }
+    }
+    return "git diff --no-index -- `"$($Item.Dst -replace '\\', '/')`" `"$src`""
 }
 
 

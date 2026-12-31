@@ -1,7 +1,8 @@
-# Scratch efêmero do modo MAX (rules/max-mode.md, H8) e caches locais — nunca versionar.
+# Scratch efêmero e caches locais — nunca versionar.
 .cache/
-# Visão HTML do grafo (graph-export -Html) — view local opt-in, regenerável; não versionar.
+# Mapa do projeto (tools/graph-export.ps1): gerado sob demanda, não versionar.
 agents/graph.html
+agents/graph.cypher
 # Backups do -Update (.bak-<stamp>), gravados AO LADO do original para o diff ficar perto. Sem esta
 # linha eles entram no commit: cada release deixa mais uma copia quase identica de uma rule DENTRO
 # da pasta que o agente varre, e toda busca passa a ter resultado duplicado. Medido em 2026-09-19:

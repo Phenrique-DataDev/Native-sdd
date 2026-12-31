@@ -18,11 +18,9 @@
     NAO instalado por padrao e NAO chamado por nenhum command: e' opt-in de quem usa outro harness.
 
 .NOTES
-    Medido em 2026-08-04 (codex-cli 0.146.0), e o que NAO foi medido esta' declarado em
-    docs/HARNESS-CONTRACT.md: o payload de EDICAO DE ARQUIVO do Codex (tool_name/file_path) nao pode
-    ser medido nesta maquina -- o sandbox de escrita do Windows foi removido do Codex e o caminho
-    alternativo exige flag de bypass. Por isso `Get-CodexHooksConfig` so' emite os eventos com
-    payload MEDIDO (SessionStart, PreToolUse/Bash) e declara o resto como nao-verificado.
+    Medido em 2026-08-04 (codex-cli 0.146.0) e em 2026-12-31 (0.180.0: payload de edicao, `apply_patch`).
+    `Get-CodexHooksConfig` so' emite evento com payload medido; o que ficou de fora, e por que, esta' em
+    docs/HARNESS-CONTRACT.md.
 #>
 
 Set-StrictMode -Version Latest
@@ -264,16 +262,19 @@ function Get-CodexHooksConfig {
         O settings.json do Claude Code usa ${CLAUDE_PROJECT_DIR}, que NAO existe no Codex -- por isso
         os caminhos aqui sao absolutos, resolvidos na geracao. Mova o projeto => reexporte.
 
-        Emite SO os eventos cujo payload foi MEDIDO no codex-cli 0.146.0 (SessionStart; PreToolUse
-        com tool_name=Bash). Write/Edit ficam de fora com o porque escrito no proprio arquivo: o
-        payload de edicao nao pode ser medido nesta maquina, e hook que le um campo que talvez nao
-        exista degrada em silencio -- exatamente o modo de falha que o gate de confianca do Codex ja
-        cria uma vez.
+        Emite SO os eventos cujo payload foi MEDIDO: SessionStart e PreToolUse/Bash (codex-cli 0.146.0) e
+        PreToolUse/apply_patch (0.180.0, 2026-12-31). Hook que le um campo inexistente degrada em silencio.
+
+        O guard vai com `-OnMatch deny`: o Codex nao aceita "ask" no PreToolUse e deixa a edicao seguir.
+    .PARAMETER PreToolUseGuard
+        Guards de projeto para edicao e shell. O Export-CodexHarness so os passa quando ha repositorio
+        complementar registrado: sem registro o guard nao faz nada, e subiria um pwsh a cada chamada.
     #>
     [CmdletBinding()]
     param(
         [Parameter(Mandatory)][string]$ProjectRoot,
-        [Parameter(Mandatory)][AllowEmptyCollection()][string[]]$SessionStartHook
+        [Parameter(Mandatory)][AllowEmptyCollection()][string[]]$SessionStartHook,
+        [AllowEmptyCollection()][string[]]$PreToolUseGuard = @()
     )
     $raiz = ($ProjectRoot -replace '\\', '/').TrimEnd('/')
     # Aspas SO quando o caminho precisa: o Codex roda a linha por shell (cmd /C ou $SHELL -lc), que parte
@@ -289,8 +290,14 @@ function Get-CodexHooksConfig {
     $obj = [ordered]@{
         description = 'GERADO por tools/harness-export.ps1. Caminhos ABSOLUTOS: o Codex nao tem ${CLAUDE_PROJECT_DIR}. Moveu o projeto, reexporte. ' +
             'COPIAR NAO BASTA: o Codex gateia hook por confianca. Rode /hooks no Codex e confie, ou use --dangerously-bypass-hook-trust em automacao. A confianca e por HASH do command: mudou a linha, para de rodar. ' +
-            'So eventos de payload MEDIDO (SessionStart). PostToolUse/PreToolUse de Write|Edit ficaram de fora: o payload de edicao de arquivo do Codex nao foi verificado -- ver docs/HARNESS-CONTRACT.md. Hook que le campo inexistente degrada em silencio.'
+            'O guard de repositorio complementar (PreToolUse) so entra quando ha repositorio registrado: registrou o primeiro, reexporte e confie de novo.'
         hooks       = [ordered]@{ SessionStart = @([ordered]@{ hooks = @($hooks) }) }
+    }
+    if ($PreToolUseGuard.Count -gt 0) {
+        $guards = foreach ($h in $PreToolUseGuard) {
+            [ordered]@{ type = 'command'; command = "pwsh -NoProfile -File $q$raiz/.claude/hooks/$h$q -OnMatch deny" }
+        }
+        $obj.hooks['PreToolUse'] = @([ordered]@{ matcher = 'apply_patch|Bash'; hooks = @($guards) })
     }
     return ($obj | ConvertTo-Json -Depth 8)
 }
@@ -689,12 +696,18 @@ function Export-CodexHarness {
                 Where-Object { $_.BaseName -in @('curation-nudge', 'peer-heartbeat') } |
                 ForEach-Object { $_.Name })
     }
-    $hooksJson = Get-CodexHooksConfig -ProjectRoot $ProjectRoot -SessionStartHook $sessionStart
+    $guards = @('complementary-repo-guard.ps1' | Where-Object {
+            (Test-Path -LiteralPath (Join-Path $hookDir $_) -PathType Leaf) -and
+            (Test-Path -LiteralPath (Join-Path $ProjectRoot '.claude/complementary-repos.psd1') -PathType Leaf)
+        })
+    $hooksJson = Get-CodexHooksConfig -ProjectRoot $ProjectRoot -SessionStartHook $sessionStart -PreToolUseGuard $guards
     $hooksPath = Join-Path $ProjectRoot '.codex/hooks.json'
     if (-not $DryRun) {
         $pasta = Split-Path -Parent $hooksPath
         if (-not (Test-Path -LiteralPath $pasta)) { New-Item -ItemType Directory -Path $pasta -Force | Out-Null }
-        [System.IO.File]::WriteAllText($hooksPath, $hooksJson, (New-Object System.Text.UTF8Encoding $true))
+        # SEM BOM: com ele o Codex recusa o arquivo inteiro (`expected value at line 1 column 1`, medido no
+        # 0.180.0 em 2026-12-31) e nenhum hook exportado roda.
+        [System.IO.File]::WriteAllText($hooksPath, $hooksJson, (New-Object System.Text.UTF8Encoding $false))
     }
 
     # .hermes.md: o Hermes Agent le as mesmas .agents/skills/, mas so' um arquivo de contexto.
@@ -724,7 +737,7 @@ function Export-CodexHarness {
         SkillCount = $escritos.Count
         Skills     = $escritos
         HooksPath  = '.codex/hooks.json'
-        HookCount  = $sessionStart.Count
+        HookCount  = $sessionStart.Count + $guards.Count
         HermesPath = if ($hermesChars) { '.hermes.md' } else { $null }
         HermesChars = $hermesChars
         RoleCount  = if ($roles) { $roles.RoleCount } else { 0 }

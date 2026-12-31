@@ -17,27 +17,29 @@ escritas no pedido também não.
 1. Confirme o objetivo de `$ARGUMENTS` em 1 frase e os critérios de "pronto".
 2. Leia `project-context.md` para respeitar stack e convenções, e veja como o código vizinho faz. O que o
    projeto mantém junto (teste, documentação, controle de acesso) faz parte da tarefa. Leia também
-   `docs/combinados.md`, se existir: são as regras que o usuário já disse valerem para os próximos pedidos.
-   Pedido que contraria uma delas é lacuna do passo 3.
+   `docs/combinados.md`, se existir (seção *Todo pedido que muda código* do `workflow-sdd.md`). Pedido que
+   contraria uma linha dele é lacuna do passo 3.
 3. **Feche as lacunas antes do código.** Para o que o pedido não diz e muda o resultado (quem pode,
    limite, caso vazio ou repetido, dado que já existe, relatório ou total que já soma esse dado), procure a resposta no código, na documentação e
    em `.claude/sdd/`. Só o que continuar sem resposta e for caro de errar vira pergunta, em uma rodada só
    (`AskUserQuestion`, com a sua recomendação). O resto você decide e declara no passo 6. Se nada faltar,
    siga sem perguntar.
-4. Implemente de forma enxuta, em branch de trabalho. Regra que o usuário disse valer além deste pedido
-   ("todo relatório", "daqui pra frente") vai também para `docs/combinados.md`, criado na primeira: uma linha
-   com a data, sem perguntar e sem esperar a KB. Regra que mudou, corrija a linha dela. Suposição sua não entra.
+4. Implemente de forma enxuta, em branch de trabalho.
 5. **Verifique:** rode os comandos da seção `## Verificação` do `project-context.md` (lint, depois
    teste); mostre a saída real. Sem a seção ou sem teste declarado, diga que deduziu o comando, rode
-   o que deduziu e ofereça gravá-lo lá.
+   o que deduziu e ofereça gravá-lo lá. Depois **confira os combinados:** passe `docs/combinados.md` linha a linha
+   contra o que você fez, corrija o que faltou e registre as regras e suposições deste pedido, sem perguntar e sem
+   esperar a KB.
 6. Resuma o que mudou, os arquivos afetados e o que você decidiu sem estar no pedido.
 
 ## Trilha de manutenção
 
 Bug, upgrade, performance e refactor seguem o processo acima, com uma prova a mais **antes** da mudança:
 
-- **Bug:** reproduza e deixe um teste que falha pelo defeito; ele fica na suíte. Causa não óbvia → subagente
-  `debugger`.
+- **Bug:** reproduza pelos passos do relato e deixe um teste que falha pelo defeito; ele fica na suíte. Causa não
+  óbvia → subagente `debugger`. Teste verde não prova que o sintoma sumiu: depois da correção, **refaça os passos do
+  relato** e diga se ele sumiu, sumiu em parte ou continua. O que não deu para refazer sai como não refeito, com o
+  motivo. Relato que não é defeito termina sem mudança de código, com o que sustenta isso.
 - **Upgrade de dependência:** leia o changelog entre as duas versões e liste as quebras que atingem este
   código.
 - **Performance:** meça antes e depois com o mesmo comando; sem os dois números, não é melhoria.

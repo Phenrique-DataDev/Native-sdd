@@ -57,7 +57,8 @@ dado (`Test-ComplementaryRepoEntryValid`). O slug é derivado automaticamente
 
 Ao adicionar uma entrada só com `Url`, **não** clone imediatamente — o clone lazy acontece na
 **primeira consulta real** feita pela regra (`Resolve-ComplementaryRepoLocation`), não no momento
-do `add`. `list` mostra o status (`path OK` / `clonado em cache` / `pendente` / `órfão`) sem forçar
+do `add`. Se o projeto tem `.codex/hooks.json` e este é o **primeiro** repo registrado, avise: o guard só passa a
+valer no Codex depois de reexportar (`Export-CodexHarness`) e aprovar o hook no `/hooks`. `list` mostra o status (`path OK` / `clonado em cache` / `pendente` / `órfão`) sem forçar
 o clone.
 
 ---

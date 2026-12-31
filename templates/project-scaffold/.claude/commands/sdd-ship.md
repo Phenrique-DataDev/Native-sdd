@@ -31,11 +31,14 @@ Ele confere que todo `BUILD_REPORT` da feature em `reports/` está **✅ COMPLET
 ## Faça
 1. Gere `.claude/sdd/archive/<FEATURE>/SHIPPED_<YYYY-MM-DD>.md` pelo template
    `.claude/sdd/templates/SHIPPED_TEMPLATE.md`. A evidência de cada critério já está no BUILD_REPORT, que vai para
-   a mesma pasta: não a copie. A primeira frase do Resumo vira a linha do catálogo.
+   a mesma pasta: não a copie. A primeira frase do Resumo vira a linha do catálogo. Dor que o DEFINE marca como
+   suposta entra em *Recomendações para o futuro* como pendência: o uso que a confirmaria.
 2. **Mova** para `.claude/sdd/archive/<FEATURE>/` o que existir da feature:
    `features/{BRAINSTORM,DEFINE,DESIGN}_<FEATURE>.md` e **todos** os `reports/BUILD_REPORT_<FEATURE>*.md`
    (entrega em levas tem mais de um, com o nome que cada um já tem). O que fica em `reports/` é lido como build em
    andamento: o `/status` lista a feature como aberta e o `sdd-lint` reprova (`orphan-build-report`).
+   `Move-FeatureToArchive -Root . -Feature '<FEATURE>'`, do mesmo `ship-gate.ps1`, move tudo e corrige os links
+   relativos. Sem `$toolsRoot`, mova à mão e corrija os links que saíam de `reports/` e de `features/`.
 3. **Reindexar.** O `SHIPPED` novo já deixa o catálogo do archive defasado, e a feature pode ter mexido em command,
    rule ou agente. Cheque antes de agir:
 

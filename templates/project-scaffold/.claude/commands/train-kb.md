@@ -159,7 +159,7 @@ Para cada entrada da onda, escreva em
 ## Passo 6 — Fechar a onda e ressincronizar (fechar o ciclo na criação)
 
 Marque a onda como `status: done` no `.yaml`. Depois **normalize e ressincronize** os artefatos
-derivados na hora — entradas novas de KB deixam o índice (e o grafo) stale. Use o **driver one-shot**
+derivados na hora — entradas novas de KB deixam o índice stale. Use o **driver one-shot**
 (feature `auto-resync`), que regenera tudo de forma determinística e idempotente:
 
 ```text
@@ -167,8 +167,8 @@ derivados na hora — entradas novas de KB deixam o índice (e o grafo) stale. U
 . "$toolsRoot/resync.ps1" ; Invoke-Resync -ClaudeDir .claude -Write
 ```
 
-`Invoke-Resync -Write` regenera `.claude/kb/_index.yaml` (domínios/camadas/entradas), o
-`graph.json` (nós `:KbEntry`) e o `AGENT_MAP.md` — fonte única, escreve só o que mudou.
+`Invoke-Resync -Write` regenera `.claude/kb/_index.yaml` (domínios/camadas/entradas) e o
+`AGENT_MAP.md` — fonte única, escreve só o que mudou.
 **Não** edite o `_index.yaml` à mão. Sem o `$toolsRoot` (degradação), rode `/sync-context` ao final.
 **Sem backstop automático:** o `resync-lint` (staleness-lint) não roda no `check.ps1`/CI —
 rodar `/sync-context` após curar é responsabilidade de quem cura, não

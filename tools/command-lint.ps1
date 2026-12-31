@@ -241,8 +241,8 @@ function Get-MachineEffectFindings {
         Hoje sao `/supplements` e `/update-skills`, que escrevem em `~/.claude`; os demais escrevem
         dentro do repo, onde `git diff` reverte.
 
-        O agente continua sabendo que o command existe: o `CLAUDE.md` do scaffold lista todos numa
-        tabela always-on. O que sai e a capacidade de dispara-lo sozinho.
+        O agente continua sabendo que o command existe: o `AGENTS.md` do scaffold o nomeia como
+        excecao. O que sai e a capacidade de dispara-lo sozinho.
     .OUTPUTS  [pscustomobject[]] (vazio = conforme, ou command sem efeito de maquina declarado)
     #>
     [CmdletBinding()]

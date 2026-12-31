@@ -11,7 +11,7 @@ metadata:
 Mostra, **read-only**, um quadro do estado atual do projeto e **recomenda a próxima ação** — serve como
 ritual de início de sessão. Seções: **git** (branch/sujidade/sync/último commit), **curadoria**,
 **fase SDD em andamento**, **`inbox/` pendente**, **backlog** (a fila de trabalho do projeto,
-`BACKLOG.md`), **peers** (outras sessões ativas no projeto — H10),
+`BACKLOG.md`), **peers** (outras sessões ativas; só se o projeto tem o hook que as registra),
 **memória** (coerência da KB + auto-memória do Claude), **staleness da curadoria** e **▶ próximo passo
 recomendado**. Pull on-demand — diferente do `curation-nudge` (reativo, só staleness).
 
@@ -34,7 +34,7 @@ recomendado**. Pull on-demand — diferente do `curation-nudge` (reativo, só st
 # resolva $toolsRoot pela cascata (rules/tooling.md): relativo → $env:SDD_WORKFLOW_HOME → degradação
 if ($toolsRoot) {
     . "$toolsRoot/status.ps1"
-    # -SelfId = id desta sessão (do anúncio do peer-heartbeat no SessionStart, "sua sessão é '<id>'");
+    # -SelfId = id desta sessão (se foi anunciado no início: "sua sessão é '<id>'");
     # omita se não o tiver → a seção de peers lista todos os ativos sem marcar a própria.
     Format-StatusReport (Get-StatusReport -Root . -SelfId '<session_id desta sessão, se conhecido>')
 }

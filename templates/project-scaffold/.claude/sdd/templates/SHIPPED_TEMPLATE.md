@@ -16,4 +16,4 @@
 - **[pontual]** {armadilha ou decisão que só vale aqui}
 
 ## Recomendações para o futuro
-{dívida técnica e próximos passos, ou apague}
+{dívida técnica, próximos passos e, se a dor era suposta, o uso que a confirmaria, ou apague}

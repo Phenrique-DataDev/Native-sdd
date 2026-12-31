@@ -433,8 +433,8 @@ function Get-KbRelationalFindings {
         Verifica que cada id em 'related' resolve a uma entrada KB existente — espelha o
         'dangling-connection' do agent-lint (connects_to). PURA (recebe frontmatter + ids conhecidos).
     .DESCRIPTION
-        Escopo SÓ 'related' (refs cruzadas vivas; o H9 as exporta como aresta :RELATED_TO no
-        graph.json — um id solto = aresta pendente). NÃO valida consolidates/supersedes (apontam de
+        Escopo SÓ 'related' (refs cruzadas vivas; o H9 as desenha como aresta :RELATED_TO no
+        graph.html — um id solto = aresta pendente). NÃO valida consolidates/supersedes (apontam de
         propósito a entradas REMOVIDAS — é o rastro de proveniência do /reflect; dangling lá é
         esperado) nem promoted_from (feature-slugs, não ids). Severidade 'error' (integridade do grafo
         da KB). Camada à parte: NÃO toca Valid/Errors do Get-KbInventory.

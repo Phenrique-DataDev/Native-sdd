@@ -67,7 +67,7 @@ enforced_by: none                    # o que REPROVA sem esta prática: lista de
 ## Orçamento de tamanho (advisory)
 
 Cada entrada tem um **orçamento de tamanho sugerido** (chars do corpo) que mantém a KB enxuta e
-previsível em tokens — uma entrada entra **inteira** no contexto, e o hub do `/max` **injeta as
+previsível em tokens — uma entrada entra **inteira** no contexto, e quem delega **injeta as
 entradas do domínio** no pacote de cada task. É **advisory**: `tools/kb-lint.ps1` apenas **sinaliza**
 entradas acima (`OverBudget`) e **nunca** bloqueia nada (não altera `Valid`, gate ou CI).
 

@@ -32,28 +32,25 @@ graph TD
     %% Relações connects_to (peer)
     a_code_reviewer --> a_security_reviewer
     a_code_reviewer --> a_test_writer
-    a_debugger --> a_explorer
     a_debugger --> a_test_writer
     a_designer --> a_code_reviewer
     a_designer --> a_validator
-    a_documenter --> a_explorer
-    a_explorer --> a_code_reviewer
-    a_explorer --> a_debugger
     a_external_observer --> a_debugger
-    a_external_observer --> a_documenter
+    a_external_observer --> a_reverse_engineer
     a_external_observer --> a_security_reviewer
     a_external_observer --> a_validator
-    a_git_workflow --> a_code_reviewer
     a_git_workflow --> a_debugger
-    a_reverse_engineer --> a_debugger
     a_reverse_engineer --> a_documenter
     a_reverse_engineer --> a_external_observer
     a_reverse_engineer --> a_security_reviewer
     a_security_reviewer --> a_code_reviewer
+    a_security_reviewer --> a_git_workflow
     a_test_writer --> a_validator
     a_tracker --> a_external_observer
     a_tracker --> a_security_reviewer
     a_tracker --> a_validator
+    a_validator --> a_code_reviewer
+    a_validator --> a_debugger
     a_validator --> a_test_writer
 ```
 

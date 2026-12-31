@@ -91,7 +91,7 @@ também se a etapa falhar.
 
 G4 reflete o estado atual. **Conduza** o [`/sync-context`](sync-context.md)
 para **fechar o loop**: regenera `AGENT_MAP.md` + `kb/_index.yaml` e atualiza as regiões
-marcadas em `AGENTS.md`/`CLAUDE.md`. Confira você o `git diff` do
+marcadas em `AGENTS.md`. Confira você o `git diff` do
 que o G4 tocou: deve mostrar só índices e refs.
 
 ---

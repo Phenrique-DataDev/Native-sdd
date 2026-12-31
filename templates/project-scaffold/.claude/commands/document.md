@@ -5,18 +5,17 @@ argument-hint: "<o que documentar: módulo, decisão, acontecimento, runbook>"
 
 # /document — documentação humano×LLM (fora da KB)
 
-Gatilho **explícito em lote** para a postura `documentation.md` (o predicado vive na rule de mesmo nome). Produz/atualiza
-documentação em `docs/` que **não entra na KB**: doc de código/módulos, ADR, runbook/onboarding,
+Documentação **sob pedido, em lote**. Produz/atualiza documentação em `docs/` que **não entra na KB**: doc de código/módulos, ADR, runbook/onboarding,
 registro de acontecimentos, referência/notas.
 
-> Use quando quiser documentar **sob pedido** (um lote, uma área inteira). No dia a dia, a postura
-> **proativa** da rule já cobre o registro contínuo — este comando é o caminho explícito, mesma disciplina.
+> Use para documentar um lote ou uma área inteira. A disciplina é a mesma do subagent `documenter`.
 
 ## Antes de começar
 - **Pré-condição (sequência KB→docs):** o documenter atua **após o 1º `/train-kb`**. Se a KB ainda não foi
   treinada (`.claude/kb/_index.yaml` sem domínios / `.claude/kb/` vazia), **oriente a rodar `/train-kb`
   (ou `/curate`) primeiro** — a curadoria vem antes da documentação. Sob pedido explícito, prossiga avisando.
-- Leia `.claude/postures/documentation.md` (Proativo seguro) e `project-context.md`.
+- [`.claude/postures/documentation.md`](../postures/documentation.md): leia antes de escrever (§*Proativo seguro*).
+- Leia `project-context.md`.
 - Identifique o alvo em `$ARGUMENTS` (o quê documentar) e leia o **código/artefatos reais** correspondentes.
 
 ## Execução
@@ -36,7 +35,7 @@ registro de acontecimentos, referência/notas.
    qualquer sobrescrita **não** são aplicadas: devolva o plano + diff no relatório final, marcado
    *"não aplicado — precisa de aprovação"*. Diga no relatório o que foi gravado e o que ficou de fora.
 5. **Reindexar:** rode `/sync-context` para regenerar `docs/_index.md` e o ponteiro — é o catálogo
-   que a busca por significado lê (ver [`semantic-search.md`](../rules/semantic-search.md)).
+   que a busca por significado lê (ver [Busca por significado](../postures/semantic-search.md)).
 
 ## Regras
 - **Nunca escreve na KB** (`.claude/kb/`) — isto é documentação humano×LLM, fora dela. A KB tem seu próprio

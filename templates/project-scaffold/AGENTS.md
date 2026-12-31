@@ -1,8 +1,7 @@
 ﻿# AGENTS.md
 
 Contrato operacional **canônico** para qualquer agente de IA neste repositório — Claude
-Code, Codex, Cursor e afins. Ferramentas específicas (ex.: [`CLAUDE.md`](CLAUDE.md))
-**apontam para este arquivo** e só adicionam o que é particular delas.
+Code, Codex, Cursor e afins. O [`CLAUDE.md`](CLAUDE.md) só carrega este arquivo: instrução nova entra aqui.
 
 > Precedência: regras de **projeto** (este arquivo + `.claude/rules/`) vencem as
 > configurações globais do agente em caso de conflito.
@@ -29,7 +28,7 @@ quando não há decisão de arquitetura. Detalhes em
 
 Brainstorm → Define → Design → Build → Ship; os artefatos de cada fase estão no mapa de `workflow-sdd.md`.
 
-> No **Claude Code**, cada fase tem um slash command dedicado — ver [`CLAUDE.md`](CLAUDE.md).
+> No **Claude Code**, cada fase tem um command: `/brainstorm`, `/define`, `/spec`, `/build` e `/sdd-ship`.
 > Em outras ferramentas, execute a fase manualmente seguindo o template correspondente em
 > `.claude/sdd/templates/` (no Codex, há export das skills: ver o `README.md`).
 
@@ -40,7 +39,7 @@ Brainstorm → Define → Design → Build → Ship; os artefatos de cada fase e
 - [`cli-first.md`](.claude/rules/cli-first.md) — verificar CLIs antes de implementar na mão
 - [`docs-first.md`](.claude/rules/docs-first.md) — doc atual (context7) antes da memória ao escrever na KB; condicional, carrega ao ler `.claude/kb/`
 - [`tooling.md`](.claude/rules/tooling.md) — resolver a camada `tools/` (`$toolsRoot`) antes de dot-source
-- [`agent-routing.md`](.claude/rules/agent-routing.md) — a quem delegar: catálogo de experts + política de modelo
+- [`agent-routing.md`](.claude/rules/agent-routing.md) — quando delegar + política de modelo
 - [`orchestration.md`](.claude/rules/orchestration.md) — **predicado**: o trabalho pede regime `completo`? protocolo em `postures/`
 - [`artifact-first.md`](.claude/rules/artifact-first.md) — **predicado**: ≥2 variantes caras de refazer? protocolo na skill `decision-preview`
 - [`semantic-search.md`](.claude/rules/semantic-search.md) — **predicado**: pergunta é paráfrase sobre prosa? catálogo primeiro; disciplina em `postures/`
@@ -76,9 +75,15 @@ backlog**: vazio é o resultado, não um problema.
 
 Documentação humano×LLM que **não entra na KB** (doc de código, ADR, runbook, registros de
 acontecimentos, notas) vive em **`docs/`** — índice em [`docs/_index.md`](docs/_index.md) (gerado por
-`/sync-context`). Disciplina em [`.claude/rules/documentation.md`](.claude/rules/documentation.md);
-produzida pelo subagent `documenter` (proativo) ou por `/document`. Distinta da KB (`.claude/kb/`,
-curada/agente-facing) e do `inbox/` (insumo que chega).
+`/sync-context`). Quem escreve é o subagent `documenter` ou o `/document`; a disciplina está neles.
+Distinta da KB (`.claude/kb/`, curada/agente-facing) e do `inbox/` (insumo que chega).
+
+### Achar o que já foi decidido ou feito
+
+Pergunta como "onde decidimos X?" ou "qual trabalho fez Y?": a primeira ação é `Read` de
+`.claude/sdd/archive/_index.md` e `docs/_index.md`, **não `Grep`**: a pergunta raramente usa as palavras do
+texto. Escolha a linha de mesmo significado e abra o arquivo antes de citar. Nenhuma serve?
+`.claude/postures/semantic-search.md`.
 
 ## Domínios da KB
 
@@ -90,12 +95,23 @@ _(vazio — povoado por `/train-kb` e indexado por `/sync-context`; ver `.claude
 
 Use subagents quando uma tarefa for **independente e focada** o suficiente para se
 beneficiar de contexto próprio (investigação, testes, exploração). Quando não há subagent
-dedicado, a lógica da fase é **auto-contida**.
+dedicado, a lógica da fase é **auto-contida**. Relatório que indica outro agente: chame-o com o que o
+primeiro achou, ou diga ao usuário que falta esse passo.
 
-- Catálogo genérico de **experts de papel** em [`.claude/agents/`](.claude/agents/). Roteamento e gatilhos:
-  [`.claude/rules/agent-routing.md`](.claude/rules/agent-routing.md); mapa de relações (gerado) em
+- Catálogo genérico de **experts de papel** em [`.claude/agents/`](.claude/agents/); mapa de relações (gerado) em
   [`.claude/agents/AGENT_MAP.md`](.claude/agents/AGENT_MAP.md).
 - Agentes **de domínio** não vêm no scaffold — surgem na curadoria (`/audit-agents`).
+
+## Específico do Claude Code
+
+- **Dispare os commands você mesmo**, com `Skill(skill: "define")`; não peça ao usuário que digite. **Exceções**,
+  que só ele roda e você sugere: `/supplements` (instala skills e plugins por tema), `/update-skills` (atualiza
+  as skills instaladas), `/simulate`, `/reflect` e `/learn`.
+- Antes de um command que escreve, arquiva ou custa (`/build`, `/sdd-ship`, `/train-kb`, `/iterate`), diga o
+  que vai rodar e por quê. Os read-only (`/status`, `/check`, `/doubt`) vão direto. Disparar não é pular fase.
+- Skill do usuário com o mesmo nome vence o command. Se o conteúdo devolvido não for o deste projeto, leia
+  `.claude/commands/<nome>.md` e siga esse arquivo.
+- `@nome-do-agente` na mensagem: invoque esse subagente com o resto dela como tarefa.
 
 ## Convenções
 

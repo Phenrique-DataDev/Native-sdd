@@ -14,6 +14,8 @@
                                   segmentos do /sdd-ship (`Resolve-ReportOwnerKey`): `F_LEVA2` é de F,
                                   `FZ` não.
       - Test-ShipReady        : junta as três provas e devolve { Ready; Failures; Warnings; Verifier }.
+      - Move-FeatureToArchive : leva os documentos da feature para `archive/<FEATURE>/` e corrige os links
+                                relativos deles (SHIP_QUEBRA_LINKS, 2026-12-31).
 
     Reusa: `Get-CoverageMapFindings` (sdd-lint.ps1), `Get-VerificationCommand` e `Get-VerifierResult`
     (iterate.ps1, que traz verification.ps1). Compatível com PowerShell 7+.
@@ -163,5 +165,82 @@ function Test-ShipReady {
         Failures = @($failures)
         Warnings = @($warnings)
         Verifier = $verifier
+    }
+}
+
+function Update-RelativeLink {
+    <#
+    .SYNOPSIS
+        Refaz os links markdown relativos de um texto que muda de pasta. Só mexe no link que resolvia na
+        pasta antiga e deixaria de resolver na nova: externo, âncora pura, placeholder (`<FEATURE>`), link já
+        quebrado e o que está dentro de cerca de código ficam como estão.
+    .PARAMETER Moved
+        Caminho completo antigo -> novo, dos arquivos que mudam junto.
+    .OUTPUTS
+        [string]
+    #>
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)][AllowEmptyString()][string]$Text,
+        [Parameter(Mandatory)][string]$FromDir,
+        [Parameter(Mandatory)][string]$ToDir,
+        [hashtable]$Moved = @{}
+    )
+    $fence = $false
+    $out = foreach ($line in ($Text -split '(?<=\n)')) {
+        if ($line -match '^\s*(```|~~~)') { $fence = -not $fence; $line; continue }
+        if ($fence) { $line; continue }
+        # De trás para a frente: trocar um link não desloca a posição dos que faltam.
+        foreach ($m in @([regex]::Matches($line, '(?<=\]\()[^)\s]+') | Sort-Object Index -Descending)) {
+            if ($m.Value -match '^([a-z][a-z0-9+.-]*:|#|/|\\)' -or $m.Value -match '[<>]') { continue }
+            $path, $anchor = $m.Value -split '#', 2
+            $rel = [uri]::UnescapeDataString($path)
+            $old = [System.IO.Path]::GetFullPath([System.IO.Path]::Combine($FromDir, $rel))
+            $new = if ($Moved.ContainsKey($old)) { $Moved[$old] } elseif (Test-Path -LiteralPath $old) { $old } else { continue }
+            if ([System.IO.Path]::GetFullPath([System.IO.Path]::Combine($ToDir, $rel)) -eq $new) { continue }
+            $link = [System.IO.Path]::GetRelativePath($ToDir, $new).Replace('\', '/').Replace(' ', '%20')
+            if ($anchor) { $link += "#$anchor" }
+            $line = $line.Remove($m.Index, $m.Length).Insert($m.Index, $link)
+        }
+        $line
+    }
+    return (@($out) -join '')
+}
+
+function Move-FeatureToArchive {
+    <#
+    .SYNOPSIS
+        Move `features/{BRAINSTORM,DEFINE,DESIGN}_<FEATURE>.md` e todos os BUILD_REPORT da feature para
+        `.claude/sdd/archive/<FEATURE>/`, com os links relativos corrigidos. Se algum destino já existe,
+        lança antes de mover qualquer arquivo.
+    .OUTPUTS
+        [string[]] caminhos novos (vazio = nada a mover)
+    #>
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)][string]$Root,
+        [Parameter(Mandatory)][string]$Feature
+    )
+    $sdd  = Join-Path (Resolve-Path -LiteralPath $Root).ProviderPath '.claude' 'sdd'
+    $dest = Join-Path $sdd 'archive' $Feature
+    $docs = @('BRAINSTORM', 'DEFINE', 'DESIGN' | ForEach-Object { Join-Path $sdd 'features' "${_}_$Feature.md" } |
+            Where-Object { Test-Path -LiteralPath $_ -PathType Leaf })
+    $docs += @(Get-FeatureBuildReports -Root $Root -Feature $Feature | ForEach-Object { (Resolve-Path -LiteralPath $_).ProviderPath })
+    if ($docs.Count -eq 0) { return @() }
+
+    $moved = @{}
+    foreach ($d in $docs) { $moved[$d] = Join-Path $dest (Split-Path -Leaf $d) }
+    $busy = @($moved.Values | Where-Object { Test-Path -LiteralPath $_ })
+    if ($busy.Count -gt 0) { throw "já existe em archive/${Feature}: $(($busy | ForEach-Object { Split-Path -Leaf $_ }) -join ', '). Nada foi movido." }
+
+    New-Item -ItemType Directory -Path $dest -Force | Out-Null
+    foreach ($d in $docs) {
+        $bytes = [System.IO.File]::ReadAllBytes($d)
+        $bom   = $bytes.Length -ge 3 -and $bytes[0] -eq 0xEF -and $bytes[1] -eq 0xBB -and $bytes[2] -eq 0xBF
+        $text  = [System.IO.File]::ReadAllText($d)
+        $fixed = Update-RelativeLink -Text $text -FromDir (Split-Path -Parent $d) -ToDir $dest -Moved $moved
+        Move-Item -LiteralPath $d -Destination $moved[$d]
+        if ($fixed -cne $text) { [System.IO.File]::WriteAllText($moved[$d], $fixed, [System.Text.UTF8Encoding]::new($bom)) }
+        $moved[$d]
     }
 }

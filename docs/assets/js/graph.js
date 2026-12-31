@@ -376,7 +376,7 @@
 
   // Na visão geral, o rótulo de uma skill das laterais sai para o lado de fora do anel: embaixo
   // do nó, ele encostava no do agente vizinho do anel de dentro (`test-writer` ×
-  // `visual-explainer`, `external-observer` × `impeccable`, `security-reviewer` ×
+  // `visual-explainer`, `security-reviewer` ×
   // `page-to-markdown`, medido com 12 agentes). No drill-down volta para baixo do nó.
   function ajustarRotulo(n, p, geral) {
     var lb = rotuloEls[n.id];

@@ -1,6 +1,6 @@
 ﻿<#
 .SYNOPSIS
-    Staleness-lint dos artefatos derivados: acusa quando AGENT_MAP.md, graph.json ou
+    Staleness-lint dos artefatos derivados: acusa quando AGENT_MAP.md ou
     kb/_index.yaml COMMITADOS divergem do estado ao vivo.
 
     Roda no check.ps1 sobre o scaffold (~0,1 s, 0 bytes escritos): sem ele, um AGENT_MAP.md commitado
@@ -14,7 +14,6 @@
     Casca fina sobre o driver (resync.ps1): roda `Invoke-Resync -Check` (gera em memória, não escreve)
     e mapeia cada DriftResult{InSync=$false} → finding `error` `stale-<key>`:
       - stale-map        : AGENT_MAP.md diverge (ou ausente).
-      - stale-graph      : graph.json diverge (ou está ausente).
       - stale-kb-index   : kb/_index.yaml diverge (ou ausente).
       - stale-docs-index : docs/_index.md diverge (ou ausente).
       - stale-archive-index : .claude/sdd/archive/_index.md diverge (ou ausente).
@@ -29,7 +28,7 @@ Set-StrictMode -Version Latest
 . (Join-Path $PSScriptRoot 'resync.ps1')   # Invoke-Resync, Get-ResyncPlan
 
 # Mapa estável Key -> regra do finding.
-$script:ResyncRuleFor = @{ 'map' = 'stale-map'; 'graph' = 'stale-graph'; 'kb-index' = 'stale-kb-index'; 'docs-index' = 'stale-docs-index'; 'archive-index' = 'stale-archive-index' }
+$script:ResyncRuleFor = @{ 'map' = 'stale-map'; 'kb-index' = 'stale-kb-index'; 'docs-index' = 'stale-docs-index'; 'archive-index' = 'stale-archive-index' }
 
 function New-ResyncFinding {
     [CmdletBinding()]

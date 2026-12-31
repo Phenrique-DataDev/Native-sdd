@@ -38,8 +38,8 @@ relevante, ignore o registro e siga o trabalho normal. Postura opt-in, não alwa
 - O hook `complementary-repo-guard` (`PreToolUse`, matcher `Write|Edit|Bash|PowerShell`) pede
   confirmação (`ask`, nunca bloqueia sozinho) se um `Write`/`Edit` mirar um caminho protegido, ou
   se um comando de shell escrever ali: redirecionamento (`>`/`>>`), `tee`/`cp`/`mv`/`rm`/`touch`/`mkdir`
-  e os cmdlets equivalentes, `sed -i`/`perl -i` e git que muda o repositório (também via `cd` ou
-  `git -C`). Ler passa. É o backstop determinístico, não a única defesa: escrita por script
+  e os cmdlets equivalentes, `sed -i`/`perl -i` e git que muda o repositório (também via `cd`,
+  `git -C` ou `bash -c`). Ler passa, e texto entre aspas ou em heredoc não conta como comando. É o backstop determinístico, não a única defesa: escrita por script
   (`python -c`, `node -e`) ou com caminho em variável não é vista, e a disciplina desta regra cobre
   esse caso.
 - Se identificar algo que "deveria mudar" no repo complementar, **não mexa por aqui** — no

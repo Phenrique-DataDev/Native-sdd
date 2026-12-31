@@ -24,8 +24,8 @@ metadata:
   O resto do corpo é literal: mudança de método sobe para o upstream, não é editada aqui.
 
   SEM `disable-model-invocation` (upstream o declara): medido em 2026-08-28 (CLI 2.1.251, com
-  controle positivo) que o campo faz o harness RECUSAR `Skill(...)` vindo de command — e o
-  `/orchestrate` chama esta skill no seu handoff externo.
+  controle positivo) que o campo faz o harness RECUSAR `Skill(...)` vindo de command — e há
+  command do scaffold que chama esta skill no handoff externo.
 -->
 
 Write a handoff document summarising the current conversation so a fresh agent can continue the work. Save to `.claude/.cache/handoff/HANDOFF_<slug>_<YYYY-MM-DD>.md` (already gitignored) - not the OS temp directory.
@@ -55,9 +55,7 @@ têm algo **viajando**:
 **Nada viajando → não é handoff.** Mesma sessão, mesmo diretório, fim de fase: o artefato da fase
 (`DEFINE`/`DESIGN`/`BUILD_REPORT`) já é a passagem, e compactar resolve o resto.
 
-**No ciclo SDD deste projeto:** o [`/orchestrate`](../../commands/orchestrate.md) chama esta skill
-quando emite **handoff externo** (plano grande/independente, ou troca de chat) — antes ele apenas
-avisava o humano *"rode em novo chat"* e nada acompanhava a instrução.
+- [`/orchestrate`](../../commands/orchestrate.md) chama esta skill quando emite **handoff externo** (plano grande, ou troca de chat).
 
 ## Chamada direta e rotas vizinhas
 
@@ -66,7 +64,6 @@ Sem argumento, escreva o documento para *"continuar de onde parei"* e diga isso 
 invente um objetivo que o usuário não declarou.
 
 Não é handoff:
-- Coordenar com outra sessão **ativa no mesmo projeto** → `/peers` (se o perfil o entregar), que é
-  presença e recado, não documento.
+- [`/peers`](../../commands/peers.md) é presença e recado entre sessões **ativas no mesmo projeto**, não documento.
 - Encerrar uma feature → [`/sdd-ship`](../../commands/sdd-ship.md): o `SHIPPED` é o registro do que fechou,
   não do que segue.

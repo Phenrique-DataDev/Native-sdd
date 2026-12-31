@@ -33,7 +33,6 @@ tmp/
 graph.html
 testResults.xml
 
-# Cache de sessão do plugin impeccable (copy-edit). NUNCA deve vazar para o template distribuído:
+# Cache de plugin de terceiro. NUNCA deve vazar para o template distribuído:
 # o new-project copia do DISCO, então lixo aqui nasce dentro de todo projeto novo (v0.8.23).
-# Só o CACHE — `.impeccable/config.json` (as regras de detecção confirmadas) é versionado de propósito.
-.impeccable/hook.cache.json
+.impeccable/

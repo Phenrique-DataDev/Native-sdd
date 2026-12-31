@@ -4,8 +4,7 @@
     .claude/rules/.
 
 .DESCRIPTION
-    Funcoes PURAS (texto + listas, sem tocar disco) + um I/O fino. Mesmo molde do
-    tools/command-table-lint.ps1 -- e existe pela MESMA razao, num bloco que ninguem vigiava.
+    Funcoes PURAS (texto + listas, sem tocar disco) + um I/O fino.
 
     POR QUE EXISTE (o dano que o motivou, 2026-08-22): a lista
     `<!-- sync-context:start:rules -->` do `templates/project-scaffold/AGENTS.md` estava com
@@ -16,7 +15,7 @@
     .claude/rules/". Uma das rules invisiveis era a `orchestration.md`, que carrega o gate de
     regime.
 
-    O drift durou porque o bloco nao tinha mecanismo: `AGENT_MAP.md`, `graph.json` e
+    O drift durou porque o bloco nao tinha mecanismo: `AGENT_MAP.md` e
     `_index.yaml` sao regenerados por `Invoke-Resync` e travados pelo `resync-lint`; este bloco e'
     preenchido pelo AGENTE, por instrucao em prosa no command. Regra sem mecanismo.
 
@@ -31,7 +30,7 @@
 
     O que e' AVISO (warn, NAO bloqueia):
       - list-row-too-long  : a descricao passa do orcamento de ~12 palavras que o /sync-context
-        prescreve. Warn e nao error pelo mesmo argumento do command-table-lint: "~12" e'
+        prescreve. Warn e nao error porque "~12" e'
         aproximado, e reprovar por uma palavra seria arbitrario.
 
     O que NAO e' violacao: ordem das linhas, e o texto da descricao.

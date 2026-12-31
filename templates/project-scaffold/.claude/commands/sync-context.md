@@ -35,10 +35,10 @@ usuário se nada foi curado ainda (talvez ele queira rodar `/audit-agents` / `/t
 
 ```text
 # resolva $toolsRoot pela cascata (rules/tooling.md): relativo → $env:SDD_WORKFLOW_HOME → degradação
-. "$toolsRoot/resync.ps1"   # Invoke-Resync — reusa Build-AgentMap/Build-KbIndex/Invoke-GraphExport
+. "$toolsRoot/resync.ps1"   # Invoke-Resync — reusa Build-AgentMap/Build-KbIndex
 ```
 
-A regeneração dos **5 artefatos derivados** (mapa + grafo + índice-KB + índice-docs + catálogo do
+A regeneração dos **4 artefatos derivados** (mapa + índice-KB + índice-docs + catálogo do
 archive) é do
 **`Invoke-Resync`** (feature `auto-resync`) — a **mesma** função que a criação
 (`/audit-agents`·`/train-kb`·`/skill-gap`) chama ao fechar o ciclo. Não refie os geradores à mão
@@ -49,27 +49,28 @@ aqui; o driver é a **fonte única**.
 ## Passo 2 — Regenerar os artefatos derivados (100% gerados)
 
 `Invoke-Resync -ClaudeDir .claude -Write` → regenera, de forma **determinística** e **idempotente**
-(2× = mesmos bytes; nós/entradas ordenados, **LF**, UTF-8 sem BOM), os cinco:
+(2× = mesmos bytes; nós/entradas ordenados, **LF**, UTF-8 sem BOM), os quatro:
 
 | Artefato | O que é |
 |----------|---------|
 | `.claude/agents/AGENT_MAP.md` | grafo **Mermaid** humano dos agentes de núcleo/domínio e das relações entre eles, com `accTitle`/`accDescr`; os slash commands vêm listados em texto abaixo do grafo (ordenados) |
-| `.claude/agents/graph.json` | o **grafo unificado** (**H9**): agentes (`role`/`connects_to`) **+ KB** (`:KbEntry`, `:IN_DOMAIN`) **+ skills** (`:Skill`/`:PRESUPPOSES`) **+ domínios** (`:Domain`) **+ `:USES_SKILL`** **+ o `:Hub`** orquestrador-mestre (`:ORCHESTRATES` a todos — o **ápice**). JSON p/ consulta |
 | `.claude/kb/_index.yaml` | domínios da KB (ordenados): `layer`/`entries`/`unverified`. KB vazia → `domains: {}` |
 | `docs/_index.md` | índice das docs de `docs/` (link + título por `.md`, ordenado por path; itens `_`-prefixados fora). Sem docs → placeholder. É o alvo do ponteiro do [`AGENTS.md`](../../AGENTS.md) §*Documentação do projeto* |
-| `.claude/sdd/archive/_index.md` | **catálogo do archive**: uma linha por feature (link + título + resumo do `SHIPPED_*`, senão do `DEFINE_*`). É o que a busca por significado lê primeiro ([`semantic-search.md`](../rules/semantic-search.md)). Archive vazio → placeholder |
+| `.claude/sdd/archive/_index.md` | **catálogo do archive**: uma linha por feature (link + título + resumo do `SHIPPED_*`, senão do `DEFINE_*`). É o que a busca por significado lê primeiro ([Busca por significado](../postures/semantic-search.md)). Archive vazio → placeholder |
 
-O `AGENT_MAP.md` (humano) e o grafo (máquina) saem do **mesmo estado curado**, sempre em sincronia —
-`Invoke-Resync` só escreve o que **divergiu** (`-Write` é idempotente). São **100% gerados** — não editar à mão.
+`Invoke-Resync` só escreve o que **divergiu**. São **100% gerados**: não editar à mão.
 
-**Escopo do artefato commitado = project-scope** (determinístico/portável). Skills **global-scoped**
-(`~/.claude/skills`, por-máquina) **não** entram no commitado — `Invoke-GraphExport -IncludeGlobal` dá a
-visão local "cérebro completo" **on-demand** (**não** versionar).
+**Antes do resync, faça as ligações chegarem aos agentes:** `Repair-AgentHandoff -Dir .claude/agents` (já
+carregado pelo `resync.ps1`). O subagente não recebe o próprio frontmatter, então `connects_to` que o corpo
+não cita não vale nada. A função acrescenta ao corpo a linha de próximo passo e completa o `connects_to`;
+não apaga texto, e agente do scaffold fica para o `-Update`. Diga ao usuário quais arquivos mudaram. Com
+`--dry-run`, passe `-Check`.
 
-**Ver o grafo (sem servidor):** `Invoke-GraphExport -Html` gera `graph.html` — página **interativa**
-(arrastar/zoom/clicar) que abre no navegador, **sem neo4j** e **offline** (o vis-network vem
-embutido de `tools/vendor/`, não de CDN — medido: zero requisição externa). **Opt-in** e **gitignored** (view
-regenerável). Dump Cypher p/ neo4j **não** é artefato versionado: `Invoke-GraphExport -Cypher` o escreve sob demanda.
+**Ver o projeto num mapa interativo (opcional):** `. "$toolsRoot/graph-export.ps1"; Invoke-GraphExport -Open`
+lê agentes, skills e KB na hora, grava `.claude/agents/graph.html` e abre no navegador. A página é um
+arquivo só, funciona offline e não vai para o git. Nela dá para buscar, abrir a ficha de cada item,
+isolar a vizinhança e traçar o caminho entre dois itens. Extras: `-IncludeGlobal` soma as skills de
+`~/.claude/skills`; `-Cypher` grava um dump para o neo4j.
 
 Com `--dry-run`, passe `-Check` no lugar de `-Write` (não escreve; devolve o **drift** por artefato).
 
@@ -82,7 +83,6 @@ Use `Update-MarkedRegion` para preencher **apenas** o conteúdo entre os marcado
 
 | Doc | Região (`NAME`) | Conteúdo |
 |-----|-----------------|----------|
-| `CLAUDE.md` | `commands` | tabela de `/commands` (nome + propósito, **1 linha curta cada**) |
 | `AGENTS.md` | `rules` | lista de `rules/*.md` (**1 linha curta cada** — ver orçamento abaixo); rule com `paths:` **diz a área** (ex.: *"só em `migrations/`"*) |
 | `AGENTS.md` | `kb` | domínios da KB por camada (de `_index.yaml`) |
 
@@ -102,6 +102,18 @@ Para ela, a linha diz **onde** vale, e isso basta.
 
 > Mantenha as descrições em **uma linha** (~370 tok o bloco inteiro): caprichar aqui é **encurtar**.
 
+### `CLAUDE.md` de versão antiga
+
+O `CLAUDE.md` do projeto só carrega o `AGENTS.md`. Se ele ainda tem a região `sync-context:start:commands`, veio
+de uma versão anterior e repete, em toda sessão, a lista de commands que o Claude Code já carrega. Mostre ao
+usuário o que sairia e o que mudaria de arquivo, e troque **só com o ok dele**:
+
+1. `AGENTS.md` sem a seção `## Específico do Claude Code`: copie-a de
+   `$toolsRoot/../templates/project-scaffold/AGENTS.md`, antes de `## Convenções`. Faltando só essa seção, faça só isto.
+2. O que o **projeto** escreveu no `CLAUDE.md` vai para o `AGENTS.md` sem mudar o texto. O que veio do scaffold
+   (tabela de commands, *Slash commands*, *Regras auto-carregadas*, *Skills*, *Menção*) sai.
+3. O `CLAUDE.md` fica igual ao de `$toolsRoot/../templates/project-scaffold/CLAUDE.md`.
+
 ---
 
 ## Passo 4 — `--dry-run`
@@ -116,9 +128,10 @@ artefato) e apenas **liste** o que mudaria nos ponteiros — sem salvar. Útil p
 ```text
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 SYNC-CONTEXT — {NOME_PROJETO}
-AGENT_MAP.md: {atualizado|sem mudança}   grafo (json/cypher): {atualizado|sem mudança}
+AGENT_MAP.md: {atualizado|sem mudança}
 kb/_index.yaml: {atualizado|sem mudança}
-Ponteiros: commands {…} · rules {…} · kb {…}
+Ponteiros: rules {…} · kb {…}
+CLAUDE.md: {só carrega o AGENTS.md|enxugado|antigo, aguardando ok}
 → Confira: git diff  (deve mostrar só índices/refs)
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 ```
@@ -129,8 +142,9 @@ Ponteiros: commands {…} · rules {…} · kb {…}
 
 - **Idempotência:** rodar 2× sobre o mesmo estado → `git diff` **vazio** (saída determinística,
   sem timestamps no conteúdo gerado).
-- **Nunca** escrever fora das regiões marcadas nem fora dos arquivos gerados.
-- Os artefatos gerados (`AGENT_MAP.md`, `graph.json`, `_index.yaml`) são **100%
-  derivados** do estado curado — não editar à mão (`graph.*` saem em **LF**; a determinismo deles é
-  o que mantém o `git diff` vazio na 2ª passada).
+- **Nunca** escrever fora das regiões marcadas nem fora dos arquivos gerados. Única exceção: a troca do
+  `CLAUDE.md` antigo, com o ok do usuário.
+- Os artefatos gerados (`AGENT_MAP.md`, `_index.yaml`, `_index.md`) são **100%
+  derivados** do estado curado — não editar à mão (saem em **LF**: é o que mantém o `git diff` vazio na
+  2ª passada).
 - O comando **não** orquestra a curadoria (isso é o **G1**); ele só reflete o estado atual.

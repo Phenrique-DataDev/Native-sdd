@@ -9,10 +9,10 @@ Martela uma **meta verificável por máquina** até o sinal objetivo passar — 
 RE-RODAR / PARAR` — **só na classe segura** (determinística + reversível), em **sandbox (`worktree`)**,
 com **circuit-breakers** e a **fronteira mutador/outward intacta**. Sem engine: o **motor é o
 `Workflow` nativo**; o **verificador é o `Test-TaskGate` reusado**
-([`orchestration.md`](../rules/orchestration.md)).
+(`tools/orchestrate.ps1`).
 
-> Distinto do `/orchestrate` (DAG de tasks com `MaxAttempts=2`): aqui é **uma** meta martelada
-> **budget-bounded** num worktree.
+> Aqui é **uma** meta martelada **budget-bounded** num worktree, e não uma lista de tasks com
+> dependências (`MaxAttempts=2`).
 >
 > **Este command é a fonte única da postura** — não há rule sempre-ativa correspondente. O protocolo
 > inteiro está aqui e carrega **sob demanda**.
@@ -24,7 +24,7 @@ com **circuit-breakers** e a **fronteira mutador/outward intacta**. Sem engine: 
 O agente é *"deterministicamente medíocre num mundo indeterminístico"*: ruim por iteração, mas
 **centenas de voltas × feedback verificável → convergem para a spec**. A potência inteira vem do
 **sinal objetivo**: *"a saída é verificável por máquina? então faça loop"* — **sem** sinal,
-persistência só **acelera o erro**. Por isso o `/orchestrate` limita `MaxAttempts=2` no caso geral;
+persistência só **acelera o erro**. Por isso o caso geral limita a 2 tentativas (`MaxAttempts=2`);
 aqui **relaxamos esse teto** — mas **só** na classe segura, e a segurança vem de **elegibilidade +
 sandbox + circuit-breakers**, não de soltar guardas.
 
@@ -84,7 +84,7 @@ $elig = Test-IterateEligible -Goal "<meta>" -Paths @(<globs que a meta toca>)
 ```
 
 `Eligible = $false` → **STOP**: avise *"classe `$($elig.Class)` não entra no auto-loop — use o fluxo
-normal (`/simulate` + humano para schema/IaC/dados; `/orchestrate` ou o loop principal para outward)"*.
+normal (`/simulate` + humano para schema/IaC/dados; o loop principal para outward)"*.
 **Não** abre loop.
 
 ---
@@ -155,13 +155,14 @@ Format-IterateReport -State $state
 
 ## Regras
 
-- **Nunca** muta fora do worktree; **nunca** `push`/PR/schema/IaC/dados no auto-loop (fronteira
-  [`max-mode`](../postures/max-mode.md) b/c, herdada — **fonte única**, não recopiar).
+- **Nunca** muta fora do worktree; **nunca** `push`/PR/schema/IaC/dados no auto-loop: ação
+  irreversível ou que sai da máquina é do humano.
+- [`max-mode.md`](../postures/max-mode.md) b/c é a **fonte única** dessa fronteira; não recopiar.
 - Sem sinal verificável → **degrada**; nunca loop cego (persistência sem verificação acelera o erro).
 - Veredito do **toolchain** (`Get-VerifierResult`), nunca auto-report do modelo.
 - Stop-logic (`max_iter`/`budget`/stuck) no controller, **não** editável pelo agente durante o laço.
 - **Nunca auto-merge** ao final — apresente o diff; aplicar é decisão humana.
-- **Não** relaxe o `MaxAttempts` **fora** da classe elegível — o teto de 2 do `/orchestrate` vale lá.
+- **Não** relaxe o `MaxAttempts` **fora** da classe elegível — lá vale o teto de 2.
 - **Não** comece num objetivo grande/vago — parta do critério mais simples e amplie após ver 1 rodada
   convergir ("começar complexo demais" é o erro mais comum em loop).
 - **Não** force o `/iterate` para objetivo fora da classe segura só porque "parece" um loop — use o

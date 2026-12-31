@@ -567,8 +567,8 @@ function Get-ManifestFileHash {
     .SYNOPSIS
         SHA-256 de um arquivo do jeito que o .scaffold-manifest grava: texto (sem NUL nos primeiros
         8k) tem CRLF -> LF antes do hash. Espelha Get-BytesSha256/Test-BinaryContent do
-        onboarding/windows/lib.ps1; o hash bruto dava falso Conflict no graph.json, que o merge de
-        .json regrava com CRLF.
+        onboarding/windows/lib.ps1; o hash bruto dava falso Conflict em .json, que o merge
+        regrava com CRLF.
     #>
     [CmdletBinding()]
     param([Parameter(Mandatory)][string]$Path)

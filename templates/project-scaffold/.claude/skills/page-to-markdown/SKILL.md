@@ -1,6 +1,6 @@
 ---
 name: page-to-markdown
-description: Fetch a web page and return clean, LLM-ready Markdown using only native tools — no external binary to install. Tries WebFetch first (built-in, zero setup); escalates to claude-in-chrome browser automation when the page needs real JS rendering or blocks simple fetches (anti-scraping/bot detection). Use whenever asked to convert a URL into Markdown, pull external reference content, or save a page for later reading. Not for library/framework documentation (use context7) or investigative black-box analysis (use the external-observer agent).
+description: "Converts a web page into clean Markdown with native tools: WebFetch first, browser automation when the page needs JS or blocks fetches. Use to turn a URL into Markdown or save a page for later. Not for library docs (use context7) or black-box analysis (use the external-observer agent)."
 argument-hint: "<url> [caminho de saída]"
 metadata:
   maintained_by: native-sdd (internal — authored in-repo, not vendored from a third party)

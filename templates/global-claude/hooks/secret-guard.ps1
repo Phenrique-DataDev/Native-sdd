@@ -599,7 +599,7 @@ function Invoke-ShellEvent {
 }
 
 # --- I/O (read-only): git com prazo ------------------------------------------------------------
-# Orcamento do guard inteiro. O hook tem timeout de 15 s, e hook que estoura libera o comando em
+# Orcamento do guard inteiro. O hook tem timeout de 120 s, e hook que estoura libera o comando em
 # silencio: aqui o prazo vence antes e vira "ask". A variavel so consegue encurtar (testes).
 $script:GuardBudgetMs = 6000
 $script:EmptyTree = '4b825dc642cb6eb9a060e54bf8d69288fbee4904'

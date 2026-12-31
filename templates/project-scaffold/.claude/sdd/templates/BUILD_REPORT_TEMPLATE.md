@@ -46,7 +46,7 @@
 ```
 
 ## Desvios e pendências
-{o que mudou em relação ao especificado e por quê; o que ficou bloqueado — ou apague}
+{o que mudou em relação ao especificado e por quê; o que ficou no código sem ninguém ter pedido; o que ficou bloqueado — ou apague}
 
 ## Status final
 
