@@ -64,33 +64,20 @@ para pular o gate já vem refutada no próprio artefato. As duas seções são u
 (não mais verificada por lint automático), aplicada onde há gate real — não em todo
 command/agent.
 
-## Retrato de contexto always-on (G8)
+## Contexto sempre ativo
 
-O Claude Code **auto-carrega as rules de `.claude/rules/`** como contexto **sempre-ativo** — junto de
-`CLAUDE.md`/`AGENTS.md` —, **exceto** as que declaram `paths:` no frontmatter, que só entram quando o
-modelo lê um arquivo da área (no scaffold: `docs-first.md` e `kb-taxonomy.md`). Cada rule sem `paths:`
-é, portanto, **imposto permanente de token** na inicialização de toda sessão; o custo **cresce a cada nova postura** que vira
-rule. Para que esse custo não fique invisível, `tools/rules-budget.ps1` **mede** o footprint always-on
-(chars→tokens; o arquivo inteiro, código incluso, porque é assim que o harness o injeta; em `CLAUDE.md`
-sem os comentários HTML de bloco, que a doc diz que saem) e imprime o **total absoluto
-+ ranking por-arquivo** (maior→menor).
+O Claude Code **auto-carrega as rules de `.claude/rules/`**, junto de `CLAUDE.md`/`AGENTS.md`, **exceto** as que
+declaram `paths:` no frontmatter, que só entram quando o modelo lê um arquivo da área (no scaffold: `docs-first.md`
+e `kb-taxonomy.md`). Não há limite de tamanho nem ferramenta que o meça: rule entra pelo que muda no
+comportamento, e sai quando não muda nada. Quanto uma sessão carrega, o `/context` mostra.
 
-É um **retrato**, não uma quota: **sem teto fixo, sem `%`, sem headroom, sem flag** (revisão de
-2026-06-16). Um teto absoluto seria **arbitrário** e dispararia falso-positivo sobre o crescimento
-**legítimo** do framework — contrário a "token é servo da qualidade" (abaixo). O `check.ps1` imprime o
-retrato a cada run (visibilidade no PR) **fora do veredito** (exit 0; nunca bloqueia). Drift se percebe
-**a olho / git** (o número aparece em todo run); nada compara contra uma barra.
-
-> **Princípio-mãe:** o orçamento é **servo** da qualidade/velocidade — economia de token **nunca** as
-> reduz. Por isso enxugar uma rule só vale quando **toda a verificação continua verde** (alguns testes
-> travam trechos das rules, e a disciplina que eles protegem não pode sair junto). **Na dúvida, meça
-> antes de cortar** — sem medição, o corte é aposta, e manter também é.
+> **Economia de token nunca reduz qualidade.** Enxugar uma rule só vale quando **toda a verificação continua verde**.
+> Na dúvida, meça o comportamento antes de cortar.
 
 ## Tabela-resumo
 
 | Padrão | Regra | Onde vive |
 |--------|-------|-----------|
-| Contexto always-on | retrato advisory das rules (total + ranking; sem teto/%; nunca bloqueia) | `tools/rules-budget.ps1`, `check.ps1` |
 | Commits | Conventional Commits, pt-BR | `~/.claude/CLAUDE.md` |
 | Branches / `main` | feature branch; `main` protegida | `~/.claude/CLAUDE.md` |
 | Verificação | lint/test/acceptance antes de "pronto" | `workflow-sdd.md`, `/build` |

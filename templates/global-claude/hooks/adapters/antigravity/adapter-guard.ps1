@@ -29,7 +29,7 @@ function New-AntigravityFailSafeOutput {
 
 function Invoke-AntigravityAdapter {
     try { [Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false) } catch { $null = $_ }   # encoding ruim e' melhor que adapter mudo
-    try { $raw = [Console]::In.ReadToEnd() } catch { Write-Output (New-AntigravityFailSafeOutput 'stdin ilegivel'); return }
+    try { $raw = [System.IO.StreamReader]::new([Console]::OpenStandardInput(), [System.Text.UTF8Encoding]::new($false)).ReadToEnd() } catch { Write-Output (New-AntigravityFailSafeOutput 'stdin ilegivel'); return }
     if ([string]::IsNullOrWhiteSpace($raw)) { return }
 
     try { $payload = $raw | ConvertFrom-Json }

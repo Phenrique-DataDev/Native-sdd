@@ -283,7 +283,7 @@ function Get-OrchestrationMode {
 
         O regime sai de um PREDICADO OBSERVÁVEL, e não de "o objetivo se decompõe em N tasks?": quem
         julga isso é o líder que já quer decompor. Orquestrar sem fronteira material custa mais e não
-        compra qualidade; os números estão em postures/orchestration.md §O registro das medições.
+        compra qualidade (postures/orchestration.md §O registro das medições).
 
     .PARAMETER Disciplines
         Disciplinas DISTINTAS que o objetivo toca (ex.: 'code','data','infra','doc','ui').
@@ -299,9 +299,9 @@ function Get-OrchestrationMode {
 
         VOLUME NÃO É A PERGUNTA; IRREDUTIBILIDADE É. Corpora feitos para não caber num contexto caíram
         para ~100 linhas de parser (o pior, 1200 funções e 186k tokens, saiu 1230/1230 no braço solo), e
-        no único caso que exerceu a fronteira o regime particionado empatou em recall (1/14 contra 1/14)
-        gastando 4,5x. Irredutibilidade não é computável; "você tentou reduzir?" é um fato que o
-        chamador tem ou não tem, e por isso é ele que destrava o regime caro.
+        no único caso que exerceu a fronteira o particionado empatou em recall (1/14) gastando 4,5x.
+        Irredutibilidade não é computável; "você tentou reduzir?" é um fato que o chamador tem ou não
+        tem, e por isso é ele que destrava o regime caro.
     .PARAMETER IsolationRequired
         $true se tasks escrevem nos MESMOS arquivos em paralelo. Exige WORKTREE, não máquina de
         estado, e por isso NÃO escala para 'completo'.
@@ -366,8 +366,8 @@ function Get-OrchestrationMode {
     # humano). Compõem em vez de disputar: fazer um vencer o outro descartaria o mecanismo do perdedor.
     $sufixos = @()
     $porques = @()
-    # Quando o 'completo' foi negado por falta do fato, o líder tem de saber DISSO — senão lê o
-    # 'minimo' como se nenhuma fronteira tivesse sido alegada, e a instrução (tente o script) some.
+    # Quando o 'completo' é negado por falta do fato, o líder tem de saber: senão lê o 'minimo' como se
+    # nenhuma fronteira tivesse sido alegada, e a instrução (tente o script) some.
     $negado = if ($signals.CompletoNegado) {
         ' · `completo` NÃO liberado: -FitsSingleContext $false é auto-relato e a redução não foi tentada — escreva a ferramenta que resolveria o material (rodada 3: três corpora feitos para não caber, os três derrotados por ~100 linhas de parser) e só volte com -ReductionAttempted $true se ela falhar'
     } else { '' }

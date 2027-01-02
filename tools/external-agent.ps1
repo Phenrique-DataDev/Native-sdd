@@ -29,10 +29,10 @@
     opencode: só `all`. O agente `plan` nega edição mas não shell, e `--auto` aprova tudo que o
     `opencode.json` não negar. Não há permissão por chamada, então os outros níveis são RECUSADOS.
 
-    Medido em 2026-12-23 (copilot 1.0.129, um pedido de gravar por shell, por edição e fora da pasta):
-    `read-only` negou os três; `edits` negou o shell, mas gravou FORA da pasta; `auto` gravou os dois de
-    dentro e negou o de fora. Os três saíram com 0: ação negada NÃO muda o ExitCode. No agy 1.6.1 só a
-    aceitação das flags foi conferida; no opencode 2.4.1, só o código-fonte e a doc.
+    Medido no copilot 1.0.129 (um pedido de gravar por shell, por edição e fora da pasta): `read-only`
+    negou os três; `edits` negou o shell, mas gravou FORA da pasta; `auto` gravou os dois de dentro e
+    negou o de fora. Os três saíram com 0: ação negada NÃO muda o ExitCode. No agy 1.6.1 só a aceitação
+    das flags foi conferida; no opencode 2.4.1, só o código-fonte e a doc.
 
     OpenBot (`-Kind openbot -Agent <nome ou id>`) é diferente dos três, e quem usa assume isto:
       - Não há permissão por chamada: o acesso é o configurado no agente, dentro do app, e a CLI não
@@ -48,7 +48,7 @@
         Em 3 e 4 não reenvie: troque `Arguments` do comando por
         @('status', '<agente>', '<deliveryId>', '--json') e chame Invoke-ExternalAgent de novo.
         O `status` sai com 0 também com a task em andamento: decida pelo campo `status` do JSON.
-      Lido no código da openbot-cli instalada em 2026-12-19 (ela não tem --version).
+      Lido no código da openbot-cli (ela não tem --version).
 
     Sem Herdr: é a rota headless, uma task por chamada e sem sessão contínua. A rota por pane
     (sessão visível e contínua) está no suplemento `orchestrating-agents`.

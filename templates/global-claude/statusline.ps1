@@ -16,7 +16,7 @@ $ErrorActionPreference = 'SilentlyContinue'
 try { [Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false) } catch {}
 
 # --- lê o JSON do stdin ---------------------------------------------------
-$raw  = [Console]::In.ReadToEnd()
+$raw  = [System.IO.StreamReader]::new([Console]::OpenStandardInput(), [System.Text.UTF8Encoding]::new($false)).ReadToEnd()
 $data = if ($raw) { try { $raw | ConvertFrom-Json } catch { $null } } else { $null }
 
 # --- guard de harness -----------------------------------------------------
@@ -200,9 +200,8 @@ $nowEpoch = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds()
 $branch = ''; $staged = 0; $modified = 0; $untracked = 0
 $gitRoot = if (Test-Path (Join-Path $cwd '.git')) { $cwd } elseif (Test-Path (Join-Path $projDir '.git')) { $projDir } else { '' }
 if ($gitRoot) {
-    # UM processo git, não cinco (HK-16, 2026-10-15): symbolic-ref + rev-parse + diff --cached + diff +
-    # ls-files custavam ~185 ms por render no Windows; o status v2 traz tudo em ~45 ms. X/Y das linhas
-    # 1/2/u são o índice e a árvore: X != '.' = staged, Y != '.' = modified (o mesmo que os dois diffs).
+    # UM processo git, não cinco: o status v2 traz tudo em ~45 ms (contra ~185 ms no Windows). X/Y das
+    # linhas 1/2/u são o índice e a árvore: X != '.' = staged, Y != '.' = modified.
     $head = ''; $oid = ''
     foreach ($ln in @(git -C $gitRoot --no-optional-locks status --porcelain=v2 --branch --untracked-files=all 2>$null)) {
         if ($ln.StartsWith('# branch.head ')) { $head = $ln.Substring(14) }

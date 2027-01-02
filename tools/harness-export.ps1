@@ -8,9 +8,8 @@
     O ponto de extensao do Codex e' SKILL: `.agents/skills/<nome>/SKILL.md`, descoberto por walk do
     cwd ate a raiz do projeto (codex-rs/core-skills/src/loader.rs).
 
-    Este script GERA `.agents/skills/` a partir de `.claude/commands/` -- gerador, nao copia. Manter
-    os 30 SKILL.md commitados no scaffold seria duplicacao a sincronizar a mao, e a doutrina do repo
-    e' fonte unica. Reexecute depois de mexer nos commands.
+    Este script GERA `.agents/skills/` a partir de `.claude/commands/` (gerador, nao copia: SKILL.md
+    commitados seriam duplicacao a sincronizar a mao). Reexecute depois de mexer nos commands.
 
     As skills internas (`.claude/skills/NOME/`) ja estao no formato do Codex e vao com a pasta
     inteira. Command e skill de mesmo nome: vale a skill, como no Claude Code.
@@ -18,8 +17,8 @@
     NAO instalado por padrao e NAO chamado por nenhum command: e' opt-in de quem usa outro harness.
 
 .NOTES
-    Medido em 2026-08-04 (codex-cli 0.146.0) e em 2026-12-31 (0.180.0: payload de edicao, `apply_patch`).
-    `Get-CodexHooksConfig` so' emite evento com payload medido; o que ficou de fora, e por que, esta' em
+    Medido no codex-cli 0.146.0 e no 0.180.0 (payload de edicao, `apply_patch`). `Get-CodexHooksConfig`
+    so' emite evento com payload medido; o que ficou de fora, e por que, esta' em
     docs/HARNESS-CONTRACT.md.
 #>
 
@@ -198,9 +197,9 @@ function Get-CodexExportSource {
 }
 
 # --- PURA: AGENTS.md + rules always-on -> .hermes.md ------------------------------------------
-# Piso do teto do Hermes (agent/prompt_builder.py, CONTEXT_FILE_MAX_CHARS na 0.19.0). Acima dele o
-# arquivo so' entra inteiro se a janela do modelo passar de ~tamanho/0.24 tokens; abaixo, o Hermes
-# corta o MEIO (mantem 70% do inicio e 20% do fim).
+# Piso do teto do Hermes (agent/prompt_builder.py, CONTEXT_FILE_MAX_CHARS). Acima dele o arquivo so' entra
+# inteiro se a janela do modelo passar de ~tamanho/0.24 tokens; abaixo, o Hermes corta o MEIO (mantem
+# 70% do inicio e 20% do fim).
 $script:HermesContextFloor = 20000
 
 function ConvertTo-HermesContextContent {
@@ -209,9 +208,9 @@ function ConvertTo-HermesContextContent {
     .DESCRIPTION
         O Hermes Agent carrega UM arquivo de contexto de projeto, first match wins:
         `.hermes.md` > `AGENTS.md` > `CLAUDE.md` (agent/prompt_builder.py, build_context_files_prompt).
-        As rules de `.claude/rules/` so' chegam ao modelo se ele abrir o link do sumario -- medido em
-        2026-10-10 (HERMES_RULES_FORA_DO_PROMPT). Por isso o .hermes.md leva o AGENTS.md INTEIRO
-        (ele substitui o AGENTS.md, nao se soma) e o corpo de cada rule always-on.
+        As rules de `.claude/rules/` so' chegam ao modelo se ele abrir o link do sumario. Por isso o
+        .hermes.md leva o AGENTS.md INTEIRO (ele substitui o AGENTS.md, nao se soma) e o corpo de cada
+        rule always-on.
         Rule com `paths:` fica de fora: e' de area, e no Claude Code tambem nao esta' no prompt de saida.
         Ordem: a do sumario do AGENTS.md (o que o truncamento do Hermes poupa e' o inicio), o resto
         em ordem alfabetica.
@@ -263,7 +262,7 @@ function Get-CodexHooksConfig {
         os caminhos aqui sao absolutos, resolvidos na geracao. Mova o projeto => reexporte.
 
         Emite SO os eventos cujo payload foi MEDIDO: SessionStart e PreToolUse/Bash (codex-cli 0.146.0) e
-        PreToolUse/apply_patch (0.180.0, 2026-12-31). Hook que le um campo inexistente degrada em silencio.
+        PreToolUse/apply_patch (0.180.0). Hook que le um campo inexistente degrada em silencio.
 
         O guard vai com `-OnMatch deny`: o Codex nao aceita "ask" no PreToolUse e deixa a edicao seguir.
     .PARAMETER PreToolUseGuard
@@ -283,10 +282,9 @@ function Get-CodexHooksConfig {
     $hooks = foreach ($h in $SessionStartHook) {
         [ordered]@{ type = 'command'; command = "pwsh -NoProfile -File $q$raiz/.claude/hooks/$h$q" }
     }
-    # O Codex so aceita `description` e `hooks` no topo: qualquer outra chave (os `_comment*` que
-    # este arquivo levava) faz ele recusar o hooks.json INTEIRO -- `unknown field _comment`,
-    # medido no codex-cli 0.146.0 em 2026-10-10 -- e todo hook exportado fica inerte, em silencio.
-    # Por isso as notas vao todas no `description`.
+    # O Codex so aceita `description` e `hooks` no topo: qualquer outra chave (`_comment*`) faz ele
+    # recusar o hooks.json INTEIRO (`unknown field _comment`) e todo hook exportado fica inerte, em
+    # silencio. Por isso as notas vao todas no `description`.
     $obj = [ordered]@{
         description = 'GERADO por tools/harness-export.ps1. Caminhos ABSOLUTOS: o Codex nao tem ${CLAUDE_PROJECT_DIR}. Moveu o projeto, reexporte. ' +
             'COPIAR NAO BASTA: o Codex gateia hook por confianca. Rode /hooks no Codex e confie, ou use --dangerously-bypass-hook-trust em automacao. A confianca e por HASH do command: mudou a linha, para de rodar. ' +
@@ -305,31 +303,19 @@ function Get-CodexHooksConfig {
 # ==============================================================================================
 #  AGENT ROLES -- .claude/agents/*.md  ->  $CODEX_HOME/agents/<slug>/<nome>.toml
 #
-#  MEDIDO no codex-cli 0.146.0 (2026-08-05), e o que foi medido contradiz o que este repositorio
-#  afirmava sobre o assunto:
+#  Medido no codex-cli 0.146.0:
 #
-#  1. O parser de agente em MARKDOWN (external-agent-migration/src/subagents.rs), que o backlog
-#     citava como "os 12 agentes ja tem o frontmatter que o Codex le", e' o formato LEGADO -- a
-#     feature flag `external_migration` esta' `removed` nesta versao. O formato ATUAL e' TOML
-#     (codex-rs/core/src/config/agent_roles.rs).
-#  2. A descoberta e' GLOBAL, nao por projeto. Sonda: um .toml com campo invalido em
-#     `$CODEX_HOME/agents/` faz o Codex emitir `warning: Ignoring malformed agent role definition`
-#     nomeando o arquivo; o MESMO arquivo em `<projeto>/.agents/` ou `<projeto>/.codex/agents/`
-#     nao produz nada -- nem com o projeto sendo repo git e `trust_level = "trusted"`. Por isso
-#     este export escreve no CODEX_HOME, e nao dentro do projeto: gerar onde o Codex nao le seria
-#     entregar guard inerte de novo (o defeito dos `.example` de hook, achado em 2026-08-04).
-#  3. Colisao de `name` e' SILENCIOSA: dois arquivos com `name = "code-reviewer"` em subpastas
-#     diferentes => o Codex expoe UM so', sem aviso. Como o namespace e' global e o scaffold e'
-#     por projeto, o `name` sai prefixado com o slug do projeto -- sem isso, o segundo projeto
-#     scaffolded apagaria os agentes do primeiro sem dizer nada.
-#  4. `sandbox_mode` aceita `read-only` | `workspace-write` | `danger-full-access` (a lista veio da
-#     propria mensagem de erro do Codex ao recusar um valor invalido).
-#  5. Nao ha equivalente do `tools:` do Claude Code. O role ACEITA uma chave `tools`, mas ela e' a
-#     struct `ToolsToml` (liga/desliga ferramenta NATIVA: shell, apply_patch, view_image, plan) --
-#     `tools = "Read, Grep"` faz o Codex descartar o role inteiro com `invalid type: string [...]
-#     expected struct ToolsToml`, medido. Por isso o allowlist vira TEXTO nas instrucoes, e so' o
-#     ler-vs-escrever vira `sandbox_mode`. NAO medido: se `tools = { ... }` dentro de um role surte
-#     efeito -- campo desconhecido ali passa em silencio, entao a sonda de erro nao decide.
+#  1. O formato de role e' TOML (codex-rs/core/src/config/agent_roles.rs). O parser de agente em
+#     MARKDOWN (external-agent-migration/src/subagents.rs) e' LEGADO (`external_migration` removed).
+#  2. A descoberta e' GLOBAL, nao por projeto: um .toml em `<projeto>/.agents/` ou `.codex/agents/`
+#     e' ignorado, mesmo com o projeto `trusted`. Por isso o export escreve no CODEX_HOME.
+#  3. Colisao de `name` e' SILENCIOSA: dois roles com o mesmo `name` => o Codex expoe UM so', sem
+#     aviso. Como o namespace e' global, o `name` sai prefixado com o slug do projeto.
+#  4. `sandbox_mode` aceita `read-only` | `workspace-write` | `danger-full-access`.
+#  5. Nao ha equivalente do `tools:` do Claude Code. A chave `tools` do role e' a struct `ToolsToml`
+#     (liga/desliga ferramenta NATIVA); `tools = "Read, Grep"` faz o Codex descartar o role inteiro.
+#     Por isso o allowlist vira TEXTO nas instrucoes, e so' o ler-vs-escrever vira `sandbox_mode`.
+#     NAO medido: se `tools = { ... }` dentro de um role surte efeito.
 # ==============================================================================================
 
 # --- PURA: texto -> string basica TOML ---------------------------------------------------------
@@ -401,24 +387,15 @@ function ConvertTo-CodexRoleSlug {
     <#
     .SYNOPSIS  Nome de projeto -> slug [a-z0-9-] (o namespace de role e' global).
     .DESCRIPTION
-        TRANSLITERA antes de filtrar. Ate a v0.10.32 o filtro `[^a-z0-9]+` rodava direto sobre o
-        texto e todo diacritico virava SEPARADOR -- 'gestão-de-usuários' saia 'gest-o-de-usu-rios',
-        'café' perdia a ultima letra, e o pior: 'Ação' e 'Aço' saiam AMBOS como 'a-o'.
+        TRANSLITERA antes de filtrar: sem isso o filtro `[^a-z0-9]+` transforma cada diacritico em
+        SEPARADOR e 'Ação' e 'Aço' saem ambos 'a-o'. Colisao aqui nao e' cosmetica: o Codex expoe um
+        so' role por `name`, sem aviso, e um projeto apagaria os agentes do outro.
 
-        Colisao aqui nao e' cosmetica. O HE-022 mediu no codex-cli 0.146.0 que dois roles com o
-        mesmo `name` em subpastas distintas fazem o Codex expor UM so', sem aviso -- e o prefixo de
-        projeto existe justamente para impedir isso. Com o slug antigo o prefixo NAO protegia: dois
-        projetos do mesmo dono chamados `Ação/` e `Aço/` geravam `a-o-debugger` os dois, e um
-        apagava os agentes do outro em silencio.
-
-        Fallback com IDENTIDADE, nao fixo. Nome que folda para vazio (CJK, cirilico, emoji) nao pode
-        cair todo em 'projeto': isso seria a mesma colisao silenciosa em outro alfabeto -- fechar o
-        defeito pela metade. O sufixo e' o SHA-256 do texto ORIGINAL, entao continua deterministico
-        (mesmo nome, mesmo slug, em qualquer maquina) e dois nomes distintos nunca colidem.
+        Fallback com IDENTIDADE, nao fixo: nome que folda para vazio (CJK, cirilico, emoji) ganha
+        sufixo SHA-256 do texto ORIGINAL, deterministico e sem colisao.
 
         LIMITE DECLARADO: nao ha transliteracao de escrita nao-latina -- um projeto `日本語/` recebe
-        `projeto-<hash>`, que e' unico mas ilegivel. Legibilidade custaria uma tabela por escrita;
-        unicidade e' o que o namespace global exige, e e' o que esta garantido.
+        `projeto-<hash>`, unico mas ilegivel.
     .OUTPUTS   [string] casando ^[a-z0-9-]+$, nunca vazio.
     #>
     [CmdletBinding()]
@@ -437,13 +414,11 @@ function ConvertTo-CodexRoleSlug {
 
 function ConvertTo-CodexRoleSlugLegacy {
     <#
-    .SYNOPSIS  PURA: o slug COMO ERA ate a v0.10.32. Existe so' para achar a pasta que ele deixou.
+    .SYNOPSIS  PURA: o slug antigo (sem transliteracao). Existe so' para achar a pasta que ele deixou.
     .DESCRIPTION
-        `Export-CodexHarness` so' ESCREVE -- nunca removeu nada do CODEX_HOME. Trocar o algoritmo do
-        slug sem isto deixaria `~/.codex/agents/a-o/` no disco de quem ja exportou, com os roles
-        antigos AINDA registrados no namespace global: a lista de agentes dobraria em vez de ser
-        corrigida. Esta funcao e' o que permite detectar essa pasta e avisar. NAO apaga: o
-        CODEX_HOME e' do usuario, e apagar por conta seria decidir por ele.
+        `Export-CodexHarness` so' ESCREVE, nunca remove nada do CODEX_HOME. Quem exportou com o slug
+        antigo tem `~/.codex/agents/a-o/` ainda registrado no namespace global; esta funcao permite
+        detectar a pasta e avisar. NAO apaga: o CODEX_HOME e' do usuario.
     .OUTPUTS   [string]
     #>
     [CmdletBinding()]
@@ -551,8 +526,8 @@ function Export-CodexAgentRole {
     .PARAMETER DryRun
         Nao escreve; devolve o plano.
     .NOTES
-        Escreve FORA do projeto de proposito -- ver o bloco MEDIDO acima: no 0.146.0 o Codex so'
-        descobre role no CODEX_HOME. Arquivo que nao carrega name+description e' PULADO, que e'
+        Escreve FORA do projeto de proposito (ver o bloco AGENT ROLES acima: o Codex so' descobre
+        role no CODEX_HOME). Arquivo que nao carrega name+description e' PULADO, que e'
         exatamente o criterio do `agent_metadata` do Codex (e o que descarta o AGENT_MAP.md gerado).
     #>
     [CmdletBinding()]
@@ -572,9 +547,8 @@ function Export-CodexAgentRole {
     $nomePasta = Split-Path -Leaf ($ProjectRoot.TrimEnd('\', '/'))
     $slug = ConvertTo-CodexRoleSlug -Text $nomePasta
 
-    # MIGRACAO (v0.10.33): a pasta que o slug ANTIGO deixou. So' existe se este projeto ja foi
-    # exportado antes da correcao E o nome tem diacritico. Read-only de proposito -- ver o .NOTES
-    # do ConvertTo-CodexRoleSlugLegacy: apagar no CODEX_HOME e' decisao do usuario, nao nossa.
+    # MIGRACAO: a pasta que o slug antigo deixou (so' quando o nome tem diacritico). Read-only: ver
+    # ConvertTo-CodexRoleSlugLegacy.
     $slugLegado = ConvertTo-CodexRoleSlugLegacy -Text $nomePasta
     $roleDirLegado = $null
     if ($slugLegado -ne $slug) {
@@ -609,8 +583,7 @@ function Export-CodexAgentRole {
         Skipped       = $pulados
         CodexHome     = $CodexHome
         ProjectSlug   = $slug
-        # $null quando nao ha o que migrar (o caso normal). Caminho da pasta de roles que o slug
-        # anterior deixou -- quem chama decide o que dizer; esta funcao nao apaga nada.
+        # $null quando nao ha o que migrar. Esta funcao nao apaga nada; quem chama avisa.
         StaleRoleDir  = $roleDirLegado
         LegacySlug    = $slugLegado
         DryRun        = [bool]$DryRun
@@ -626,7 +599,7 @@ function Export-CodexHarness {
         Raiz do projeto scaffolded (o que tem .claude/).
     .PARAMETER InstallAgentRole
         TAMBEM instala os agentes de .claude/agents/ como agent roles do Codex. OPT-IN porque
-        escreve FORA do projeto (no CODEX_HOME) -- e' o unico lugar onde o 0.146.0 os descobre.
+        escreve FORA do projeto (no CODEX_HOME), o unico lugar onde o Codex os descobre.
     .PARAMETER CodexHome
         Destino dos agent roles quando -InstallAgentRole. Default: $env:CODEX_HOME, senao ~/.codex.
     .PARAMETER DryRun
@@ -693,7 +666,7 @@ function Export-CodexHarness {
     $sessionStart = @()
     if (Test-Path -LiteralPath $hookDir -PathType Container) {
         $sessionStart = @(Get-ChildItem -LiteralPath $hookDir -Filter '*.ps1' -File |
-                Where-Object { $_.BaseName -in @('curation-nudge', 'peer-heartbeat') } |
+                Where-Object { $_.BaseName -eq 'curation-nudge' } |
                 ForEach-Object { $_.Name })
     }
     $guards = @('complementary-repo-guard.ps1' | Where-Object {
@@ -705,8 +678,8 @@ function Export-CodexHarness {
     if (-not $DryRun) {
         $pasta = Split-Path -Parent $hooksPath
         if (-not (Test-Path -LiteralPath $pasta)) { New-Item -ItemType Directory -Path $pasta -Force | Out-Null }
-        # SEM BOM: com ele o Codex recusa o arquivo inteiro (`expected value at line 1 column 1`, medido no
-        # 0.180.0 em 2026-12-31) e nenhum hook exportado roda.
+        # SEM BOM: com ele o Codex recusa o arquivo inteiro (`expected value at line 1 column 1`) e
+        # nenhum hook exportado roda.
         [System.IO.File]::WriteAllText($hooksPath, $hooksJson, (New-Object System.Text.UTF8Encoding $false))
     }
 

@@ -4,20 +4,13 @@
 # Requer que lib.ps1 já esteja carregado (Write-Step, Backup-File).
 # Compatível com Windows PowerShell 5.1+ e PowerShell 7+.
 #
-# POR QUE ISTO EXISTE: o instalador já instala o PowerShell 7 (A1), mas instalar != usar. O Windows
-# Terminal continua abrindo o "Windows PowerShell" (5.1) por padrão, então o usuário digita `nsp` e
-# cai justamente no runtime que NÃO é suportado (ver a guarda de relaunch em new-project.ps1, e o bug
-# do manifest na v0.8.28: o projeto nascia sem baseline). Trocar o defaultProfile fecha essa porta.
+# POR QUE EXISTE: instalar o pwsh 7 (A1) não é usá-lo. O Windows Terminal segue abrindo o 5.1, runtime não
+# suportado, onde o usuário digita `nsp`. Trocar o defaultProfile fecha essa porta.
 #
-# O QUE ESTE PASSO NÃO FAZ, DE PROPÓSITO — associação de .ps1 (decisão 2026-07-17):
-# Foi pedido "associar .ps1 ao pwsh" junto com isto. NÃO implementado, e a razão é de segurança, não
-# de esforço: o Windows associa .ps1 ao Notepad DELIBERADAMENTE, para que dar duplo-clique num script
-# baixado ABRA o arquivo em vez de EXECUTÁ-LO. Trocar o verbo 'Open' de .ps1 para o pwsh transformaria
-# todo .ps1 do disco (inclusive um anexo de e-mail recém-baixado) em um duplo-clique de execução — é
-# um vetor clássico de malware, vale para a máquina inteira e não só para este projeto.
-# Isso colide com a política do repo ("segurança fica intacta": os guards são o que NÃO afrouxa).
-# Para REABRIR com segurança seria preciso: (a) escopo por usuário (HKCU\Software\Classes), (b) manter
-# 'Open' = editor e mexer só num verbo novo/explícito, (c) desfazer documentado. Ver features/BACKLOG.md.
+# NÃO associa .ps1 ao pwsh, DE PROPÓSITO (segurança): o Windows abre .ps1 no Notepad para o duplo-clique num
+# script baixado não EXECUTÁ-LO. Trocar o verbo 'Open' valeria para a máquina inteira. Para reabrir com
+# segurança: escopo por usuário (HKCU\Software\Classes), 'Open' = editor (só um verbo novo) e desfazer
+# documentado. Ver features/BACKLOG.md.
 
 Set-StrictMode -Version Latest
 
@@ -75,13 +68,10 @@ function Find-PwshTerminalProfileGuid {
 function Set-TerminalDefaultProfileText {
     # PURA. Troca o valor de "defaultProfile" no TEXTO do settings.json e devolve o texto novo.
     #
-    # POR QUE TEXTO E NÃO ConvertTo-Json: o settings.json é do USUÁRIO — tem comentários (JSONC),
-    # ordem e formatação próprias. Reserializar devolveria um arquivo "equivalente" e ILEGÍVEL, com os
-    # comentários APAGADOS. Substituição cirúrgica preserva tudo e só toca no que precisa mudar.
-    # Sem a chave presente, devolve o texto INTACTO (o chamador trata) — em vez de inventar posição
-    # para inserir e arriscar um JSON quebrado no arquivo do usuário.
-    # $Guid É usado — dentro do scriptblock passado a [regex]::Replace (última linha). O
-    # PSReviewUnusedParameter não rastreia uso em scriptblock-argumento; falso positivo, suprimido.
+    # POR QUE TEXTO E NÃO ConvertTo-Json: o settings.json é do USUÁRIO, com comentários (JSONC) e ordem
+    # próprios; reserializar os apagaria. Sem a chave presente, devolve o texto INTACTO (o chamador trata)
+    # em vez de inventar posição e arriscar um JSON quebrado.
+    # $Guid é usado no scriptblock de [regex]::Replace, que o PSSA não rastreia.
     [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSReviewUnusedParameter', '',
         Justification = '$Guid usado no scriptblock de [regex]::Replace — PSSA não o rastreia')]
     param(
@@ -191,20 +181,14 @@ function Invoke-DefaultShellSetup {
 # ============================================================================================
 # Herdr: o shell dos PANES
 # ============================================================================================
-# POR QUE (uso real, 2026-09-15): o usuário abriu o pwsh 7, chamou o `herdr` e digitou `nsp` num
-# pane — "nsp não é reconhecido". O pane NÃO herda o shell de quem chamou o herdr: com
-# `default_shell` vazio o herdr usa $SHELL (que não existe no Windows) e cai no Windows PowerShell
-# 5.1 (doc oficial do herdr 0.9.0, configuration.mdx; medido nos processos: todo pane era um
-# powershell.exe filho do herdr). Trocar o perfil do Windows Terminal (acima) não alcança isso.
-# O shim do nsp mora só no profile do pwsh 7 (Install-ProfileShim), e o 5.1 nasce com Execution
-# Policy Restricted — um shim no profile do 5.1 nem carregaria. A correção é na ORIGEM: o herdr
-# abrir o pwsh. `pwsh.exe` pelo NOME, não pelo caminho: o pwsh da Store mora numa pasta com a
-# versão no nome (…\Microsoft.PowerShell_7.6.6.0_x64…), que muda a cada update. O próprio herdr.exe
-# reconhece `pwsh.exe` na integração de prompt/cwd (strings de src\pane.rs, medido na 0.9.0).
+# O pane NÃO herda o shell de quem chamou o herdr: com `default_shell` vazio ele usa $SHELL (que não existe no
+# Windows) e cai no Windows PowerShell 5.1, onde o `nsp` não existe (o shim mora só no profile do pwsh 7, e o
+# 5.1 nasce com Execution Policy Restricted). `pwsh.exe` pelo NOME, não pelo caminho: o pwsh da Store mora
+# numa pasta com a versão no nome. O herdr reconhece `pwsh.exe` na integração de prompt/cwd.
 $script:HerdrPwshShell = 'pwsh.exe'
 
 function Get-HerdrConfigPath {
-    # PURA (env injetável). Mesma ordem do herdr (src/config/io.rs + tabela de env vars da doc 0.9.0):
+    # PURA (env injetável). Mesma ordem do herdr:
     # HERDR_CONFIG_PATH > XDG_CONFIG_HOME\herdr > APPDATA\herdr > USERPROFILE\AppData\Roaming\herdr.
     param(
         [string]$ConfigPathEnv = $env:HERDR_CONFIG_PATH,
@@ -236,8 +220,8 @@ function Set-HerdrDefaultShellText {
     #   'custom'   -> o usuário escolheu OUTRO shell: respeitado, Text intacto
     #   'no-touch' -> `terminal` definido numa forma que este editor não altera com segurança
     #                 (tabela inline ou chave pontuada na raiz) — Text intacto
-    # POR QUE TEXTO: mesmo motivo do Set-TerminalDefaultProfileText — o arquivo é do usuário, com
-    # comentários e ordem próprios; não há parser TOML no PowerShell, e reescrever tudo os perderia.
+    # POR QUE TEXTO: o arquivo é do usuário, com comentários e ordem próprios; não há parser TOML no
+    # PowerShell.
     param(
         [AllowNull()][AllowEmptyString()][string]$Text,
         [string]$Shell = $script:HerdrPwshShell

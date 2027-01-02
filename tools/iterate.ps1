@@ -186,7 +186,7 @@ function Invoke-VerifierCommand {
     $code = $null
     try {
         # -EncodedCommand só como transporte: Start-Process junta -ArgumentList sem citar, e uma célula
-        # com aspas (`pytest -k "not slow"`) chegava ao pwsh sem elas.
+        # com aspas (`pytest -k "not slow"`) chegaria ao pwsh sem elas.
         $psArgs = @('-NoProfile', '-EncodedCommand', [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($Verifier)))
         $proc = Start-Process -FilePath 'pwsh' -ArgumentList $psArgs -PassThru -NoNewWindow `
             -RedirectStandardOutput $out -RedirectStandardError $err

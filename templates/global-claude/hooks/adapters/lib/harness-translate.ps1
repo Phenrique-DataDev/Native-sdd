@@ -1,6 +1,6 @@
 ﻿<#
 .SYNOPSIS
-    Lib pura de traducao harness-nativo <-> contrato canonico (H5, docs/HARNESS-CONTRACT.md).
+    Lib pura de traducao harness-nativo <-> contrato canonico (docs/HARNESS-CONTRACT.md).
     Dot-sourceada pelos adapters de Cursor/Codex/Antigravity. NAO le stdin nem spawna processo -- isso e'
     responsabilidade do adapter que a consome (mesma separacao I/O x pura dos hooks originais).
 
@@ -38,7 +38,7 @@ function Get-GuardTarget {
 }
 
 # ================================================================================================
-# CURSOR (cursor.com/docs/hooks, fetch 2026-07-06)
+# CURSOR (cursor.com/docs/hooks)
 # ================================================================================================
 
 function ConvertTo-CanonicalFromCursor {
@@ -143,7 +143,7 @@ function ConvertTo-CursorOutput {
 }
 
 # ================================================================================================
-# CODEX (developers.openai.com/codex/hooks, fetch 2026-07-06)
+# CODEX (developers.openai.com/codex/hooks)
 # ================================================================================================
 
 function ConvertTo-CanonicalFromCodex {
@@ -207,7 +207,7 @@ function ConvertTo-CodexOutput {
 }
 
 # ================================================================================================
-# ANTIGRAVITY (antigravity.google/docs/hooks, fetch 2026-10-18; payload MEDIDO no agy 1.4.2)
+# ANTIGRAVITY (antigravity.google/docs/hooks; payload MEDIDO no agy 1.4.2)
 # ================================================================================================
 
 function ConvertTo-CanonicalFromAntigravity {
@@ -217,7 +217,7 @@ function ConvertTo-CanonicalFromAntigravity {
         shell (o adapter nao atua).
     .DESCRIPTION
         O payload NAO traz o nome do evento: o adapter so e' registrado em PreToolUse, e o que
-        identifica o caso e' o `toolCall`. Medido no agy 1.4.2 (2026-10-18): o shell e' a tool
+        identifica o caso e' o `toolCall`. Medido no agy 1.4.2: o shell e' a tool
         `run_command`, com o comando em `args.CommandLine` e o diretorio em `args.Cwd`.
         Sem `Cwd`, cai para o 1o `workspacePaths` -- mesma aproximacao do afterFileEdit do Cursor.
     #>
@@ -247,8 +247,8 @@ function ConvertTo-AntigravityOutput {
         $null = nada a imprimir (o Antigravity segue o fluxo normal de permissao).
     .DESCRIPTION
         "ask" do guard vira "force_ask", nao "ask": pela doc, o "ask" respeita o "Always Allow" do
-        usuario, e o guard existe justamente para perguntar no destrutivo mesmo assim. Decisao do
-        mantenedor (2026-10-18), contra o "deny" dos adapters Codex/Cursor. LIMITE MEDIDO no agy 1.4.2:
+        usuario, e o guard existe justamente para perguntar no destrutivo mesmo assim (os adapters
+        Codex/Cursor usam "deny"). LIMITE MEDIDO no agy 1.4.2:
         com `dangerouslySkipPermissions` (flag ou settings) e em `agy -p`, "ask" e "force_ask" sao
         aprovados sozinhos e o comando roda; so "deny" barrou ali.
     #>

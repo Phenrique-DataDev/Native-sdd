@@ -10,7 +10,8 @@ Implementar o que foi especificado e registrar o resultado.
 ## Antes de começar
 - Leia `$ARGUMENTS`: o DESIGN e o DEFINE que ele referencia, ou só o DEFINE, quando a feature não pediu DESIGN.
   Apareceu no caminho uma decisão de arquitetura que nenhum dos dois fixa? Faça o `/spec` antes de continuar.
-- Trabalhe em **branch de feature** (não na `main`).
+- Trabalhe em **branch de feature** (não na `main`), conforme o item *Branch* do `workflow-sdd.md`: trabalho seu ainda
+  não juntado continua na mesma.
 
 ## Execução
 1. Quebre o trabalho em tarefas verificáveis. Cada uma é um **tracer bullet**: caminho estreito e **completo**
@@ -40,10 +41,11 @@ Implementar o que foi especificado e registrar o resultado.
      **zero** casos e passa verde.
    - Com tudo restaurado, rode a suíte inteira **uma vez**, no fim.
 
-5. **Confira os combinados.** Passe `docs/combinados.md` linha a linha contra o que foi construído, inclusive o que
-   nenhum AT cobre, e corrija o que faltou. No mesmo passe, olhe o contrário: comportamento novo no diff que nenhum
-   AT, regra, combinado ou suposição pede sai do código ou vai para *Desvios e pendências*, com o motivo. Mudou código
-   aqui, rode os testes de novo. Acrescente as *Assumptions* que valeram, marcadas `(suposição)`.
+5. **Confira os combinados.** Passe `docs/combinados.md` linha a linha: a que alcança o que foi construído tem um
+   teste, inclusive a que nenhum AT cobre; faltou, escreva o teste e corrija. No mesmo passe, olhe o contrário:
+   comportamento novo no diff que nenhum AT, regra, combinado ou suposição pede sai do código ou vai para *Desvios e
+   pendências*, com o motivo. Mudou código aqui, rode os testes de novo. Acrescente as *Assumptions* que valeram,
+   marcadas `(suposição)`.
 
 **AT do Eval Set** (saída de modelo): rode o eval com o N declarado e registre a taxa. Para prová-lo, degrade o
 componente (o prompt do baseline, sem o validador de saída) e confirme que a métrica cai abaixo do limiar.

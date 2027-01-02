@@ -3,11 +3,9 @@
     Runner único de verificação: roda PSScriptAnalyzer + todos os lints de conformidade + Pester,
     agrega o resultado e devolve um veredito.
 
-    ADVISORY: `exit 0` SEMPRE, inclusive com check reprovado (decisão de postura, ver o guard no fim
-    do arquivo). O veredito está no RESUMO IMPRESSO e em `$sum.AllOk` quando dot-sourced. Quem
-    automatizar em cima do exit code constrói um gate que nunca fecha — e era isso que o cabeçalho
-    convidava a fazer: ele prometia `exit 0/1` desde que a decisão de virar advisory foi tomada,
-    sem nunca ter acompanhado.
+    ADVISORY: `exit 0` SEMPRE, inclusive com check reprovado (ver o guard no fim do arquivo). O
+    veredito está no RESUMO IMPRESSO e em `$sum.AllOk` quando dot-sourced: um gate em cima do exit
+    code nunca fecha.
 
 .DESCRIPTION
     Fonte ÚNICA dos escopos de verificação do repo — o `ci.yml` chama este script em vez de repetir
@@ -31,8 +29,7 @@
                       roda completo. Quem usa `Invoke-Check` por função (publish.ps1) nunca recebe o
                       escopo sozinho: lá só vale -Changed explícito
       -Full           força o check completo, desligando o escopo automático
-      -SkipAnalyzer   pula o PSScriptAnalyzer (o mais lento)
-      -SkipBudget     pula o retrato de contexto always-on (rules-budget, G8 v2)
+      -SkipAnalyzer   pula o PSScriptAnalyzer
       -Quiet          só o resumo final (omite o relatório detalhado de cada lint que falhar)
       -PesterJobs     workers do Pester paralelo (tools/pester-worker.ps1). 0 = um por núcleo, até 8;
                       1 = sequencial, num Invoke-Pester só. Com mais de 1, o PSScriptAnalyzer roda
@@ -48,7 +45,6 @@ param(
     [switch]$SkipPester,
     [string[]]$ExcludeTest = @(),
     [switch]$SkipAnalyzer,
-    [switch]$SkipBudget,
     [switch]$Quiet,
     [int]$PesterJobs = 0,
     [switch]$Changed,
@@ -60,7 +56,7 @@ Set-StrictMode -Version Latest
 $script:RepoRoot = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
 $script:Scaffold = Join-Path $script:RepoRoot 'templates/project-scaffold/.claude'
 # NÃO reinicializar $script:Quiet aqui: o param `$Quiet` de nível-script JÁ é $script:Quiet, e um reset
-# clobbaria um `-Quiet` passado (a guard repassa o valor à Invoke-Check, que o propaga aos helpers).
+# anularia o `-Quiet` passado.
 
 # --- PURA: monta o objeto-resultado de um check ----------------------------------------------
 #
@@ -124,19 +120,15 @@ function Invoke-AnalyzerCheck {
     }
     try {
         $settings = Join-Path $Root 'onboarding/PSScriptAnalyzerSettings.psd1'
-        # `-Recurse` numa pasta inteira arrasta dependencia de terceiro junto: `tools/site-tests/`
-        # traz `node_modules/playwright-core/bin/*.ps1`, que e gitignorado, nao e distribuido e
-        # nao e nosso — e ainda assim derrubava o check com um PSAvoidUsingWMICmdlet que ninguem
-        # aqui pode corrigir. Excluir a REGRA esconderia o defeito tambem no nosso codigo; o que
-        # se exclui e o caminho.
+        # Só as nossas pastas de código: `tools/site-tests/node_modules` traz .ps1 de terceiro que
+        # reprovaria o check. Exclui o caminho, não a regra.
         $alvos = @('onboarding', 'tools') | ForEach-Object {
             Get-ChildItem -Path (Join-Path $Root $_) -Recurse -File -Include '*.ps1', '*.psm1', '*.psd1' -ErrorAction SilentlyContinue |
                 Where-Object { $_.FullName -notmatch '[\\/]node_modules[\\/]' }
         }
-        # Cache por conteúdo (.cache/ é gitignorado): o analyzer custa ~45 s a frio e quase todo
-        # arquivo volta igual de uma rodada para a outra. A chave junta versão do módulo, hash do
-        # settings, caminho e hash do arquivo; mudou qualquer um, o arquivo é reanalisado. Só se
-        # guarda o bloqueante (Error/Warning), que é o que o check lê. Cache ilegível = rodada fria.
+        # Cache por conteúdo (.cache/ é gitignorado), porque o analyzer é lento a frio. A chave junta versão
+        # do módulo, hash do settings, caminho e hash do arquivo. Só se guarda o bloqueante
+        # (Error/Warning), que é o que o check lê. Cache ilegível = rodada fria.
         $sha = [System.Security.Cryptography.SHA256]::Create()
         $hashOf = { param([byte[]]$b) [System.BitConverter]::ToString($sha.ComputeHash($b)) -replace '-', '' }
         $pssaVer = (Import-Module PSScriptAnalyzer -PassThru -ErrorAction Stop).Version
@@ -300,11 +292,11 @@ function Invoke-PesterParallel {
         foreach ($f in $ordem) {
             if (-not $feitos.ContainsKey("$($f.Path)|$($f.Shard)")) { $containers.Add("$($f.Label) (nenhum worker terminou este item: $erroWorker)") }
         }
-        # Suíte verde sem teste executado não mede nada (a mesma regra que os workflows aplicavam à mão).
+        # Suíte verde sem teste executado não mede nada.
         $total = @($recs | ForEach-Object { $_.Passed + $_.Failed + $_.Skipped } | Measure-Object -Sum)[0].Sum
         if ($ordem.Count -gt 0 -and -not $total) { $containers.Add('nenhum teste executou: o gate não mediu nada') }
-        # `Measure-Object -Property` sem entrada não emite nada, e o `.Sum` lançaria sob StrictMode
-        # quando nenhum worker grava resultado; a forma sem -Property sempre emite (Sum = 0).
+        # `Measure-Object -Property` sem entrada não emite nada, e o `.Sum` lançaria sob StrictMode;
+        # a forma sem -Property sempre emite (Sum = 0).
         $soma = { param($Campo) [int](@($recs | ForEach-Object { $_.$Campo } | Measure-Object -Sum)[0].Sum) }
         [pscustomobject]@{
             PassedCount           = & $soma 'Passed'
@@ -329,7 +321,7 @@ function Get-PiiLintTarget {
     $exts = '.md', '.ps1', '.sh', '.psd1', '.psm1', '.json', '.yml', '.yaml', '.txt'
     $files = [System.Collections.Generic.List[string]]::new()
     # -Force: no Unix, nome começado por ponto é oculto, e sem ele o .claude/ e o .githooks/ do scaffold
-    # ficavam de fora (mesma classe do LINK_LINT_CEGO_A_DOT_DIR_NO_UNIX).
+    # ficam de fora.
     Get-ChildItem -Path $dirs -Recurse -File -Force -ErrorAction SilentlyContinue |
         Where-Object { $exts -contains $_.Extension } | ForEach-Object { $files.Add($_.FullName) }
     # Cobre os MESMOS arquivos de `docs/` que o manifesto distribui, inclusive a landing. A lista fica escrita
@@ -353,10 +345,8 @@ function Get-PiiLintTarget {
         Get-ChildItem -LiteralPath $assets -Recurse -File -ErrorAction SilentlyContinue |
             Where-Object { '.js', '.css', '.svg' -contains $_.Extension } | ForEach-Object { $files.Add($_.FullName) }
     }
-    # Honra o .gitignore ANTES de escanear: um `.venv`/`node_modules` na working tree traz
-    # arquivos de TERCEIROS (SBOMs, LICENSE) com nomes que casam a denylist — falsos
-    # positivos por algo que NÃO é distribuído (o STAGE do publish já os remove). Paridade
-    # com a superfície real. Select-NotGitIgnored (pii-lint.ps1) fatia em lotes (ver lá).
+    # Honra o .gitignore ANTES de escanear: um `.venv`/`node_modules` traz arquivos de terceiros que
+    # dão falso positivo e não são distribuídos. Select-NotGitIgnored (pii-lint.ps1) fatia em lotes.
     @(Select-NotGitIgnored -Root $Root -Files $files.ToArray())
 }
 
@@ -386,8 +376,7 @@ function Invoke-PesterCheck {
     )
     $sw = [System.Diagnostics.Stopwatch]::StartNew()
     # As suítes são infra de dev: o espelho não distribui `tools/tests/` nem `onboarding/tests/`.
-    # Sem elas, o `Invoke-Pester` não lança — escreve o erro e devolve $null, e o check saía `FAIL`
-    # com o detalhe " passed /  failed /  skipped" (medido, Pester 5.7.1).
+    # Sem elas, o `Invoke-Pester` não lança (escreve o erro e devolve $null) e o check sairia `FAIL`.
     $alvos = if (@($Path | Where-Object { $_ }).Count -gt 0) { @($Path | Where-Object { $_ }) } else { @('onboarding/tests', 'tools/tests') }
     $suites = @($alvos | ForEach-Object { Join-Path $Root $_ } |
         Where-Object { Test-Path -LiteralPath $_ })
@@ -413,8 +402,7 @@ function Invoke-PesterCheck {
             $r = Invoke-PesterParallel -Root $Root -Files $arquivos -Jobs $Jobs
             $sw.Stop()
             if (-not $script:Quiet) {
-                # Tempo por arquivo, do mais caro: é o insumo para mexer no PesterHeavyFirst e em
-                # qualquer corte futuro. Antes vinha nas linhas [+] do Pester sequencial.
+                # Tempo por arquivo, do mais caro: é o insumo para mexer no PesterHeavyFirst.
                 Write-Host "Pester paralelo: $($r.Workers) worker(s), $(@($r.Files).Count) item(ns) de $($arquivos.Count) arquivo(s)"
                 @($r.Files) | Select-Object -First 15 | ForEach-Object {
                     $rot = if ($_.Shard) { "$(Split-Path -Leaf $_.File) :: $($_.Shard)" } else { Split-Path -Leaf $_.File }
@@ -477,7 +465,7 @@ function Invoke-PesterCheck {
 # `collector.test.js` o carrega com `new Function` e exercita só as funções puras; `doPost`/`doGet` são
 # DEFINIDOS e nunca chamados, então nenhum runtime do Google é tocado.
 #
-# Sem `node` no PATH o check REPROVA em vez de passar em silêncio.
+# Sem `node` no PATH o check REPROVA em vez de passar em silêncio (sem o teste no disco, é `n/a`).
 function Invoke-CollectorCheck {
     param([string]$Root = $script:RepoRoot)
     $sw = [System.Diagnostics.Stopwatch]::StartNew()
@@ -526,7 +514,8 @@ function Get-LintPlan {
         @{ Name = 'config-lint'; Tool = 'config-lint.ps1'
             Findings = {
                 # -Force: sem ele o settings.json do scaffold, em .claude/, não é lido no Unix.
-                $files = Get-ChildItem -Path (Join-Path $script:RepoRoot 'templates') -Recurse -Filter '*settings*.json' -File -Force
+                $files = @(Get-ChildItem -Path (Join-Path $script:RepoRoot 'templates') -Recurse -Filter '*settings*.json' -File -Force)
+                if ($files.Count -eq 0) { throw 'nenhum settings*.json em templates/: o lint não leu nada' }
                 @($files | ForEach-Object { Get-ConfigLintFindings -Text (Get-Content $_.FullName -Raw) -Source (Resolve-Path -Relative $_.FullName) })
             }
             Gate = { param($f) Test-ConfigLintGate -Findings $f }; Report = { param($f) Format-ConfigLintReport -Findings $f }
@@ -539,8 +528,7 @@ function Get-LintPlan {
             Findings = { Invoke-AgentLint -Dir "$script:Scaffold/agents" }
             Gate = { param($f) Test-AgentLintGate -Findings $f }; Report = { param($f) Format-AgentLintReport -Findings $f }
         }
-        # Mecaniza a regra do rules/tooling.md (dot-source cru bloqueia). Cobre: missing-description,
-        # raw-tools-dotsource e orphan-posture (postura que nenhum command lê).
+        # Mecaniza a regra do rules/tooling.md (dot-source cru bloqueia).
         @{ Name = 'command-lint'; Tool = 'command-lint.ps1'
             Findings = { Invoke-CommandLint -Dir "$script:Scaffold/commands" }
             Gate = { param($f) Test-CommandLintGate -Findings $f }; Report = { param($f) Format-CommandLintReport -Findings $f }
@@ -560,39 +548,36 @@ function Get-LintPlan {
             Findings = { @(Invoke-PathRulesLint -Root (Split-Path $script:Scaffold -Parent)) }
             Gate = { param($f) Test-PathRulesLintGate -Findings $f }; Report = { param($f) Format-PathRulesLintReport -Findings $f }
         }
-        # Derivado velho no template faz TODO projeto novo nascer com o mapa errado. O driver gera em memória e
-        # escreve 0 bytes.
+        # Derivado velho no template faz TODO projeto novo nascer com o mapa errado. Não escreve nada.
         @{ Name = 'resync-lint'; Tool = 'resync-lint.ps1'
             Findings = { Invoke-ResyncLint -ClaudeDir $script:Scaffold }
             Gate = { param($f) Test-ResyncLintGate -Findings $f }; Report = { param($f) Format-ResyncLintReport -Findings $f }
         }
-        # Versão no CHANGELOG sem tag. Cobre só do baseline 0.8.10 para cima e isenta a versão ATUAL, porque a
-        # janela entre bumpar VERSION e taguear é legítima (ver o .DESCRIPTION do lint). Inerte sem git.
+        # Versão no CHANGELOG sem tag (a ATUAL é isenta; ver o .DESCRIPTION do lint). Inerte sem git.
         @{ Name = 'release-lint'; Tool = 'release-lint.ps1'
             Findings = { Invoke-ReleaseLint -RepoRoot $script:RepoRoot }
             Gate = { param($f) Test-ReleaseLintGate -Findings $f }; Report = { param($f) Format-ReleaseLintReport -Findings $f }
         }
-        # O Windows PowerShell 5.1 (onde a maioria cola o `irm | iex` do README) lê arquivo sem BOM como ANSI, e
-        # script com acento morre no parse. Dev e CI rodam em pwsh 7, que assume UTF-8 e nunca reproduz a falha.
+        # O Windows PowerShell 5.1 (comum no `irm | iex` do README) lê arquivo sem BOM como ANSI, e
+        # script com acento morre no parse. O pwsh 7 assume UTF-8 e nunca reproduz a falha.
         @{ Name = 'encoding-lint'; Tool = 'encoding-lint.ps1'
             Findings = { Invoke-EncodingLint -RepoRoot $script:RepoRoot }
             Gate = { param($f) Test-EncodingLintGate -Findings $f }; Report = { param($f) Format-EncodingLintReport -Findings $f }
         }
-        # Feature encerrada com artefato esquecido em reports/ aparece no /status como "build em andamento". Este
-        # lint é o backstop do passo 3 do /sdd-ship. Roda na própria raiz e no alvo via /check.
+        # Artefato esquecido em reports/ faz a feature encerrada aparecer como "build em andamento".
         @{ Name = 'sdd-lint'; Tool = 'sdd-lint.ps1'
             Findings = { Invoke-SddLint -Root $script:RepoRoot }
             Gate = { param($f) Test-SddLintGate -Findings $f }; Report = { param($f) Format-SddLintReport -Findings $f }
         }
         @{ Name = 'link-lint'; Tool = 'link-lint.ps1'
-            # Link relativo quebrado nos .md — exclui gitignored e .claude/sdd/archive/ (histórico
-            # imutável: a reorg v2 deixou ~70 lá, cobrá-los seria arqueologia). Ver o .DESCRIPTION.
+            # Link relativo quebrado nos .md; exclui gitignored e .claude/sdd/archive/ (histórico
+            # imutável).
             Findings = { Invoke-LinkLint -Root $script:RepoRoot -CheckAnchor }
             Gate = { param($f) Test-LinkLintGate -Findings $f }; Report = { param($f) Format-LinkLintReport -Findings $f }
         }
         @{ Name = 'pii-lint'; Tool = 'pii-lint.ps1'
-            # PII na SUPERFÍCIE DISTRIBUÍDA (F4): exclui a camada dev/meta (features/, .claude/,
-            # CHANGELOG.md, docs/DECISOES.md) — que fica intacta no canônico e fora da distribuição (A9).
+            # PII na SUPERFÍCIE DISTRIBUÍDA: exclui a camada dev/meta (features/, .claude/,
+            # CHANGELOG.md, docs/DECISOES.md), que não é distribuída.
             Findings = {
                 $deny = Read-PiiDenylist -Path (Join-Path $script:RepoRoot '.claude/pii-denylist.txt')
                 # Identificadores públicos por construção (handle do espelho nas URLs de bootstrap/docs):
@@ -711,7 +696,7 @@ function Test-CheckAutoScope {
 # --- Orquestra todos os checks ----------------------------------------------------------------
 function Invoke-Check {
     [CmdletBinding()]
-    param([switch]$SkipPester, [string[]]$ExcludeTest = @(), [switch]$SkipAnalyzer, [switch]$SkipBudget, [switch]$Quiet,
+    param([switch]$SkipPester, [string[]]$ExcludeTest = @(), [switch]$SkipAnalyzer, [switch]$Quiet,
         [int]$PesterJobs = 0, [switch]$Changed)
 
     $script:Quiet = [bool]$Quiet   # propaga a flag aos helpers (que leem $script:Quiet)
@@ -725,8 +710,8 @@ function Invoke-Check {
     $results = [System.Collections.Generic.List[object]]::new()
     $jobs = if ($PesterJobs -gt 0) { $PesterJobs } else { Get-PesterDefaultJobs }
 
-    # O PSScriptAnalyzer (~40 s local, ~90 s no CI) roda numa thread ao lado do Pester em vez de
-    # antes dele. Com o Pester sequencial (-PesterJobs 1) segue em série, como sempre foi.
+    # O PSScriptAnalyzer é lento: roda numa thread ao lado do Pester. Com o Pester sequencial
+    # (-PesterJobs 1) segue em série.
     $analyzerJob = $null
     if (-not $SkipAnalyzer) {
         if ($jobs -gt 1 -and -not $SkipPester -and (Get-Command Start-ThreadJob -ErrorAction SilentlyContinue)) {
@@ -752,29 +737,13 @@ function Invoke-Check {
     }
     if (-not $SkipPester) { $results.Add($pesterResult) }
 
-    # Bloco ADVISORY (G8 v2): retrato do contexto always-on (total + ranking). Imprime, mas NÃO entra no
-    # veredito (AllOk). Sem teto/%: informar ≠ julgar. Usa o $Quiet LOCAL (não $script:Quiet).
-    if (-not $SkipBudget -and -not $Quiet) {
-        try {
-            . (Join-Path $PSScriptRoot 'rules-budget.ps1')
-            $b = Invoke-RulesBudget -Quiet
-            Write-Host ''
-            Write-Host ("ⓘ retrato (não afeta o veredito) — " + $b.Summary)
-            if ($b.Report) { Write-Host $b.Report }
-        }
-        catch {
-            Write-Host "ⓘ retrato: rules-budget indisponível ($($_.Exception.Message))"
-        }
-    }
-
     $summary = Format-CheckSummary -Results $results.ToArray()
     Write-Host $summary
     return [pscustomobject]@{ Results = $results.ToArray(); AllOk = (@($results | Where-Object { -not $_.Ok }).Count -eq 0); Summary = $summary }
 }
 
 # --- Guard: roda só quando NÃO dot-sourced (Pester/CI fazem `. check.ps1`) ---------------------
-# ADVISORY (postura low-friction): reporta o veredito mas NUNCA bloqueia (exit 0 sempre). Quem quiser
-# tratar como gate lê $sum.AllOk via dot-source. CI/local ficam informativos, não impeditivos.
+# ADVISORY: nunca bloqueia (ver .SYNOPSIS).
 if ($MyInvocation.InvocationName -ne '.') {
     # A branch é lida da raiz do repo (não do diretório atual): o `sddcheck` roda de qualquer pasta. Sem
     # `| Select-Object -First 1` (ver Get-CheckChangedFile): com ele o $LASTEXITCODE não é definido num
@@ -784,7 +753,7 @@ if ($MyInvocation.InvocationName -ne '.') {
     $auto = Test-CheckAutoScope -Branch $branch -Full:$Full -Changed:$Changed -SkipPester:$SkipPester `
         -ExcludeTest $ExcludeTest -InCi:($env:GITHUB_ACTIONS -eq 'true')
     if ($auto) { Write-Host "(escopo automático: branch '$branch' não é a main; -Full roda tudo)" }
-    $sum = Invoke-Check -SkipPester:$SkipPester -ExcludeTest $ExcludeTest -SkipAnalyzer:$SkipAnalyzer -SkipBudget:$SkipBudget -Quiet:$Quiet -PesterJobs $PesterJobs -Changed:($Changed -or $auto)
+    $sum = Invoke-Check -SkipPester:$SkipPester -ExcludeTest $ExcludeTest -SkipAnalyzer:$SkipAnalyzer -Quiet:$Quiet -PesterJobs $PesterJobs -Changed:($Changed -or $auto)
     if (-not $sum.AllOk) {
         if ($env:GITHUB_ACTIONS -eq 'true') { Format-CheckAnnotation -Results $sum.Results | ForEach-Object { Write-Host $_ } }
         Write-Host '(advisory — não bloqueia; exit 0)'

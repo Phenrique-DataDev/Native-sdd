@@ -11,8 +11,7 @@ metadata:
 Mostra, **read-only**, um quadro do estado atual do projeto e **recomenda a próxima ação** — serve como
 ritual de início de sessão. Seções: **git** (branch/sujidade/sync/último commit), **curadoria**,
 **fase SDD em andamento**, **`inbox/` pendente**, **backlog** (a fila de trabalho do projeto,
-`BACKLOG.md`), **peers** (outras sessões ativas; só se o projeto tem o hook que as registra),
-**memória** (coerência da KB + auto-memória do Claude), **staleness da curadoria** e **▶ próximo passo
+`BACKLOG.md`), **memória** (coerência da KB + auto-memória do Claude), **staleness da curadoria** e **▶ próximo passo
 recomendado**. Pull on-demand — diferente do `curation-nudge` (reativo, só staleness).
 
 > Não altera nada. Reusa `Get-CurationStatus` (curadoria) e o `curation-nudge` (staleness); adiciona
@@ -34,9 +33,7 @@ recomendado**. Pull on-demand — diferente do `curation-nudge` (reativo, só st
 # resolva $toolsRoot pela cascata (rules/tooling.md): relativo → $env:SDD_WORKFLOW_HOME → degradação
 if ($toolsRoot) {
     . "$toolsRoot/status.ps1"
-    # -SelfId = id desta sessão (se foi anunciado no início: "sua sessão é '<id>'");
-    # omita se não o tiver → a seção de peers lista todos os ativos sem marcar a própria.
-    Format-StatusReport (Get-StatusReport -Root . -SelfId '<session_id desta sessão, se conhecido>')
+    Format-StatusReport (Get-StatusReport -Root .)
 }
 ```
 
@@ -46,8 +43,7 @@ if ($toolsRoot) {
 ação de movê-lo, e o `/check` o reprova via `orphan-build-report`),
 **inbox** (`Get-InboxItems`), **backlog** (`Get-BacklogStatus` — conta os itens de `BACKLOG.md` por
 seção: abertos, decididos *NÃO fazer*, concluídos; ausente ou ainda só com o exemplo do template →
-não vira pendência), **peers** (`Get-PeerInventory` — sessões ativas no board, **só leitura**:
-não poda stale), **memória** (`Get-MemoryStatus` — KB via `Get-KbInventory` + ponteiros do
+não vira pendência), **memória** (`Get-MemoryStatus` — KB via `Get-KbInventory` + ponteiros do
 `MEMORY.md`) e **staleness** (`Get-CurationStaleness`, reusa o hook `curation-nudge`). Por fim
 `Get-NextStep` (pura) deriva o **próximo passo** do estado agregado. `Format-StatusReport` imprime o
 painel determinístico.

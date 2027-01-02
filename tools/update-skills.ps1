@@ -22,7 +22,7 @@
 
 Set-StrictMode -Version Latest
 
-# Reuso da infra do instalador (espelhamento/backup/idempotência já provados em A2/A5/A6).
+# Reuso da infra do instalador (espelhamento/backup/idempotência).
 . (Join-Path $PSScriptRoot '..\onboarding\windows\lib.ps1')
 
 function ConvertFrom-SkillFrontmatter {

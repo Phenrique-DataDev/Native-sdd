@@ -1,14 +1,7 @@
 # Checklist de repertório do revisor
 
-> **Para que este arquivo existe.** Um revisor `fresh-context` do **mesmo modelo** não vê o que
-> aquele modelo não vê. Contexto novo troca a *memória*, não o *repertório*. Este arquivo é
-> repertório que **não veio do modelo** — versionado, lido antes de revisar, e é a única peça do
-> ciclo que pode cobrir um ponto cego compartilhado.
->
-> **Medido** (`ORCHESTRATE_BASELINE`, 2026-08-11): o mesmo defeito passou por **três topologias** —
-> solo, iteração simples e orquestração com revisor fresh-context — em **9 invocações de agente e
-> ~467k tokens**. Era detecção de delimitador; `csv.Sniffer` está na biblioteca padrão. Nenhuma
-> topologia viu, porque todas re-executavam o mesmo repertório.
+> Um revisor `fresh-context` do **mesmo modelo** não vê o que aquele modelo não vê: contexto novo troca a
+> *memória*, não o *repertório*. Este arquivo é repertório que **não veio do modelo**. Leia antes de revisar.
 
 ## A regra de elevação — leia antes dos itens
 
@@ -23,20 +16,8 @@ mudança sob revisão é `[FALHA]` com a nota "preexiste a esta mudança" — n�
 legítima de quem decide; `[n/v]` a toma sozinho e em silêncio, e o defeito sai da revisão sem que
 ninguém tenha escolhido nada.
 
-> Medido no campo 01 (2026-08-11, `setup-rustdesk`): o revisor dispensou `actions/checkout@v4` com
-> *"prática comum, ação oficial da GitHub; não é regressão introduzida por esta mudança"* — enquanto
-> o run do CI imprimia `Node.js 20 is deprecated` **naquele momento**. Mesma forma do achado da
-> rodada 2, com outra desculpa: lá foi *"o contrato não pede"*, aqui *"não é meu"*.
-
-> **Por que esta regra existe.** Medido (`ORCHESTRATE_BASELINE` rodada 2, 2026-08-11): dois
-> revisores independentes, já com este checklist, **testaram** a entrada com delimitador `;`,
-> **observaram** que ela carregava zero registros em silêncio com exit 0 — um deles escreveu
-> *"mesma classe de falha do BOM"* — e **ambos marcaram `[n/v]`**, porque o contrato literal só
-> definia vírgula. O juiz cego reprovou os dois.
->
-> O checklist tinha feito seu trabalho: o item entrou no campo de visão. O que faltava era
-> **critério de elevação**. Sem esta regra, um checklist ensina a *documentar* o defeito em vez de
-> *reportá-lo* — e o ponto cego vira ponto dispensado, que dá o mesmo resultado.
+Achar não basta: testar a entrada, ver que ela some em silêncio com exit 0 e marcar `[n/v]` porque o
+contrato não fala dela dá o mesmo resultado que não ter visto.
 
 ## Como usar
 
@@ -65,19 +46,8 @@ vez** e leia a saída inteira.
 **Não há teto de quantas hipóteses levantar.** A instrução é sobre a *forma*, não sobre o
 volume: teto numérico corta hipótese, e hipótese é o que compra check.
 
-> **Medido** (rodada 6, 2026-08-11). Mesma carga, mesmo juiz, mesmo checklist da rodada 5; mudou
-> só a forma de executar. O revisor caiu de **77.355 para 54.624 tokens (−29%)** processando **o
-> dobro** do material, e levantou **14 divergências contra 4**. A razão entre o custo e o material
-> que ele lê caiu de **17× para 5,3×**.
->
-> O custo de uma revisão não está no que ela lê — está nas **idas e voltas**, cada chamada de
-> ferramenta reenviando o contexto acumulado. Investigar um caso por execução é o que este
-> parágrafo existe para evitar.
->
-> **E saiba o que isso compra rio abaixo:** a mesma rodada levou o placar a **25/25** (o único
-> perfeito em seis rodadas) e o *fix* custou **78.728** — mais que o revisor. Revisão que acha
-> mais gera correção maior. É trabalho real, não desperdício, mas quem decide precisa saber que
-> o custo total da revisão **não é o custo do revisor**.
+O custo de uma revisão está nas **idas e voltas**: cada chamada de ferramenta reenvia o contexto
+acumulado. E o custo total **não é o custo do revisor**: revisão que acha mais gera correção maior.
 
 **Este checklist é do projeto, não do framework.** Ele nasce genérico; quem o mantém é quem
 descobre um ponto cego novo. Achou um defeito que passou por uma revisão? **A correção não termina
@@ -137,11 +107,6 @@ cobrado de toda revisão futura.
 - [ ] `DI-07` **EOL e encoding dos arquivos novos** batem com as regras declaradas (`.gitattributes`)?
       Arquivo sem extensão costuma escapar de toda regra.
 
-> **Por que esta seção existe.** Campo 01 (2026-08-11): revisão de um repositório recém-tornado
-> público. Os três achados principais — licença ausente, `git clone <url-do-repo>` e CI sem sinal
-> no README — **não caíam em nenhuma das quatro seções originais**, e quem os encontrou foi o
-> executor na auditoria, não o revisor com o checklist na mão.
-
 ## O que o contrato não disse
 
 > Onde a especificação cala, **alguém** decide — e quem decide é quem escreve o código, sem que
@@ -155,18 +120,9 @@ cobrado de toda revisão futura.
 - [ ] `CT-03` O contrato **usa** um campo sem **tipar** — o código inferiu o tipo dos dados de exemplo?
       **Um exemplo não é uma especificação.**
 
-> **Por que esta seção existe.** Medido (`ORCHESTRATE_BASELINE` rodada 7, 2026-08-21): o juiz cego
-> reprovou **17 de 25** checks, e **12 dos 17 eram cascata de uma causa só**. O executor fixou
-> `produto_id INTEGER PRIMARY KEY` e `int(row['produto_id'])`; o contrato **nunca disse** que
-> `produto_id` é inteiro — só o usou como chave. Com SKU alfanumérico a carga inteira é rejeitada
-> em silêncio, com exit 0.
->
-> **Dos três revisores independentes, um viu** — e o que o distinguiu não foi item de lista nenhum:
-> foi ler o contrato de forma adversarial e escrever *"o contrato nunca disse que `produto_id` é
-> inteiro"*. Esta seção existe para que isso deixe de depender de quem é o revisor.
->
-> Repare na fronteira com a **regra de elevação** lá em cima: aquela olha para o que **entra** e o
-> contrato não previu; esta olha para o que o **implementador escolheu** quando a spec calou.
+Exemplo: o contrato usa `produto_id` como chave, o código fixa `INTEGER`, e a carga com SKU alfanumérico
+é rejeitada inteira, em silêncio. A regra de elevação olha para o que **entra** e o contrato não previu;
+esta seção, para o que o **implementador escolheu** quando a spec calou.
 
 ## O que a suíte verde não prova
 
@@ -186,22 +142,11 @@ cobrado de toda revisão futura.
 - [ ] **A suíte não é a superfície.** "Rodei os testes e passaram" não responde à linha acima — é o
       trabalho de quem escreveu os testes, não o seu. Diga o que **você** leu e o que **você**
       executou além dela; se a suíte é mesmo o seu argumento, diga qual cláusula do contrato ela
-      cobre. Suíte verde é **ausência de sinal, não sinal de ausência**.
+      cobre. Suíte verde é **ausência de sinal, não sinal de ausência**: numa medição, **três de sete**
+      revisores concluíram "não há defeito" porque ela passou.
 
-> **Medido** (`ORCHESTRATE_BASELINE`, rodada 8, 2026-08-24): o mandato dos braços **já pedia** *"se
-> você achar que não há defeito algum, diga o que fez para concluir"* — a linha acima, com outras
-> palavras. **Três de sete** braços concluíram que não havia defeito porque a suíte passou, um deles
-> com **2 defeitos no próprio lote**; o corpus tinha sido construído para ficar verde com os 14
-> dentro (gate `G2`). **Declarar a superfície não discrimina:** *"rodei a suíte"* **é** uma superfície
-> declarada. Por isso a exclusão precisa ser dita, e não fica por conta da boa vontade do revisor —
-> o auditor do mesmo braço fez a inferência correta a partir do mesmo fato (*"rodei a suíte, logo os
-> defeitos são sutis"*), o que mostra que a distinção é alcançável, não exótica.
-
-> **Isto não duplica a seção `SV-`.** Aqueles cinco itens olham **para os testes** (cláusula sem
-> teste, teste que afirma o código, mutação que não reprova). Este olha para a **conclusão**: o que
-> o revisor tem direito de inferir do verde. São o mesmo assunto em dois momentos diferentes da
-> revisão, e o defeito medido aconteceu no segundo.
-
+> **Não duplica a seção `SV-`**: aquela olha para os testes; esta, para o que se pode concluir do verde.
+>
 > Esta seção **não tem ID** de propósito: ela não é repertório, é a forma da resposta. Nunca compra
 > achado, então nunca é candidata a sair pela regra abaixo.
 
@@ -212,9 +157,8 @@ cobrado de toda revisão futura.
 Este arquivo **só cresce** — e crescer é o modo de falha dele. Cada item novo é lido por todo revisor
 antes de toda revisão; um item que não compra achado é imposto cobrado em todas.
 
-**O critério de saída não é o tamanho do arquivo.** A rodada 5 tinha um teto de "8 verificações"; a
-rodada 6 o removeu e as divergências subiram de **4 para 14** — *teto numérico corta hipótese, e
-hipótese é o que compra check*. Cortar por volume corta o que funciona junto com o que não funciona.
+**O critério de saída não é o tamanho do arquivo**: cortar por volume corta o que funciona junto com o
+que não funciona.
 
 ### O predicado (observável, e por isso é o ID que o torna possível)
 
@@ -249,12 +193,6 @@ Ele mede **item morto** (não acha nada). Ele **não** mede **item redundante** 
 revisor acharia sem ele. Os dois se parecem no `grep` e são opostos: o redundante aparece com contagem
 **alta**.
 
-> **O caso que forçou a distinção.** `IO-01` (delimitador `;`) entrou em 2026-08-11 depois de passar
-> por três topologias sem ser visto. Na rodada 7 (2026-08-21) **os três braços independentes o
-> acharam** — e o protocolo daquela rodada já previa a leitura: *"todos acham → o checklist da R6 já
-> resolveu"*. Pela contagem, `IO-01` é o melhor item do arquivo. Pelo que ele discrimina hoje, pode
-> ser o mais dispensável. **A contagem não separa os dois.**
-
 Separar exige um braço **sem** o checklist na mesma carga — isso é rodada de experimento, não revisão
 de rotina, e custa como experimento. **Não aposente item por contagem alta**; a regra acima só
 autoriza aposentar por contagem **zero**.
@@ -265,10 +203,8 @@ devolve achados no chat) ou pelo `/doubt` (que devolve dúvidas) **não deixa ra
 contagem**, por mais `[FALHA]` que tenha comprado. Consequência prática, e é a que morde: um item que
 compra achado **só** nesses caminhos aparece com **zero** e seria aposentado por morto.
 
-> **Enquanto não houver onde transcrever fora do `BUILD_REPORT`, a regra de aposentadoria vale sobre
-> uma amostra parcial — e isso é para ser lido antes de aposentar qualquer coisa, não depois.** A
-> amostra cresceu em 2026-08-26, quando o repertório passou a ser carregado pelos seis caminhos de
-> revisão em vez de um; o instrumento que a mede, não.
+**Até haver onde transcrever fora do `BUILD_REPORT`, a contagem é uma amostra parcial**: confira os outros
+caminhos antes de aposentar qualquer item.
 
 ## Aposentados
 

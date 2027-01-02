@@ -44,7 +44,7 @@ porque você a está pedindo.
 
 **Passo 1 — bootstrap de contexto ("ler tudo").** Resolva `$toolsRoot` pela cascata
 ([`tooling.md`](../rules/tooling.md): relativo → `$env:SDD_WORKFLOW_HOME` → degradação) e reúse os
-**inventários existentes** — não reimplemente varredura. O orçamento G8 fica **silenciado** (não exiba o painel):
+**inventários existentes** — não reimplemente varredura:
 ```powershell
 # $toolsRoot resolvido pela cascata (rules/tooling.md)
 . "$toolsRoot/status.ps1"

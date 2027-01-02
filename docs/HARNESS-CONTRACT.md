@@ -39,9 +39,9 @@ harness. Reexporte depois de mexer nos commands: a fonte única é o `.claude/co
 
 **O que o export NÃO entrega, e por quê (não é esquecimento):**
 
-- **Os hooks que o Claude Code roda a cada mensagem** (`UserPromptSubmit`: `curation-nudge`, `peer-heartbeat`,
+- **Os hooks que o Claude Code roda a cada mensagem** (`UserPromptSubmit`: `curation-nudge` e
   `supplement-hint`). O payload foi medido e serve (`prompt`, `session_id`, `cwd`), mas a linha exportada não tem o
-  gate que evita subir o `pwsh` à toa. `curation-nudge` e `peer-heartbeat`, quando o projeto os tem, vão no `SessionStart`.
+  gate que evita subir o `pwsh` à toa. O `curation-nudge` vai no `SessionStart`.
 - **O `complementary-repo-guard` num projeto sem repositório registrado.** Ele não teria o que proteger e subiria
   um `pwsh` a cada chamada. Registrou o primeiro repositório: reexporte e aprove no `/hooks`.
 - **As `.claude/rules/` no Codex.** Lá elas seguem só pelo sumário de 1 linha no `AGENTS.md`. No

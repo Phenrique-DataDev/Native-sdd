@@ -56,4 +56,5 @@ Ele confere que todo `BUILD_REPORT` da feature em `reports/` está **✅ COMPLET
    automática no CI, não bumpe. Só sem regra nenhuma: **patch** por feature, **minor** ao fechar um EPIC.
    Atualize a versão onde ela mora (`VERSION`, `package.json`, `pyproject.toml`…) e o `CHANGELOG.md`, e
    crie a **tag** no merge, no formato das existentes.
-5. Resuma para o usuário e proponha o merge da branch, que só sai com a confirmação dele (`main` é protegida).
+5. Resuma para o usuário, com o *Lembrete de segurança* do `workflow-sdd.md` se a feature pedir e a revisão ainda não
+   rodou, e proponha o merge da branch, que só sai com a confirmação dele (`main` é protegida).

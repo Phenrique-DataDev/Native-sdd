@@ -7,10 +7,10 @@
     SHA-256 de cada um. "Last version" sob demanda, SEM abrir mão da verificação de integridade.
 
 .DESCRIPTION
-    O upstream (herdrdev/herdr) NÃO publica checksums — não há `.sha256` nem `checksums.txt`
-    em nenhum release (verificado 2026-07-19). Logo, resolver "latest" em RUNTIME significaria
-    instalar binário de terceiro sem verificar nada. Este script resolve o mesmo desejo pelo lado
-    seguro: baixa aqui, hasheia aqui, e o hash entra COMMITADO no manifest — auditável no diff.
+    O upstream (herdrdev/herdr) NÃO publica checksums (nem `.sha256` nem `checksums.txt`).
+    Resolver "latest" em RUNTIME significaria instalar binário de terceiro sem verificar nada. Este
+    script resolve o mesmo desejo pelo lado seguro: baixa aqui, hasheia aqui, e o hash entra
+    COMMITADO no manifest, auditável no diff.
 
     Funções PURAS (seleção de release, parse da base estável, reescrita do texto do manifest)
     + um I/O fino (Invoke-HerdrBump) que orquestra 4 passos FAIL-FAST:
@@ -22,10 +22,8 @@
 
     Nada é gravado antes do passo 4: abortar em 1–3 deixa o manifest intacto.
 
-    POR QUE alinhar TODOS os assets à mesma tag: hoje o manifest é misto (windows de um `preview-*`,
-    os outros 4 de `v0.7.4`) porque as releases estáveis v0.7.x não publicam binário Windows. Assets
-    de tags diferentes = binários de COMMITS diferentes convivendo numa instalação. Este bump
-    escolhe uma tag que sirva a todos, então as 5 plataformas passam a vir do mesmo commit.
+    Todos os assets são alinhados à mesma tag: tags diferentes = binários de COMMITS diferentes
+    convivendo numa instalação.
 
     O campo `Version` do manifest continua SEMVER (o schema o valida com `^v?\d+\.\d+\.\d+$` —
     uma tag `preview-*` o REPROVARIA). Ele é o pin lógico/documental e recebe a "Base stable"
@@ -69,12 +67,9 @@ function Get-HerdrManifestPath {
 }
 
 # --- PURA: de ONDE baixar. O dono/repo sai do próprio manifest, não de uma segunda string -----
-# O upstream JÁ foi renomeado uma vez (`ogulcancelik/herdr` -> `herdrdev/herdr`, medido em
-# 2026-08-08) e o nome antigo só respondia por REDIRECT do GitHub — que morre se alguém registrar
-# o nome vago. Enquanto o dono morava em DOIS lugares (as `UrlTemplate` do manifest E o default
-# deste script), renomear exigia lembrar dos dois, e o que ficasse para trás só falharia no dia em
-# que o redirect caísse. Derivando daqui, o manifest é a ÚNICA fonte — e divergir entre assets vira
-# ERRO, em vez de um bump que baixa metade de um repo e metade de outro.
+# O upstream já foi renomeado uma vez e o nome antigo só responde por REDIRECT do GitHub, que morre se
+# alguém registrar o nome vago. Por isso o manifest é a ÚNICA fonte do dono/repo, e divergir entre
+# assets é ERRO.
 function Get-HerdrRepoFromManifest {
     param([Parameter(Mandatory)][hashtable]$Manifest)
     $repos = @(
@@ -116,10 +111,8 @@ function Select-LatestHerdrRelease {
 }
 
 # --- EFEITO: grava o manifest. Existe separado para o teste poder medir os BYTES gravados ------
-# BOM OBRIGATÓRIO ($true): o `.psd1` tem acentos e o `encoding-lint` do repo reprova script
-# PowerShell com não-ASCII sem BOM (sem ele o PS 5.1 lê os acentos como Latin-1). Gravar com
-# `new($false)` fazia o CAMINHO OFICIAL de atualização deixar o próprio gate vermelho — achado em
-# uso real em 2026-08-08, ao bumpar para o preview-2026-08-04.
+# BOM OBRIGATÓRIO ($true): o `.psd1` tem acentos e o `encoding-lint` reprova script PowerShell com
+# não-ASCII sem BOM (o PS 5.1 leria os acentos como Latin-1).
 function Save-HerdrManifest {
     param(
         [Parameter(Mandatory)][string]$Path,
@@ -129,11 +122,9 @@ function Save-HerdrManifest {
 }
 
 # --- PURA: as releases MAIS NOVAS que a escolhida, e por que cada uma foi rejeitada ------------
-# Existe porque a rejeição era SILENCIOSA: em 2026-08-08 o upstream trocou o asset do Windows de
-# `herdr-windows-x86_64.exe` para `.zip`, e o `-Check` seguiu anunciando um candidato de 3 semanas
-# atrás sem dizer que havia duas releases mais novas descartadas. "Preso" ficava indistinguível de
-# "atualizado". Para na PRIMEIRA completa: o que vem depois é mais antigo que o candidato e não
-# interessa. Se nenhuma serve, devolve todas — e aí o chamador já lança.
+# Sem isto a rejeição é silenciosa (ex.: upstream muda o nome do asset) e "preso" fica indistinguível
+# de "atualizado". Para na PRIMEIRA completa: o que vem depois é mais antigo que o candidato. Se
+# nenhuma serve, devolve todas, e aí o chamador lança.
 function Get-HerdrSkippedRelease {
     param(
         [Parameter(Mandatory)][AllowEmptyCollection()][object[]]$Release,
@@ -155,10 +146,8 @@ function Get-HerdrSkippedRelease {
 
 # --- PURA: as linhas do aviso (separadas do Write-Host p/ o teste ler o TEXTO, não a tela) -----
 function Format-HerdrSkippedWarning {
-    # [AllowNull] não é decoração: uma função PowerShell que devolve `@()` chega como $null no
-    # parâmetro do chamador (o array vazio some ao ser desenrolado). Sem isto, o caminho FELIZ
-    # — nenhuma release pulada, que é o normal — lançava ParameterBindingValidationException.
-    # O `-Check` contra o upstream real não pegou: havia releases puladas mascarando o caso.
+    # [AllowNull] não é decoração: uma função que devolve `@()` chega como $null no parâmetro do chamador.
+    # Sem isto, o caminho normal (nenhuma release pulada) lança ParameterBindingValidationException.
     param([Parameter(Mandatory)][AllowEmptyCollection()][AllowNull()][object[]]$Skipped)
     if (-not $Skipped -or $Skipped.Count -eq 0) { return @() }
     $linhas = @("[!] $($Skipped.Count) release(s) MAIS NOVA(S) que o candidato foram puladas por não publicarem todos os assets:")
@@ -182,9 +171,8 @@ function Get-HerdrBaseStable {
 }
 
 # --- PURA: reescreve Tag/Sha256/Bytes de UM asset, preservando todo o resto do arquivo ---------
-# Edição CIRÚRGICA por bloco: o herdr.psd1 carrega ~25 linhas de comentário com a proveniência de
-# cada hash (o que foi executado em Docker, o que é só hash). Import-PowerShellDataFile +
-# re-serialização apagaria isso — a documentação é o que torna o pin auditável.
+# Edição CIRÚRGICA por bloco: o herdr.psd1 carrega comentários com a proveniência de cada hash, que
+# Import-PowerShellDataFile + re-serialização apagaria.
 function Update-HerdrManifestAsset {
     param(
         [Parameter(Mandatory)][string]$Content,
@@ -286,9 +274,8 @@ function Invoke-HerdrBump {
     Write-Host "[ok] candidato: $($target.tag_name)  ($($target.published_at.ToString('yyyy-MM-dd')))"
     if ($base) { Write-Host "     base stable: $base" }
 
-    # Aviso ANTES dos returns de `[=] já está na versão mais recente` e `-Check`: é justamente aí
-    # que o silêncio engana — "nada a fazer" e "há releases novas que não servem" são estados
-    # diferentes que produziam a MESMA saída. Com -Tag o usuário escolheu a release; não avisa.
+    # Aviso ANTES dos returns de `já está na versão mais recente` e `-Check`: "nada a fazer" e "há
+    # releases novas que não servem" são estados diferentes. Com -Tag o usuário escolheu a release.
     if (-not $ForceTag) {
         foreach ($linha in (Format-HerdrSkippedWarning -Skipped (Get-HerdrSkippedRelease -Release $releases -RequiredAsset @($required.Values)))) {
             Write-Host $linha

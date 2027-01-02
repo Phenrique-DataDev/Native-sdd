@@ -5,8 +5,8 @@
 
 .DESCRIPTION
     Lê o manifesto de DADOS (tools/supplements.psd1) e decide/executa a instalação por tema,
-    roteando por Type (plugin -> claude plugin; skill -> baseline de lib.ps1). Espelha o molde
-    A8/install-mcp: catálogo puro + plano puro + setup NÃO-BLOQUEANTE (falha = WARN, A1/A2 intactos).
+    roteando por Type (plugin -> claude plugin; skill -> baseline de lib.ps1). Catálogo puro + plano
+    puro + setup NÃO-BLOQUEANTE (falha = WARN).
 
       Get-SupplementCatalog  -> [pscustomobject[]]  { Type; Name; Source; Id; Theme; Reason }  (filtrável por -Theme)
       Get-SupplementPlan     -> [pscustomobject]    { Action 'add'|'skip'|'warn'; Route 'plugin'|'baseline'; Steps; Reason }
@@ -21,9 +21,7 @@ Set-StrictMode -Version Latest
 
 # Reuso da infra do instalador (Test-CommandExists/Write-Step/Install-BaselineItem/Get-BaselineMap).
 . (Join-Path $PSScriptRoot '..\onboarding\windows\lib.ps1')
-# Reuso do I1 (/update-skills) p/ o Route='baseline' (Type=skill) — mesma infra de espelhamento
-# usada pra atualizar skills já instaladas, aqui pra INSTALAR pela 1ª vez (Get-SkillUpdatePlan
-# devolve diff vs local; skill nova = local ausente = todo o conteúdo entra no plano).
+# Get-SkillUpdatePlan também serve para a 1ª instalação de skill: local ausente = tudo entra no plano.
 . (Join-Path $PSScriptRoot 'update-skills.ps1')
 
 function Get-SupplementManifestPath {
@@ -96,11 +94,10 @@ function Get-SupplementPlan {
     .SYNOPSIS
         Decide (puro) o que fazer com UMA entrada, a partir do ambiente. Roteia por Type.
     .PARAMETER Scope
-        'user' (padrão — "global dormente": vale em todo projeto), 'project' (declarado no
+        'user' (padrão, vale em todo projeto), 'project' (declarado no
         `.claude/settings.json` do projeto, VERSIONADO: o time herda pelo git) ou 'local'
         (`.claude/settings.local.json`, gitignored: só a sua máquina, naquele projeto).
-        Escopo é do `claude` desde sempre (`--scope`); o que faltava era este wrapper passar.
-        Type=skill não tem escopo 'local' — arquivo de skill é versionado por natureza; pedir
+        Type=skill não tem escopo 'local' (arquivo de skill é versionado): pedir
         'local' para skill dá WARN em vez de instalar no lugar errado em silêncio.
     .OUTPUTS
         [pscustomobject] @{ Action='add'|'skip'|'warn'; Route='plugin'|'baseline'; Steps; Reason }
@@ -161,10 +158,9 @@ function Get-SupplementPlan {
         , @('plugin', 'marketplace', 'add', $Spec.Source, '--scope', $Scope)
         , @('plugin', 'install', "$($Spec.Name)@$($Spec.Id)", '--scope', $Scope)
     )
-    # O `install` não tem flag para nascer desabilitado (CLI 2.1.269, `--help`): desligar é um 3º
-    # passo. Desabilitado, o plugin fica no disco e não carrega skill, hook nem MCP — o usuário o
-    # liga pelo `/plugin` quando for usar. Motivo: com os 8 temas, ~10,1k tok always-on nos 10
-    # plugins medidos, mais 1 MCP e 6 hooks (2026-09-11).
+    # O `install` não tem flag para nascer desabilitado: desligar é um 3º passo. Desabilitado, o plugin
+    # fica no disco sem carregar skill, hook nem MCP (os 8 temas custam ~10,1k tok always-on); o usuário
+    # o liga pelo `/plugin`.
     if ($Disabled) { $steps += , @('plugin', 'disable', "$($Spec.Name)@$($Spec.Id)", '--scope', $Scope) }
     $estado = if ($Disabled) { ', desabilitado' } else { '' }
     return [pscustomobject]@{
@@ -186,14 +182,14 @@ function Invoke-SupplementsSetup {
     <#
     .SYNOPSIS
         Executa o plano de cada entrada do catálogo filtrado (wrapper com efeito colateral).
-        Nunca lança; qualquer falha = WARN (não bloqueante, A1/A2 intactos).
+        Nunca lança; qualquer falha = WARN (não bloqueante).
     .PARAMETER Themes
         Filtro de temas (vazio = todos).
     .PARAMETER HomePath
         Raiz do HOME do usuário (destino de Type=skill em -Scope user: <HomePath>/.claude/skills).
         Parametrizável p/ teste (Pester aponta a um TestDrive em vez de $env:USERPROFILE real).
     .PARAMETER Scope
-        'user' (padrão, comportamento histórico), 'project' ou 'local'. Em project/local o destino
+        'user' (padrão), 'project' ou 'local'. Em project/local o destino
         de Type=skill passa a ser <ProjectPath>/.claude/skills.
     .PARAMETER ProjectPath
         Raiz do projeto (usada só quando -Scope project|local). Padrão: diretório atual.
@@ -223,10 +219,8 @@ function Invoke-SupplementsSetup {
     $claudePresent = Test-CommandExists 'claude'
     $scopeIsProject = ($Scope -ne 'user')
 
-    # Guarda ANTES de qualquer plano — e vale também em -DryRun/-Check de propósito. `--scope
-    # project|local` grava no CWD do processo: sem projeto real, o pré-visualizado ("instalaria
-    # aqui") seria mentira, e a execução gravaria onde o script estivesse rodando. Foi assim que a
-    # suíte, durante uma mutação em 2026-08-11, instalou um plugin no repositório do framework.
+    # Guarda ANTES de qualquer plano, inclusive em -DryRun/-Check: `--scope project|local` grava no CWD
+    # do processo; sem projeto real, a prévia mentiria e a execução gravaria onde o script estivesse.
     if ($scopeIsProject -and -not (Test-Path -LiteralPath $ProjectPath -PathType Container)) {
         Write-Step WARN "supplements: projeto '$ProjectPath' não existe — escopo '$Scope' precisa de um diretório de projeto real; nada feito"
         $Summary.Warn++
@@ -239,11 +233,10 @@ function Invoke-SupplementsSetup {
         return
     }
 
-    # Route='baseline' (Type=skill): plano ÚNICO p/ todas as skills do catálogo (reuso do I1),
-    # filtrado por skill dentro do loop — evita recomputar o Get-BaselineMap por entrada.
+    # Route='baseline' (Type=skill): plano ÚNICO para todas as skills do catálogo, filtrado por skill
+    # dentro do loop, para não recomputar o Get-BaselineMap por entrada.
     $skillsBaselineRoot = Get-SupplementSkillsBaselineRoot
-    # Destino da skill segue o escopo: user = HOME (global dormente); project = a pasta que o
-    # scaffold JÁ usa p/ skills do projeto (.claude/skills, versionada).
+    # Destino da skill segue o escopo: user = HOME; project = .claude/skills do projeto (versionada).
     $skillsLocalRoot = if ($Scope -eq 'user') { Join-Path $HomePath '.claude\skills' }
     else { Join-Path $ProjectPath '.claude\skills' }
     $skillsPlan = @(Get-SkillUpdatePlan -BaselineRoot $skillsBaselineRoot -LocalRoot $skillsLocalRoot)
@@ -254,11 +247,9 @@ function Invoke-SupplementsSetup {
         $already = $false
         $baselinePresent = $true
         if ($spec.Type -eq 'plugin' -and $scopeIsProject) {
-            # `claude plugin details` NÃO distingue escopo: medido em 2026-08-11, ele responde 0 num
-            # diretório limpo para um plugin instalado só em USER. Usá-lo aqui daria 'skip' e o
-            # projeto nunca declararia nada — a instalação de projeto sumiria em silêncio. A
-            # pergunta certa em escopo de projeto é outra: "este projeto DECLARA o plugin?", e a
-            # resposta está no settings do próprio projeto (é o que o git carrega p/ o time).
+            # `claude plugin details` NÃO distingue escopo (responde 0 para plugin instalado só em
+            # USER): daria 'skip' e o projeto nunca declararia nada. Em escopo de projeto a pergunta é
+            # "este projeto DECLARA o plugin?", respondida pelo settings dele.
             $already = Test-PluginDeclaredInProject -ProjectPath $ProjectPath -Name $spec.Name -Id $spec.Id -Scope $Scope
         }
         elseif ($spec.Type -eq 'plugin' -and $claudePresent) {
@@ -288,11 +279,8 @@ function Invoke-SupplementsSetup {
                     }
                     else {
                         $ok = $true
-                        # `--scope project|local` grava no CWD DO PROCESSO, não num caminho que o
-                        # comando receba. Sem entrar no diretório, o e2e de 2026-08-11 gravou o
-                        # settings.json no repositório do framework e ainda assim reportou
-                        # "instalado (project scope)" — sucesso relatado, projeto vazio. Por isso o
-                        # Push-Location: é a diferença entre instalar e parecer que instalou.
+                        # `--scope project|local` grava no CWD DO PROCESSO: sem o Push-Location o
+                        # settings.json vai para outro repositório e o comando ainda reporta sucesso.
                         $entrou = $false
                         if ($scopeIsProject) {
                             Push-Location -LiteralPath $ProjectPath   # existência já garantida na entrada
@@ -326,9 +314,8 @@ function Invoke-SupplementsSetup {
                     }
                 }
                 else {
-                    # Route='baseline' (Type=skill): copia os arquivos da skill (Get-SkillUpdatePlan
-                    # já filtra p/ os que diferem do local — skill nova = tudo) via Install-BaselineItem,
-                    # que já sabe fazer Check/DryRun/backup por arquivo (I1) — sem motor novo aqui.
+                    # Route='baseline': copia só os arquivos que diferem do local (skill nova = tudo)
+                    # via Install-BaselineItem, que já faz Check/DryRun/backup por arquivo.
                     $items = @($skillsPlan | Where-Object { $_.Skill -eq $spec.Name })
                     if ($items.Count -eq 0) {
                         Write-Step WARN "suplemento: skill $($spec.Name) sem arquivos a copiar do baseline — pulei"
@@ -354,12 +341,10 @@ function Invoke-SupplementsSetup {
 }
 
 # ── Descoberta (read-only) — o marketplace que o catálogo NÃO enxerga ─────────────────────────────
-# O catálogo acima é CURADO (15 entradas). O marketplace oficial tinha 285 plugins em 2026-08-10 e
-# cresce sozinho: nada aqui olhava para ele, então ampliar a curadoria era `jq` na mão. As funções
-# abaixo leem os marketplaces JÁ BAIXADOS pelo Claude Code (~/.claude/plugins/marketplaces/*) — é
-# leitura de DISCO, não de rede: offline, determinística e testável com fixture. Ausência do
-# diretório (nunca rodou `claude plugin marketplace add`) NÃO é erro: devolve vazio e quem chama avisa.
-# Atualizar o que está em disco continua sendo do usuário: `claude plugin marketplace update <id>`.
+# O catálogo acima é CURADO. As funções abaixo leem os marketplaces JÁ BAIXADOS pelo Claude Code
+# (~/.claude/plugins/marketplaces/*): disco, não rede (offline, determinística, testável com fixture).
+# Diretório ausente NÃO é erro: devolve vazio e quem chama avisa. Atualizar o que está em disco é do
+# usuário: `claude plugin marketplace update <id>`.
 
 function Get-MarketplaceRoot {
     <# .SYNOPSIS Raiz dos marketplaces baixados pelo Claude Code (parametrizável p/ teste). #>
@@ -393,10 +378,8 @@ function Get-MarketplacePluginIndex {
     foreach ($dir in @(Get-ChildItem -LiteralPath $root -Directory -ErrorAction SilentlyContinue | Sort-Object Name)) {
         $json = Join-Path $dir.FullName '.claude-plugin\marketplace.json'
         if (-not (Test-Path -LiteralPath $json -PathType Leaf)) { continue }
-        # -AsHashtable NÃO é preferência de estilo: o marketplace oficial real (285 plugins) NÃO
-        # desserializa sem ele — a chave 'renames' tem entradas que só diferem no casing ('.c'/'.C')
-        # e o ConvertFrom-Json em modo objeto lança ("keys with different casing"). Medido em
-        # 2026-08-10 no primeiro uso contra o arquivo real; fixture nenhuma teria pego isso.
+        # -AsHashtable é obrigatório: no marketplace oficial a chave 'renames' tem entradas que só
+        # diferem no casing ('.c'/'.C') e o ConvertFrom-Json em modo objeto lança.
         try { $data = Get-Content -LiteralPath $json -Raw -Encoding UTF8 | ConvertFrom-Json -AsHashtable }
         catch {
             Write-Warning "supplements: marketplace '$($dir.Name)' ilegível — $($_.Exception.Message)"
@@ -528,14 +511,11 @@ function Find-SupplementCandidate {
 }
 
 # ── Escopo de projeto — o que o projeto usa é decisão do projeto ─────────────────────────────────
-# O catálogo é curado e user-scoped de propósito ("global dormente"). Isso não responde por quem
-# precisa de algo só num projeto: até 2026-08-11 o wrapper instalava SEMPRE em user, sem parâmetro.
-# A trava era nossa — `claude plugin install|marketplace add` tem `--scope user|project|local` desde
-# antes. Medido em 2026-08-11: project grava `.claude/settings.json` (VERSIONADO — o time herda pelo
-# git); local grava `.claude/settings.local.json` (gitignored). Ambos com `enabledPlugins` +
-# `extraKnownMarketplaces`. Não é preciso manifesto de projeto nenhum: o registro do que o projeto
-# usa já é o settings dele, lido pelo próprio harness — e `Merge-JsonObject` (instalador) usa o
-# destino como base, então reinstalar/resync NÃO apaga o que só o projeto declara.
+# O `claude plugin install|marketplace add --scope` grava: project -> `.claude/settings.json`
+# (VERSIONADO, o time herda pelo git); local -> `.claude/settings.local.json` (gitignored), ambos com
+# `enabledPlugins` + `extraKnownMarketplaces`. O registro do que o projeto usa já é o settings dele; o
+# `Merge-JsonObject` do instalador usa o destino como base, então reinstalar/resync NÃO apaga o que só
+# o projeto declara.
 
 function Get-ProjectSettingsPath {
     <# .SYNOPSIS Arquivo de settings do escopo: project = settings.json; local = settings.local.json. #>
@@ -553,9 +533,8 @@ function Test-PluginDeclaredInProject {
     .SYNOPSIS
         O projeto DECLARA este plugin? (lê `enabledPlugins` do settings do escopo)
     .DESCRIPTION
-        Substitui `claude plugin details` quando o escopo é project/local. Medido em 2026-08-11:
-        `details` responde 0 para plugin instalado só em USER, mesmo num diretório limpo — usá-lo
-        aqui daria 'skip' e o projeto nunca declararia nada, a instalação sumiria em silêncio.
+        Usado no lugar de `claude plugin details` em project/local: `details` responde 0 para plugin
+        instalado só em USER, o que daria 'skip' e a instalação de projeto sumiria em silêncio.
         Arquivo ausente/ilegível = $false (não declarado), nunca exceção.
     #>
     [CmdletBinding()]

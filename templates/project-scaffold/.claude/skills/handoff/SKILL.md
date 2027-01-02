@@ -64,6 +64,6 @@ Sem argumento, escreva o documento para *"continuar de onde parei"* e diga isso 
 invente um objetivo que o usuário não declarou.
 
 Não é handoff:
-- [`/peers`](../../commands/peers.md) é presença e recado entre sessões **ativas no mesmo projeto**, não documento.
+- Recado para outra sessão **aberta agora** → a ferramenta `SendMessage`, não documento.
 - Encerrar uma feature → [`/sdd-ship`](../../commands/sdd-ship.md): o `SHIPPED` é o registro do que fechou,
   não do que segue.

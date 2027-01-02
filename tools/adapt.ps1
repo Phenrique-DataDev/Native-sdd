@@ -15,8 +15,8 @@
 
     Exceção ao "sem parsear": o Get-WorkspaceLayout lê a declaração de workspace nos arquivos da raiz.
 
-    Nada escreve no repo-alvo. Gravar o project-context.md e delegar ao /curate são ações de
-    runtime (sob confirmação), fora deste módulo. Determinismo: ordenação estável; sem datas.
+    Nada escreve no repo-alvo; gravar o project-context.md e delegar ao /curate é do runtime, sob
+    confirmação. Determinismo: ordenação estável; sem datas.
 
     Quando o repo-alvo JÁ tem .claude/ não-trivial, inventaria os ativos contra o baseline do scaffold
     em vez de só avisar:
@@ -40,8 +40,7 @@ $script:StackMap = [ordered]@{
     dbt       = @('dbt_project.yml')
     go        = @('go.mod')
     dotnet    = @('*.csproj', '*.fsproj', '*.sln', '*.slnx')
-    # Linguagens fora do trio Python/Node/Go. jvm cobre Java,
-    # Kotlin e Scala: o manifesto é do build, não da linguagem.
+    # jvm cobre Java, Kotlin e Scala: o manifesto é do build, não da linguagem.
     rust      = @('Cargo.toml')
     jvm       = @('pom.xml', 'build.gradle', 'build.gradle.kts', 'build.sbt')
     php       = @('composer.json')
@@ -88,9 +87,8 @@ $script:TestMarkers = [ordered]@{
     cpp  = @{ Glob = 'CMakeLists.txt'; Regex = '(?im)^\s*(?:enable_testing\s*\(|include\s*\(\s*CTest\b)' }
 }
 
-# Monorepo: marcadores na raiz que dizem "isto é um
-# conjunto de pacotes". Sem eles, os package.json dos apps viravam só evidência de um único node.
-# Framework web (Next etc.) fica fora de propósito: é a lista que cresce sem fim.
+# Monorepo: marcadores na raiz que dizem "isto é um conjunto de pacotes"; sem eles, os package.json dos
+# apps viram só evidência de um único node. Framework web (Next etc.) fica fora: a lista não teria fim.
 $script:WorkspaceMarkers = @('pnpm-workspace.yaml', 'turbo.json')
 
 # Fora do JavaScript: só vale com um pacote (Manifest) em subpasta, porque um go.work com `use .` e a
@@ -114,9 +112,9 @@ $script:OtherCiFiles = @('.gitlab-ci.yml', 'azure-pipelines.yml', '.circleci/con
 $script:PackageManifests = @('package.json', 'pyproject.toml', 'go.mod', 'dbt_project.yml', '*.csproj', 'Cargo.toml',
     'pom.xml', 'build.gradle', 'build.gradle.kts', 'composer.json', 'Gemfile', 'Package.swift', 'pubspec.yaml', 'mix.exs', 'deno.json')
 
-# Absorção: ativos inventariados = pastas soltas dentro de .claude/ (arquivo a arquivo) + os 2 arquivos de
+# Absorção: ativos inventariados = pastas soltas de .claude/ (arquivo a arquivo) + os 2 arquivos de
 # contexto na raiz. settings.json é tratado à parte (Compare-ClaudeSettingsKeys, diff por chave). Commands
-# entram: sem isso, um repo com commands próprios ganharia os do scaffold sem aviso. .claude/sdd/ fica fora
+# entram para que um repo com commands próprios não ganhe os do scaffold sem aviso. .claude/sdd/ fica fora
 # (é estado do ciclo, não ativo).
 $script:AbsorptionAssetDirs  = @('skills', 'agents', 'kb', 'rules', 'hooks', 'commands')
 $script:AbsorptionRootFiles  = @('CLAUDE.md', 'AGENTS.md')
@@ -190,7 +188,7 @@ function Get-DiskFileList {
     $rootFull = (Resolve-Path -LiteralPath $Root).ProviderPath
     # target/vendor/... só aqui: em repo git eles são ignorados, ou versionados de propósito.
     $ignore = '^(\.git|node_modules|\.venv|venv|\.tox|\.mypy_cache|\.next|__pycache__|dist|build|target|vendor|\.gradle|\.dart_tool|_build|Pods)$'
-    # -Force: no Unix, nome com ponto é oculto, e sem ele o .github/ não aparecia. Pasta a pasta, e não
+    # -Force: no Unix, nome com ponto é oculto, e sem ele o .github/ não aparece. Pasta a pasta, e não
     # com -Recurse, para podar .venv e node_modules antes de descer neles. Link não é seguido.
     $pastas = [System.Collections.Generic.Stack[string]]::new()
     $pastas.Push($rootFull)
@@ -488,9 +486,8 @@ function Format-AdaptReport {
 function Test-AbsorptionApplicable {
     <#
     .SYNOPSIS
-        true se o projeto-alvo já tem .claude/ NÃO-TRIVIAL (>=1 ativo relevante) — decide se o
-        /adapt entra em modo absorção. false preserva o comportamento atual do G5 (AT-005: repo
-        sem .claude/ não muda de comportamento). Read-only.
+        true se o projeto-alvo já tem .claude/ NÃO-TRIVIAL (>=1 ativo relevante): decide se o
+        /adapt entra em modo absorção. Read-only.
     .OUTPUTS
         [bool]
     #>
@@ -519,10 +516,9 @@ function Resolve-AdaptBaselineRoot {
     .SYNOPSIS
         Resolve a raiz do baseline (templates/project-scaffold, a pasta que CONTÉM .claude/ e os
         CLAUDE.md/AGENTS.md) pela cascata: relativo ao cwd (rodando neste próprio repo) ->
-        $env:SDD_WORKFLOW_HOME/... -> $null (degradação consciente, ver rules/tooling.md — mesma
-        cascata, aplicada ao CONTEÚDO do scaffold, não só à camada tools/).
-        $env:SDD_WORKFLOW_HOME é a raiz do repo clonado (onboarding/windows/lib.ps1).
-        Devolve a pasta que CONTÉM .claude/, porque o Get-ClaudeAssetInventory junta '.claude/<dir>' à raiz.
+        $env:SDD_WORKFLOW_HOME/... (raiz do repo clonado) -> $null (degradação consciente, ver
+        rules/tooling.md).
+        Devolve a pasta que CONTÉM .claude/ porque o Get-ClaudeAssetInventory junta '.claude/<dir>' à raiz.
     .OUTPUTS
         [string] ou $null
     #>
@@ -566,9 +562,8 @@ function Get-ManifestFileHash {
     <#
     .SYNOPSIS
         SHA-256 de um arquivo do jeito que o .scaffold-manifest grava: texto (sem NUL nos primeiros
-        8k) tem CRLF -> LF antes do hash. Espelha Get-BytesSha256/Test-BinaryContent do
-        onboarding/windows/lib.ps1; o hash bruto dava falso Conflict em .json, que o merge
-        regrava com CRLF.
+        8k) tem CRLF -> LF antes do hash (o merge regrava .json com CRLF; hash bruto daria falso
+        Conflict). Espelha Get-BytesSha256/Test-BinaryContent do onboarding/windows/lib.ps1.
     #>
     [CmdletBinding()]
     param([Parameter(Mandatory)][string]$Path)
@@ -622,9 +617,9 @@ function ConvertTo-AdaptComparableSettings {
     <#
     .SYNOPSIS
         settings.json com todo command de hook na forma nativa `pwsh -File` (ConvertTo-NativeHooks
-        do onboarding/windows/lib.ps1). No Windows o merge de JSON grava essa forma, e o template
-        tem a dispatch-line `sh -c … pwsh || bash`: são equivalentes, e sem normalizar os dois lados
-        da comparação o SessionStart dava Conflict num projeto recém-criado. Sem a lib, ou com JSON
+        do onboarding/windows/lib.ps1). No Windows o merge de JSON grava essa forma e o template tem a
+        dispatch-line `sh -c … pwsh || bash`: são equivalentes, e sem normalizar os dois lados o
+        SessionStart dá Conflict em projeto recém-criado. Sem a lib, ou com JSON
         malformado, devolve o texto como veio.
     #>
     [CmdletBinding()]
@@ -665,7 +660,9 @@ function Get-ClaudeAssetInventory {
         foreach ($f in @(Get-FilesMatching -Root $rootSub -Pattern '*'))     { $relPaths[".claude/$dir/$f"] = $true }
         foreach ($f in @(Get-FilesMatching -Root $baselineSub -Pattern '*')) { $relPaths[".claude/$dir/$f"] = $true }
     }
-    foreach ($rf in $script:AbsorptionRootFiles) {
+    # Com o contrato numa rule, o CLAUDE.md e o AGENTS.md são do time: não há o que adicionar nem comparar.
+    $contratoNaRule = Test-Path -LiteralPath (Join-Path $Root '.claude/rules/native-sdd.md') -PathType Leaf
+    foreach ($rf in @(if (-not $contratoNaRule) { $script:AbsorptionRootFiles })) {
         $inRoot     = Test-Path -LiteralPath (Join-Path $Root $rf) -PathType Leaf
         $inBaseline = Test-Path -LiteralPath (Join-Path $BaselineRoot $rf) -PathType Leaf
         if ($inRoot -or $inBaseline) { $relPaths[$rf] = $true }
@@ -777,8 +774,7 @@ function Get-JsonSubKeyNames {
     .SYNOPSIS
         Nomes de propriedade de um bloco JSON; $null -> nenhum. Itera a COLEÇÃO
         .PSObject.Properties (nunca .Properties.Name direto): num objeto SEM propriedades
-        (ex.: "hooks": {}) acessar .Name lança sob StrictMode Latest — mesmo bug documentado e
-        corrigido em tools/config-lint.ps1 (Get-JsonProperty).
+        (ex.: "hooks": {}) acessar .Name lança sob StrictMode Latest.
     #>
     [CmdletBinding()]
     param($Block)
@@ -808,9 +804,9 @@ function Compare-ClaudeSettingsKeys {
     <#
     .SYNOPSIS
         Compara hooks.<Event> e permissions.<allow|deny|ask> entre o settings.json do projeto e
-        o do baseline, por chave (dot-path) — não aplica merge, só relata. Read-only; aceita
+        o do baseline, por chave (dot-path); não aplica merge, só relata. Read-only; aceita
         texto JSON diretamente (testável sem tocar disco). Ausente/vazio em qualquer lado é
-        tratado como '{}' (nunca lança — cobre projeto sem settings.json, AT-006). JSON
+        tratado como '{}' (nunca lança). JSON
         malformado em qualquer lado -> coleção vazia (comparação pulada, /adapt avisa e segue).
     .OUTPUTS
         [pscustomobject[]] { KeyPath; Bucket; TargetValue; BaselineValue }

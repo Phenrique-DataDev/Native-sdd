@@ -2,7 +2,7 @@
 
 > **Carregada sob demanda**, não always-on. A rule [`../rules/kb-taxonomy.md`](../rules/kb-taxonomy.md)
 > guarda as **4 camadas** e o caminho canônico (o que vale para *ler* e *rotear*); este arquivo tem o
-> contrato de quem **escreve** na KB — frontmatter obrigatório, orçamento de tamanho e povoamento por
+> contrato de quem **escreve** na KB — frontmatter obrigatório e povoamento por
 > ondas. Leia-o antes de criar ou editar qualquer entrada. Numa sessão que não escreve na KB o custo
 > é **0 token**.
 
@@ -16,7 +16,7 @@ domain: <nome-da-pasta-do-domínio>
 content_type: concept | pattern | reference | spec | runbook | index | quick-reference
 status: active | scaffolded | wip | deprecated | archived | unverified
 related: []
-size_exempt: true | false            # opcional — true = não sinalizar tamanho (advisory; ver abaixo)
+
 # Proveniência (opcional; preenchida pela curadoria na camada tools/ — ver docs-first.md)
 source: context7 | web | manual | null   # origem do conhecimento
 lib_id: <id resolvido no context7> | null    # só quando source: context7
@@ -63,38 +63,6 @@ enforced_by: none                    # o que REPROVA sem esta prática: lista de
   > nunca-destrutivo em gate — e faria o curador **inventar** um mecanismo para passar. Um `none`
   > honesto vale mais que um teste fabricado (mesma lógica do `Nenhuma — <o que sustenta>` da
   > seção `Não exercitado` do `BUILD_REPORT_TEMPLATE`).
-
-## Orçamento de tamanho (advisory)
-
-Cada entrada tem um **orçamento de tamanho sugerido** (chars do corpo) que mantém a KB enxuta e
-previsível em tokens — uma entrada entra **inteira** no contexto, e quem delega **injeta as
-entradas do domínio** no pacote de cada task. É **advisory**: `tools/kb-lint.ps1` apenas **sinaliza**
-entradas acima (`OverBudget`) e **nunca** bloqueia nada (não altera `Valid`, gate ou CI).
-
-| `content_type` | Orçamento sugerido | Custo real |
-|----------------|--------------------|------------|
-| `quick-reference`, `index` | ~4 800 chars | **~2 200 tok** |
-| `concept`, `pattern`, `reference` | ~16 000 chars | **~7 300 tok** |
-| `runbook`, `spec` | ~32 000 chars | **~14 500 tok** — é MUITO; prefira dividir |
-
-> **A conversão é ~2,2 chars/token, não os ~4 do senso comum** — usar 4 **subestima o custo real em
-> ~1,8x**. Os 4 chars/token valem para **prosa em inglês**; conteúdo
-> em português + markdown denso (tabelas, backticks, acentos) tokeniza muito pior. O valor foi
-> **calibrado contra o `/context` real** de uma sessão e vive em **fonte única** (`ConvertTo-KbTokens`,
-> em `tools/kb-lint.ps1`) — não o duplique em lugar nenhum.
->
-> **Os tetos em chars não mudaram** — só o rótulo, que era falso. Um `runbook` no teto custa
-> **~14 500 tok**: mais que várias rules always-on somadas. Se a entrada chegar perto disso,
-> **dividir** costuma ser melhor que isentar.
-
-- **Código não conta:** fenced code blocks (```` ``` ````/`~~~`) são **excluídos** da contagem.
-- **Acima do orçamento?** três saídas: (1) **dividir** em entradas atômicas; (2) **isentar** com
-  `size_exempt: true` no frontmatter; (3) **aceitar** — nada bloqueia.
-- Filosofia: **educar, não barrar** — o sinal mostra o custo×benefício; quem cura decide.
-- O **mesmo princípio advisory** vale para o **contexto always-on** das `.claude/rules/` (não a KB):
-  `tools/rules-budget.ps1` (G8) **mede e mostra** o footprint sempre-ativo (total + ranking por-arquivo),
-  **sem teto/`%`** — é um retrato, não uma quota; nunca bloqueia. Distinto desta seção (que orça
-  **entradas de KB**, carregadas sob demanda, com teto sugerido).
 
 ## Povoamento por ondas
 

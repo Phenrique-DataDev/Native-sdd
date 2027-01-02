@@ -3,44 +3,30 @@
     link-lint — acusa link markdown RELATIVO que aponta para arquivo inexistente.
 
 .DESCRIPTION
-    POR QUE EXISTE (o dano que o motivou, 2026-08-14): uma varredura do scaffold achou três links
-    relativos apontando para lugar nenhum — `[agent-routing.md](agent-routing.md)` num command
-    (o arquivo está em `../rules/`), o mesmo erro numa postura, e o README do `semantic-kb`
-    apontando para um path que a reorganização v2 moveu. Dois deles em arquivos DISTRIBUÍDOS:
-    chegam a todo projeto criado pelo framework.
-
-    É a família "regra sem mecanismo" que esta metodologia batiza, aplicada à própria documentação.
-    O repositório tem lint para frontmatter, encoding, PII, staleness de artefato gerado e prosa de
-    command — e nenhum para link relativo, que é a referência mais fácil de quebrar ao mover
-    arquivo. Foi exatamente o que a reorg v2 fez, e nada avisou.
+    Referência relativa é a mais fácil de quebrar ao mover arquivo, e nos arquivos distribuídos o
+    link quebrado chega a todo projeto criado pelo framework.
 
     Regra emitida:
       - broken-link (error) : link relativo cujo alvo não existe no disco.
 
-    O QUE NÃO É VERIFICADO, e cada exclusão tem uma razão:
-      - `http(s)://`, `mailto:`      : sairia da máquina; lint que depende de rede alheia fica
-                                       vermelho por motivo que não é nosso (mesmo argumento que
-                                       fechou metade do SUPPLEMENTS_DESCOBERTA).
+    O QUE NÃO É VERIFICADO:
+      - `http(s)://`, `mailto:`      : lint que depende de rede alheia fica vermelho por motivo que
+                                       não é nosso.
       - âncora pura (`#secao`)       : é interna ao próprio arquivo; só é validada com -CheckAnchor.
-      - alvo com `<` ou `>`          : PLACEHOLDER de template (`DESIGN_<FEATURE>.md`). Sem esta
-                                       exclusão o lint nasce com 3 falsos-positivos permanentes nos
-                                       templates SDD — medido antes de escrever.
+      - alvo com `<` ou `>`          : PLACEHOLDER de template (`DESIGN_<FEATURE>.md`).
       - a ÂNCORA de um link com path : `arquivo.md#secao` valida `arquivo.md` e ignora o `#secao`,
                                        salvo com -CheckAnchor.
 
-    ÂNCORA (LINK_LINT_IGNORA_ANCORA, opt-in): `-CheckAnchor` valida `#secao` contra os headings do
-    arquivo-alvo, com o slug do GitHub (minúsculas, só letra/número/`_`/`-`, cada espaço vira `-`,
-    repetido ganha `-1`, `-2`), mais `<a id|name>` explícito. Só vale para alvo `.md`; `#L10` é
-    referência de linha e passa. É opt-in porque o `link-lint` também roda no projeto do usuário
-    (project-check), onde o custo de um falso positivo é do usuário; o `check.ps1` do repositório liga.
+    ÂNCORA (opt-in): `-CheckAnchor` valida `#secao` contra os headings do arquivo-alvo, com o slug do
+    GitHub (minúsculas, só letra/número/`_`/`-`, cada espaço vira `-`, repetido ganha `-1`, `-2`),
+    mais `<a id|name>` explícito. Só vale para alvo `.md`; `#L10` é referência de linha e passa. É
+    opt-in porque o `link-lint` também roda no projeto do usuário (project-check), onde o custo de um
+    falso positivo é do usuário; o `check.ps1` do repositório liga.
 
     ESCOPO (Get-LinkLintTarget): todo `.md` do repositório — inclusive sob diretório oculto, que no
     Unix é todo dot-dir, `.claude/` incluído — MENOS o `.git/`, MENOS o que o git ignora (reusa
-    Select-NotGitIgnored do pii-lint — fonte única) e MENOS `.claude/sdd/archive/`. O archive é
-    histórico imutável de features já encerradas: a reorg v2 consolidou `features/`+`reports/` em
-    `archive/<slug>/` e deixou ~70 links quebrados lá dentro. Cobrá-los seria pedir arqueologia num
-    passado que não causa dano — mesmo critério do baseline do `release-lint`. Se um dia o archive
-    for reescrito, o lint já sabe varrer: é um parâmetro, não uma reescrita.
+    Select-NotGitIgnored do pii-lint) e MENOS `.claude/sdd/archive/` (histórico imutável, com links
+    já quebrados que não causam dano).
     Fora também `features/medicoes/scaffold-em-ingles/bancada/en/`: são cópias de agente que a bancada
     instala em `.claude/agents/`, e é de lá que o link relativo vale. Mudar o texto mudaria o medido.
 
@@ -170,9 +156,8 @@ function Get-LinkLintTarget {
     )
     if (-not (Test-Path -LiteralPath $Root -PathType Container)) { return @() }
     # -Force: sem ele o PowerShell não desce em diretório OCULTO — no Unix, todo nome começado por
-    # '.', que é onde mora o `.claude/` (LINK_LINT_CEGO_A_DOT_DIR_NO_UNIX: 6 de 82 .md num Mac real,
-    # 7 de 84 no WSL). O `.git/` do topo é podado ANTES de descer, porque o -Force cego o varreria
-    # (+167 ms medidos na raiz deste repo); um `.git/` aninhado (submódulo) sai pelo filtro de segmento.
+    # '.', onde mora o `.claude/`. O `.git/` do topo é podado ANTES de descer (o -Force o varreria);
+    # um `.git/` aninhado (submódulo) sai pelo filtro de segmento.
     $all = @(Get-ChildItem -LiteralPath $Root -Force -ErrorAction SilentlyContinue |
         Where-Object { $_.Name -ne '.git' } |
         ForEach-Object {

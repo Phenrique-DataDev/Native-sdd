@@ -40,7 +40,7 @@ function Get-SecretPattern {
         [pscustomobject]@{ Name = 'Stripe secret key';   Confidence = 'High';   Hint = 'k_live_'; Regex = '\b[sr]k_live_[A-Za-z0-9]{16,}\b' }
         [pscustomobject]@{ Name = 'OpenAI/Anthropic key'; Confidence = 'High';  Hint = 'sk-'; Regex = '\bsk-(?:ant-)?[A-Za-z0-9_\-]{20,}\b' }
         [pscustomobject]@{ Name = 'Azure storage key';   Confidence = 'High';   Hint = 'AccountKey='; Regex = '\bAccountKey=[A-Za-z0-9+/]{40,}={0,2}' }
-        [pscustomobject]@{ Name = 'GitLab token'; Confidence = 'High'; Hint = 'glpat- gldt- glrt- glptt- glagent- gloas- glsoat-'; Regex = '\bgl(?:pat|dt|rt|ptt|agent|oas|soat)-[0-9A-Za-z_-]{20,}' }
+        [pscustomobject]@{ Name = 'GitLab token'; Confidence = 'High'; Hint = 'glpat- gldt- glrt- glptt- glagent- gloas- glsoat- glcbt- glffct- glft- glimt-'; Regex = '\bgl(?:(?:pat|dt|rt|ptt|agent|oas|soat|cbt|ffct|ft)-[0-9A-Za-z_-]{20,}|imt-[0-9A-Za-z_-]{25}(?:[^0-9A-Za-z_-]|$))' }
         [pscustomobject]@{ Name = 'npm token'; Confidence = 'High'; Hint = 'npm_'; Regex = '\bnpm_[A-Za-z0-9]{36}\b' }
         [pscustomobject]@{ Name = 'PyPI token'; Confidence = 'High'; Hint = 'pypi-AgE'; Regex = '\bpypi-AgE[A-Za-z0-9_-]{50,}' }
         [pscustomobject]@{ Name = 'SendGrid key'; Confidence = 'High'; Hint = 'SG.'; Regex = '\bSG\.[A-Za-z0-9_-]{22}\.[A-Za-z0-9_-]{43}' }
@@ -55,7 +55,34 @@ function Get-SecretPattern {
         [pscustomobject]@{ Name = 'Slack app token'; Confidence = 'High'; Hint = 'xapp-'; Regex = '\bxapp-[0-9]-[A-Z0-9]+-[0-9]+-[A-Za-z0-9]{20,}' }
         [pscustomobject]@{ Name = 'Telegram bot token'; Confidence = 'High'; Hint = ':AA'; Regex = '\b[0-9]{8,10}:AA[A-Za-z0-9_-]{33}' }
         [pscustomobject]@{ Name = 'Slack/Discord webhook'; Confidence = 'High'; Hint = 'hooks.slack.com/ /api/webhooks/'; Regex = '\b(?:hooks\.slack\.com/(?:services|workflows|triggers)/[A-Za-z0-9+/]{43,}|discord(?:app)?\.com/api/webhooks/[0-9]{17,20}/[A-Za-z0-9_-]{60,})' }
-        # Formatos conferidos em 2026-12-23 no gitleaks e no trufflehog. Senha que comeca por ${ { < * # ou %s e'
+        [pscustomobject]@{ Name = 'Shopify token'; Confidence = 'High'; Hint = 'shpat_ shpca_ shppa_ shpss_'; Regex = '\bshp(?:at|ca|pa|ss)_[a-fA-F0-9]{32}\b' }
+        [pscustomobject]@{ Name = 'Square token'; Confidence = 'High'; Hint = 'sq0atp- sq0csp-'; Regex = '\bsq0(?:atp|csp)-[A-Za-z0-9_-]{22,}' }
+        [pscustomobject]@{ Name = 'Atlassian token'; Confidence = 'High'; Hint = 'ATATT3 ATCTT3'; Regex = '\bAT(?:ATT3[A-Za-z0-9_=-]{186}|CTT3xFfG[A-Za-z0-9+/=_-]{60,})' }
+        [pscustomobject]@{ Name = 'Notion token'; Confidence = 'High'; Hint = 'ntn_'; Regex = '\bntn_[0-9]{11}[A-Za-z0-9]{35}\b' }
+        [pscustomobject]@{ Name = 'Linear API key'; Confidence = 'High'; Hint = 'lin_api_'; Regex = '\blin_api_[A-Za-z0-9]{40}\b' }
+        [pscustomobject]@{ Name = 'Postman API key'; Confidence = 'High'; Hint = 'PMAK-'; Regex = '\bPMAK-[a-f0-9]{24}-[a-f0-9]{34}\b' }
+        [pscustomobject]@{ Name = 'Figma token'; Confidence = 'High'; Hint = 'figd_'; Regex = '\bfigd_[A-Za-z0-9_-]{38,}' }
+        [pscustomobject]@{ Name = 'Sentry token'; Confidence = 'High'; Hint = 'sntrys_eyJ sntryu_'; Regex = '\bsntry(?:s_eyJ[A-Za-z0-9+/]{40,}={0,2}_[A-Za-z0-9+/]{43}|u_[a-f0-9]{64}\b)' }
+        [pscustomobject]@{ Name = 'Grafana token'; Confidence = 'High'; Hint = 'glsa_ glc_'; Regex = '\bgl(?:sa_[A-Za-z0-9]{32}_[A-Fa-f0-9]{8}\b|c_[A-Za-z0-9+/]{32,})' }
+        [pscustomobject]@{ Name = 'New Relic user key'; Confidence = 'High'; Hint = 'NRAK-'; Regex = '\bNRAK-[A-Z0-9]{27}\b' }
+        [pscustomobject]@{ Name = 'Docker Hub token'; Confidence = 'High'; Hint = 'dckr_pat_ dckr_oat_'; Regex = '\bdckr_(?:pat_[A-Za-z0-9_-]{27}|oat_[A-Za-z0-9_-]{32})' }
+        [pscustomobject]@{ Name = 'RubyGems key'; Confidence = 'High'; Hint = 'rubygems_'; Regex = '\brubygems_[a-f0-9]{48}\b' }
+        [pscustomobject]@{ Name = 'Cloudflare token'; Confidence = 'High'; Hint = 'cfut_ cfat_ cfk_ v1.0-'; Regex = '\b(?:cf(?:[ua]t|k)_[A-Za-z0-9]{40}[a-f0-9]{8}|v1\.0-[a-f0-9]{24}-[a-f0-9]{146})\b' }
+        [pscustomobject]@{ Name = 'Vercel token'; Confidence = 'High'; Hint = 'vcp_ vci_ vca_ vck_'; Regex = '\bvc[piak]_[A-Za-z0-9_-]{56}(?:[^A-Za-z0-9_-]|$)' }
+        [pscustomobject]@{ Name = 'Heroku key'; Confidence = 'High'; Hint = 'HRKU-AA'; Regex = '\bHRKU-AA[A-Za-z0-9_-]{58}' }
+        [pscustomobject]@{ Name = 'Fly.io token'; Confidence = 'High'; Hint = 'fo1_ fm1a_ fm1r_ fm2_'; Regex = '\b(?:fo1_[A-Za-z0-9_-]{43}|fm(?:1[ar]|2)_[A-Za-z0-9+/]{100,})' }
+        [pscustomobject]@{ Name = 'Tailscale key'; Confidence = 'High'; Hint = 'tskey-'; Regex = '\btskey-(?:[a-z]+-)?[A-Za-z0-9]{6,}-[A-Za-z0-9]{20,}' }
+        [pscustomobject]@{ Name = 'Brevo key'; Confidence = 'High'; Hint = 'xkeysib-'; Regex = '\bxkeysib-[a-f0-9]{64}-[A-Za-z0-9]{16}\b' }
+        [pscustomobject]@{ Name = 'Pulumi token'; Confidence = 'High'; Hint = 'pul-'; Regex = '\bpul-[a-f0-9]{40}\b' }
+        [pscustomobject]@{ Name = 'Doppler token'; Confidence = 'High'; Hint = 'dp.'; Regex = '\bdp\.(?:pt|ct|sa|scim|audit|st(?:\.[a-z0-9_-]{2,35})?)\.[A-Za-z0-9]{40,44}\b' }
+        [pscustomobject]@{ Name = 'PlanetScale credential'; Confidence = 'High'; Hint = 'pscale_'; Regex = '\bpscale_(?:tkn|oauth|pw)_[A-Za-z0-9_=.-]{32,}' }
+        [pscustomobject]@{ Name = 'Neon API key'; Confidence = 'High'; Hint = 'napi_'; Regex = '\bnapi_[A-Za-z0-9]{64}\b' }
+        [pscustomobject]@{ Name = 'Azure AD client secret'; Confidence = 'High'; Hint = 'Q~'; Regex = '[A-Za-z0-9_~.]{3}[0-9]Q~[A-Za-z0-9_~.-]{31,}' }
+        [pscustomobject]@{ Name = 'AWS Bedrock key'; Confidence = 'High'; Hint = 'ABSK'; Regex = '\bABSK[A-Za-z0-9+/]{109,}={0,2}' }
+        [pscustomobject]@{ Name = 'Perplexity/Replicate key'; Confidence = 'High'; Hint = 'pplx- r8_'; Regex = '\b(?:pplx-[A-Za-z0-9]{48}\b|r8_[A-Za-z0-9_-]{37}(?:[^A-Za-z0-9_-]|$))' }
+        [pscustomobject]@{ Name = '1Password service token'; Confidence = 'High'; Hint = 'ops_eyJ'; Regex = '\bops_eyJ[A-Za-z0-9+/]{200,}' }
+        [pscustomobject]@{ Name = 'age secret key'; Confidence = 'High'; Hint = 'AGE-SECRET-KEY-1'; Regex = '\bAGE-SECRET-KEY-1[A-Z0-9]{58}\b' }
+        # Formatos conferidos no gitleaks (MIT), no betterleaks (MIT) e no trufflehog. Senha que comeca por ${ { < * # ou %s e'
         # interpolacao ou exemplo, nao credencial.
         [pscustomobject]@{ Name = 'DB conn string w/ password'; Confidence = 'High'; Hint = '://'; Regex = '\b(?:postgres(?:ql)?|mysql|mariadb|mongodb|rediss?|amqps?|clickhouses?|snowflake|mssql)(?:\+[a-z0-9_]+)?://[^:@/\s]*:(?:%[0-9A-Fa-f]{2}|[^@/\s%${<*#])[^@/\s]*@' }
         [pscustomobject]@{ Name = 'Generic secret assignment'; Confidence = 'Medium'; Hint = ''; Regex = '(?i)(?:api[_-]?key|secret|token|password|passwd|pwd|client[_-]?secret|access[_-]?key)\s*[:=]\s*["'']?[A-Za-z0-9/+_\-]{16,}' }

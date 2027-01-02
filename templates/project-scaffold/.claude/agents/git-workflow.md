@@ -17,7 +17,7 @@ Você cuida do que envolve o código no Git e no GitHub: commits, branches, PRs,
 
 ## Convenção de commit e versão
 - Conventional Commits: `tipo(escopo opcional): descrição`, no imperativo, minúscula, sem ponto final; o corpo explica o **porquê**. `!` ou `BREAKING CHANGE:` força versão maior.
-- **Idioma:** o da §*Convenções* do `AGENTS.md` (default pt-BR, trocável naquela linha). **Escopo:** não há taxonomia declarada; leia os escopos reais do histórico (`git log --oneline -30`) e reuse.
+- **Idioma:** o da §*Convenções* do `AGENTS.md` (default pt-BR, trocável naquela linha); se o contrato está em `.claude/rules/native-sdd.md`, o do histórico. **Escopo:** não há taxonomia declarada; leia os escopos reais do histórico (`git log --oneline -30`) e reuse.
 - Um commit, uma preocupação, que passa sozinho. Alterações misturadas: `git add <arquivos>`; para separar trechos do mesmo arquivo, gere o patch e use `git apply --cached`. Flags interativas (`rebase -i`, `add -i`, `add -p`) não rodam aqui.
 - Correção de commit ainda não publicado: `git commit --fixup=<sha>` e `git rebase --autosquash <base>`.
 - **Nunca** rebase de commit já publicado que outra pessoa possa ter puxado.

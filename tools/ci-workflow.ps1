@@ -4,7 +4,7 @@
     ao projeto do usuário: roda no CI os mesmos comandos de verificação que o agente roda local.
 
 .DESCRIPTION
-    Funções dot-sourceáveis e testáveis (SCAFFOLD_SEM_CI, 2026-10-19):
+    Funções dot-sourceáveis e testáveis:
       - Test-CiOfferApplicable : o projeto deve RECEBER a oferta? Remote no github.com, sem CI
                               nenhum, fora de monorepo, sem stack que dependa de credencial (dbt,
                               terraform). Recusa com motivo; Docker vira ressalva a perguntar.
@@ -17,7 +17,7 @@
                               qualquer workflow, recusa e devolve o motivo.
 
     Os comandos vêm do usuário (confirmados no /setup rodando uma vez), não de um template por stack.
-    Versões das actions conferidas nas releases em 2026-10-19 (`gh api repos/actions/<a>/releases/latest`).
+    Versões das actions conferidas nas releases (`gh api repos/actions/<a>/releases/latest`).
     Compatível com PowerShell 7+.
 #>
 
@@ -43,8 +43,8 @@ $script:CiRunners = @('ubuntu-24.04', 'windows-2025')
 $script:CiCredentialStacks = [ordered]@{
     dbt       = 'o dbt test precisa de conexão com o warehouse'
     terraform = 'o plan/validate com provider precisa de credencial de cloud'
-    # Engine (STACK_SEM_ENGINE_DE_JOGO): o Unity ativa a licença da conta no runner (o GameCI pede o
-    # .ulf e as credenciais como secrets); a Unreal não está no runner e vem de conta Epic.
+    # Engine: o Unity ativa a licença da conta no runner (o GameCI pede o .ulf e as credenciais como
+    # secrets); a Unreal não está no runner e vem de conta Epic.
     unity     = 'o teste no runner precisa da licença Unity da conta como secret (ex.: GameCI)'
     unreal    = 'a engine não está no runner hospedado e o download depende de conta Epic; o CI pede runner próprio'
 }
@@ -59,7 +59,7 @@ $script:CiSetupMap = [ordered]@{
 }
 
 # Linguagem sem step de setup próprio: a ressalva diz o que o runner tem (README do actions/runner-images,
-# ubuntu-24.04 e windows-2025, conferido em 2026-12-23). rust, cpp e dotnet já vêm nele e ficam sem ressalva.
+# ubuntu-24.04 e windows-2025). rust, cpp e dotnet já vêm nele e ficam sem ressalva.
 $script:CiRuntimeCaveats = [ordered]@{
     jvm    = 'o runner usa um JDK padrão (17): se o projeto pede outra versão, acrescente actions/setup-java'
     php    = 'o runner traz uma versão só de PHP: se o projeto pede outra, acrescente shivammathur/setup-php'
@@ -276,6 +276,8 @@ function Install-CiWorkflow {
         [Parameter(Mandatory)][string]$Content
     )
 
+    # Absoluto pela pasta do PowerShell: o WriteAllText resolve relativo pela do processo, que pode ser outra.
+    $Root = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($Root)
     $dir  = Join-Path $Root '.github' 'workflows'
     $path = Join-Path $dir 'ci.yml'
 

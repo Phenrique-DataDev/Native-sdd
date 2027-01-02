@@ -25,7 +25,7 @@ function New-CodexFailSafeOutput {
 }
 
 function Invoke-CodexAdapter {
-    try { $raw = [Console]::In.ReadToEnd() } catch { Write-Output (New-CodexFailSafeOutput 'PreToolUse' 'stdin ilegivel'); return }
+    try { $raw = [System.IO.StreamReader]::new([Console]::OpenStandardInput(), [System.Text.UTF8Encoding]::new($false)).ReadToEnd() } catch { Write-Output (New-CodexFailSafeOutput 'PreToolUse' 'stdin ilegivel'); return }
     if ([string]::IsNullOrWhiteSpace($raw)) { return }
 
     try { $codexPayload = $raw | ConvertFrom-Json }

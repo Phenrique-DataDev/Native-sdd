@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# Hook PreToolUse (matcher Bash) — guard de SEGREDOS em modo "ask". ESPELHO SHELL de secret-guard.ps1.
+# Hook PreToolUse (matchers Bash e PowerShell) — guard de SEGREDOS em modo "ask". ESPELHO SHELL de secret-guard.ps1.
 #
-# Irmao do destructive-guard.sh; usado quando NAO ha `pwsh`. Em cada Bash:
+# Irmao do destructive-guard.sh; usado quando NAO ha `pwsh`. Em cada comando:
 #   - comando le/exfiltra arquivo de segredo (.env/*.pem/secrets/…)        -> "ask"
 #   - `git commit` que levaria segredo de ALTA confianca (staged, mais o que `git add`, `commit -a`
 #     e `commit <arquivo>` do mesmo comando trazem)                         -> "ask"
@@ -21,7 +21,7 @@
 # userland BSD (macOS) — verificada por tools/tests/secret-guard-sh.Tests.ps1.
 #
 # PORTABILIDADE (macOS): so' ERE (`grep -E`). O grep BSD nao tem `-P`; com o erro engolido por
-# 2>/dev/null, este guard ficava inerte no macOS sem pwsh (medido no runner macos-15, 2026-09-10).
+# 2>/dev/null, o guard ficaria inerte no macOS sem pwsh.
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=/dev/null
@@ -622,10 +622,10 @@ format_secret_reason() {
 }
 
 # Aviso unico (1x/dia, NUNCA bloqueia) quando a camada ASK degrada por dep ausente.
-# Sem isso, a falta de jq/lib desliga o guard em SILENCIO (fail-OPEN) — Y4 do e2e.
-# Sai como systemMessage no STDOUT: stderr de hook com exit 0 vai so para o debug log (sonda com
-# claude -p, 2026-09-12), e o dispatcher repassa o systemMessage de saida sem decisao. JSON fixo por
-# printf -- o jq pode ser justamente o que falta; $1 e' sempre um rotulo literal deste arquivo.
+# Sem isso, a falta de jq/lib desliga o guard em SILENCIO (fail-OPEN).
+# Sai como systemMessage no STDOUT: stderr de hook com exit 0 vai so para o debug log, e o dispatcher
+# repassa o systemMessage de saida sem decisao. JSON fixo por printf -- o jq pode ser justamente o que
+# falta; $1 e' sempre um rotulo literal deste arquivo.
 _sdd_ask_degraded() {
   local m="${TMPDIR:-/tmp}/.sdd-ask-degraded.secret.$(date +%Y%m%d 2>/dev/null)"
   [ -e "$m" ] && return 0

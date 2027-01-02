@@ -59,7 +59,7 @@ function Resolve-ReportOwnerKey {
         NÃO é reivindicado, enquanto `AUTH_LEVA2` é.
 
         Direcional de propósito: só uma feature ARQUIVADA reivindica um relatório, nunca o
-        contrário. ConvertTo-SlugKey continua intacto — o rigor dele é o que força o erro para o
+        contrário. O rigor do ConvertTo-SlugKey força o erro para o
         lado seguro (falso positivo = ruído; falso negativo = trabalho some do radar).
     .OUTPUTS [string] chave da feature dona, ou '' (nenhuma).
     #>
@@ -85,8 +85,8 @@ function Get-OrphanBuildReports {
     .DESCRIPTION
         A invariante do /sdd-ship (passo 3): ao encerrar, os artefatos SAEM de reports/ e vão para
         archive/<FEATURE>/. Relatório que ficou para trás faz o /status reportar build aberto numa
-        feature encerrada — foi o defeito observado em uso real (2026-07-23). Esta é a FONTE ÚNICA
-        da detecção: o painel (Format-StatusReport) e o lint (sdd-lint.ps1) leem daqui.
+        feature encerrada. FONTE ÚNICA da detecção: o painel (Format-StatusReport) e o sdd-lint.ps1
+        leem daqui.
     .OUTPUTS [pscustomobject[]] { Feature; FeatureKey; Report; Path } — vazio = invariante intacta.
     #>
     [CmdletBinding()]
@@ -230,10 +230,8 @@ function Measure-BacklogText {
     foreach ($line in ($Text -split "`r?`n")) {
         if ($line -match '^\s*##\s+(.+?)\s*$') {
             $h = $Matches[1]
-            # pt-BR e ingles por UNIAO: os tres pares sao headings, nao corpo livre, e nenhum termo
-            # EN aqui tem ocorrencia no corpus pt-BR (medido 2026-08-28). O modo de falha que isto
-            # fecha era SILENCIOSO: um BACKLOG em ingles devolvia Open=0/Decided=0/Done=0 sem um
-            # unico finding -- o `/status` reportava fila vazia com a fila cheia.
+            # pt-BR e inglês por UNIÃO: são headings, não corpo livre, e nenhum termo EN ocorre no
+            # corpus pt-BR. Sem o EN, um BACKLOG em inglês daria Open=0 sem nenhum finding.
             $section =
                 if     ($h -match '(?i)^(Aberto|Open)\b')                          { 'open' }
                 elseif ($h -match "(?i)N[ÃA]O\s+fazer|won'?t\s+do|will\s+not\s+do") { 'decided' }
@@ -436,7 +434,7 @@ function Get-NextStep {
         return [pscustomobject]@{ Command = '/brainstorm'; Reason = "triagem do inbox ($($inbox.Count) item(ns)) -- ou /dev p/ tarefa pequena" }
     }
     # 5) backlog com item aberto — a fila do projeto vem ANTES do "tudo em dia": trabalho já
-    #    triado e com critério de entrada respondido é a próxima feature, não uma ideia nova.
+    #    triado vem antes de uma ideia nova.
     $bk = Get-PropOrNull $Report 'Backlog'
     if ($bk -and [bool](Get-PropOrNull $bk 'Available') -and [int](Get-PropOrNull $bk 'Open') -gt 0) {
         $n = [int]$bk.Open
@@ -454,16 +452,17 @@ function Get-NextStep {
 # --- I/O leitura: agrega as seções (fail-safe por seção) --------------------------------------
 function Get-StatusReport {
     <#
-    .OUTPUTS [pscustomobject] { Root; Curation; Features; Inbox; Backlog; Git; Memory; Staleness; Peers; PeerTracking; NextStep }
-    .NOTES  -SelfId (opcional): id desta sessão (anunciado pelo hook peer-heartbeat no SessionStart);
-            marca/exclui a própria sessão na seção de peers. Read-only: NÃO poda stale (só filtra na exibição).
+    .OUTPUTS [pscustomobject] { Root; Curation; Features; Inbox; Backlog; Git; Memory; Staleness; NextStep }
     #>
     [CmdletBinding()]
     param(
         [Parameter(Mandatory)][string]$Root,
-        [AllowEmptyString()][string]$SelfId = ''
+        # Sem efeito desde a retirada do /peers. O /status já entregue em projeto antigo ainda o passa, e esta
+        # pasta tools/ é atualizada antes do projeto.
+        [string]$SelfId
     )
 
+    if ($SelfId) { Write-Verbose '-SelfId não tem mais efeito' }
     $curation = $null
     try {
         . (Join-Path $PSScriptRoot 'init.ps1')
@@ -489,25 +488,15 @@ function Get-StatusReport {
     $staleness = $null
     try { $staleness = Get-CurationStaleness -Root $Root } catch { Write-Verbose "staleness indisponível: $($_.Exception.Message)" }
 
-    # Peers: sessões concorrentes ativas (H10). READ-ONLY -> só lê o board, NÃO poda stale.
-    # Sem o hook peer-heartbeat (perfil mvp) nada alimenta o quadro: vazio não prova que não há sessão.
-    $peers = @()
-    $peerTracking = Test-Path -LiteralPath (Join-Path $Root '.claude/hooks/peer-heartbeat.ps1') -PathType Leaf
-    try {
-        . (Join-Path $PSScriptRoot 'peers.ps1')
-        $peers = @(Get-PeerInventory -BoardDir (Resolve-PeerBoard -Root $Root) -SelfId $SelfId | Where-Object { -not $_.IsStale })
-    }
-    catch { Write-Verbose "peers indisponível: $($_.Exception.Message)" }
-
     $report = [pscustomobject]@{
         Root = $Root; Curation = $curation; Features = $features; Inbox = $inbox; Backlog = $backlog
-        Git = $git; Memory = $memory; Staleness = $staleness; Peers = $peers; PeerTracking = $peerTracking; NextStep = $null
+        Git = $git; Memory = $memory; Staleness = $staleness; NextStep = $null
     }
     $report.NextStep = Get-NextStep -Report $report
     return $report
 }
 
-# --- PURA: painel legível de 3 seções ---------------------------------------------------------
+# --- PURA: painel legível --------------------------------------------------------------------
 function Format-StatusReport {
     [CmdletBinding()]
     param([Parameter(Mandatory)][AllowNull()][psobject]$Report)
@@ -595,28 +584,6 @@ function Format-StatusReport {
         else {
             $lines.Add(("  Backlog   : {0} aberto(s) | {1} decidido(s) NAO fazer | {2} concluido(s)" -f `
                         $bk.Open, $bk.Decided, $bk.Done))
-        }
-    }
-
-    # --- Peers (sessões concorrentes ativas — H10; exclui a própria sessão) ---
-    $peers = @()
-    if ($Report -and (Get-PropOrNull $Report 'Peers')) { $peers = @($Report.Peers) }
-    $others = @($peers | Where-Object { -not $_.IsSelf })
-    if ($others.Count -eq 0 -and $Report -and (Get-PropOrNull $Report 'PeerTracking') -eq $false) {
-        # Projeto sem o hook que registra sessões: não afirma nada.
-    }
-    elseif ($others.Count -eq 0) {
-        $lines.Add('  Peers     : nenhuma outra sessao ativa')
-    }
-    else {
-        $now = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds()
-        $lines.Add(("  Peers     : {0} sessao(oes) ativa(s) -> rode /peers" -f $others.Count))
-        foreach ($p in ($others | Sort-Object { [long]$_.heartbeat_at } -Descending)) {
-            $age = [long]$now - [long]$p.heartbeat_at
-            $ageTxt = if ($age -lt 45) { 'agora' } elseif ($age -lt 3600) { "ha $([math]::Round($age/60)) min" } else { "ha $([math]::Round($age/3600))h" }
-            $br = if ($p.git_branch) { $p.git_branch } else { '?' }
-            $sm = if ($p.summary) { $p.summary } else { '(sem summary)' }
-            $lines.Add(("              - {0} [{1}] {2} ({3})" -f $p.id, $br, $sm, $ageTxt))
         }
     }
 

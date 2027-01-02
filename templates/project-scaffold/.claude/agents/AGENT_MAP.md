@@ -56,4 +56,4 @@ graph TD
 
 ## Slash commands
 
-`/adapt` · `/audit-agents` · `/brainstorm` · `/build` · `/check` · `/complementary-repos` · `/curate` · `/define` · `/dev` · `/document` · `/doubt` · `/guards-check` · `/iterate` · `/learn` · `/max` · `/orchestrate` · `/peers` · `/reflect` · `/review-diff` · `/sdd-ship` · `/setup` · `/simulate` · `/skill-gap` · `/spec` · `/status` · `/supplements` · `/sync-context` · `/train-kb` · `/update-skills`
+`/adapt` · `/audit-agents` · `/brainstorm` · `/build` · `/check` · `/complementary-repos` · `/curate` · `/define` · `/dev` · `/document` · `/doubt` · `/guards-check` · `/iterate` · `/learn` · `/max` · `/orchestrate` · `/reflect` · `/review-diff` · `/sdd-ship` · `/setup` · `/simulate` · `/skill-gap` · `/spec` · `/status` · `/supplements` · `/sync-context` · `/train-kb` · `/update-skills`

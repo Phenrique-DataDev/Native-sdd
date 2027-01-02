@@ -1,9 +1,9 @@
 ﻿<#
 .SYNOPSIS
-    Hook PreToolUse (matcher "Bash") — guard de SEGREDOS em modo "ask" (educar, nao barrar).
+    Hook PreToolUse (matchers "Bash" e "PowerShell") — guard de SEGREDOS em modo "ask" (educar, nao barrar).
 
 .DESCRIPTION
-    Irmao do destructive-guard. Em cada tool Bash decide:
+    Irmao do destructive-guard. Em cada comando decide:
       - comando le/exfiltra arquivo de segredo (cat/type/Get-Content .env, *.pem, secrets/…)
           -> permissionDecision "ask"  (o deny de `Read(.env)` cobre cat/head/tail, mas nao
              type/Get-Content, leitura indireta nem maquina sem managed policy)
@@ -31,8 +31,7 @@
     Fail-safe ASSIMÉTRICO (igual ao destructive-guard): antes de confirmar que o comando é relevante,
     qualquer erro vira PASSTHROUGH; DEPOIS, qualquer erro vira "ask" — nunca silencia por engano.
 
-    Deteccao vem da lib UNICA lib/secret-patterns.ps1 (dot-sourced). Schema do hook verificado
-    via context7 (/websites/code_claude, 2026-06-07): igual ao destructive-guard.
+    Deteccao vem da lib UNICA lib/secret-patterns.ps1 (dot-sourced).
 
     Funcoes puras sao dot-sourceaveis para teste; o fluxo so roda quando NAO é dot-sourced.
 #>
@@ -117,8 +116,8 @@ function Test-IsSecretRead {
 
 # --- PURA: extrai as linhas ADICIONADAS de um diff unificado ----------------------------------
 function Get-AddedLine {
-    # Duas passadas de regex, e nao um laco por linha: num diff de 110 mil linhas o laco custava
-    # 1,4 s. So o cabecalho `+++ b/...` cai fora; conteudo que comeca com `++` continua valendo.
+    # Duas passadas de regex, e nao um laco por linha (lento em diff grande).
+    # So o cabecalho `+++ b/...` cai fora; conteudo que comeca com `++` continua valendo.
     param([string]$DiffText)
     if ([string]::IsNullOrEmpty($DiffText)) { return '' }
     $t = [regex]::Replace($DiffText, '(?m)^(?:[^+\n].*|\+\+\+ (?:"?b/|/dev/null).*)?(?:\n|\z)', '')
@@ -776,31 +775,26 @@ function Format-SecretReason {
 
 # --- Fluxo principal --------------------------------------------------------------------------
 function Invoke-SecretGuard {
-    # -Payload: quando o dispatcher consolidado ja leu/parseou o stdin. Ausente = le stdin
-    #           (comportamento historico, preservado para quem invoca o arquivo direto).
+    # -Payload: quando o dispatcher consolidado ja leu/parseou o stdin. Ausente = le stdin.
     param([AllowNull()]$Payload)
 
-    # 0) Forca stdout em UTF-8 sem BOM: o texto emitido tem acentuacao (pt-BR) e o console do
-    #    pwsh no Windows NAO escreve UTF-8 em stdout redirecionado -- sem isto o JSON sai na
-    #    codepage OEM e chega corrompido ao modelo (medido byte a byte). Molde repetido em
-    #    todos os hooks que emitem texto -- auto-suficiente de proposito, sem apontar para um
-    #    arquivo vizinho: ate 2026-09-01 este comentario citava o agent-graph-context.ps1, que
-    #    foi REMOVIDO do scaffold, e o ponteiro teria sobrevivido ao alvo. Falha aqui NAO aborta
-    #    o hook: encoding ruim e' melhor que
-    #    hook desativado (num guard, o `return` viraria passthrough silencioso).
+    # 0) Forca stdout em UTF-8 sem BOM: o texto tem acentos e o pwsh no Windows NAO escreve UTF-8 em
+    #    stdout redirecionado (o JSON chegaria corrompido ao modelo). Auto-suficiente de proposito.
+    #    Falha aqui NAO aborta o hook: encoding ruim e' melhor que guard desativado (um `return`
+    #    viraria passthrough silencioso).
     try { [Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false) } catch { }
 
     # 1) Payload: ja parseado (bash-guards.ps1 consolidado, le stdin UMA vez) ou stdin
     #    (invocacao direta -- adapters de harness, /guards-check e os testes chamam assim).
     #    Falha de leitura/parse -> passthrough.
     if ($null -eq $Payload) {
-        try { $raw = [Console]::In.ReadToEnd() } catch { return }
+        try { $raw = [System.IO.StreamReader]::new([Console]::OpenStandardInput(), [System.Text.UTF8Encoding]::new($false)).ReadToEnd() } catch { return }
         if ([string]::IsNullOrWhiteSpace($raw)) { return }
         try { $Payload = $raw | ConvertFrom-Json } catch { return }
     }
 
     # 2) Pre-condicoes (qualquer nao-match -> passthrough)
-    # PowerShell: a tool nativa do Claude Code no Windows, mesmo `tool_input.command` (GUARDS_CEGOS_A_TOOL_POWERSHELL).
+    # PowerShell: a tool nativa do Claude Code no Windows, mesmo `tool_input.command`.
     if ((Get-PropOrNull $payload 'tool_name') -notin @('Bash', 'PowerShell')) { return }
     $command = [string](Get-PropOrNull (Get-PropOrNull $payload 'tool_input') 'command')
     if ([string]::IsNullOrWhiteSpace($command)) { return }
@@ -854,7 +848,7 @@ function Invoke-SecretGuard {
     }
     catch { $motivos.Add('Nao foi possivel verificar segredos no diff. Confirmacao exigida.') }
     # bypassPermissions/auto: so segredo ACHADO interrompe; duvida (pasta nao resolvida, prazo) passa.
-    # O pre-commit segue barrando (GUARD_IGNORA_O_MODO).
+    # O pre-commit segue barrando.
     if ((Get-PropOrNull $payload 'permission_mode') -in 'bypassPermissions', 'auto') {
         $motivos = @($motivos | Where-Object { -not $_.StartsWith('Nao foi possivel verificar') })
     }

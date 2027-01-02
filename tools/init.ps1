@@ -111,8 +111,11 @@ function Get-CurationStatus {
     $mapGenerated = (Test-Path -LiteralPath $mapPath -PathType Leaf) -and
         ((Get-Content -LiteralPath $mapPath -Raw -ErrorAction SilentlyContinue) -match 'Gerado por')
     $regionsFilled = $true
+    # Projeto que já tinha CLAUDE.md/AGENTS.md: o contrato, com as regiões, mora numa rule.
+    $contrato = Join-Path $Root '.claude/rules/native-sdd.md'
+    $naRule = Test-Path -LiteralPath $contrato -PathType Leaf
     foreach ($r in $script:SyncRegions) {
-        if (-not (Test-RegionFilled -Path (Join-Path $Root $r.Doc) -Name $r.Name)) {
+        if (-not (Test-RegionFilled -Path $(if ($naRule) { $contrato } else { Join-Path $Root $r.Doc }) -Name $r.Name)) {
             $regionsFilled = $false
             break
         }

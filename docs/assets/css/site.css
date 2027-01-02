@@ -1356,9 +1356,6 @@ html.i18n-pending body { visibility: hidden; }
   font-family: var(--font-mono);
 }
 
-.hud-peers { margin-top: 14px; font-size: var(--fs-meta); line-height: 1.9; font-family: var(--font-mono); }
-.hud-peers .arrow { color: var(--accent); }
-
 /* -------------------------------------------------------------------------
    01b. FLUXO — o caminho de uma tarefa pelas fases (assets/js/fluxo.js)
    O desenho vem do canvas de design aprovado em 2026-12-11. Duas versões no HTML, como o esquema

@@ -14,9 +14,6 @@
 5. EXECUTAR   SDD                         → /brainstorm → /define → /spec → /build → /sdd-ship
 ```
 
-> Todos os passos estão prontos. A curadoria (passo 4) é orquestrada pelo `/curate`, que
-> encadeia `/setup → /audit-agents → /train-kb → /sync-context` com uma aprovação no começo.
-
 ---
 
 ## 1. Preparar a máquina — `install.ps1` (Windows) · `install.sh` (Linux/macOS)
@@ -59,16 +56,10 @@ bash ./onboarding/install.sh            # --check / --dry-run / --skip-clis tamb
 | `.\onboarding\install.ps1 -SetDefaultShell` | **Opt-in:** torna o PowerShell 7 o shell **padrão** do Windows Terminal e dos panes do herdr |
 | `.\onboarding\install.ps1 -Help` | Ajuda |
 
-> **`-SetDefaultShell` — instalar o pwsh não faz ninguém usá-lo.** O instalador já traz o
-> PowerShell 7 entre as deps, mas o Windows Terminal continua abrindo o **Windows PowerShell 5.1**
-> por padrão — e é lá que você digita `nsp`, justo o runtime **não** suportado (o `new-project`
-> detecta o 5.1 e se relança em pwsh). Esta flag opt-in troca o `defaultProfile` no `settings.json`
-> do Windows Terminal (com **backup**, substituição cirúrgica que preserva seus comentários). Se o
-> **herdr** estiver instalado, grava também `[terminal] default_shell = "pwsh.exe"` no config dele: os
-> panes do herdr não herdam o shell do terminal e, no Windows, abrem no 5.1 mesmo quando você chama o
-> `herdr` a partir do pwsh. Um shell que você já escolheu ali é mantido. Não
-> bloqueante: qualquer falha vira aviso, nunca aborta a instalação. **Não** mexe na associação de
-> arquivos `.ps1` — decisão de segurança, ver a nota em `features/BACKLOG.md` (repositório de desenvolvimento).
+> **`-SetDefaultShell`:** sem ela, o Windows Terminal segue abrindo o PowerShell 5.1, que não é o runtime suportado (o
+> `new-project` detecta e se relança em pwsh). A flag troca o `defaultProfile` no `settings.json` do terminal, com backup, e o
+> `default_shell` do herdr, se instalado. Shell que você já escolheu é mantido, e falha vira aviso. A associação de arquivos
+> `.ps1` não muda, por segurança.
 
 ### Bootstrap remoto — instalar sem clonar (1 comando)
 
@@ -81,43 +72,33 @@ baixou (`[INFO   ] release: vX.Y.Z`); um push na `main` não muda o que você in
 
 ```powershell
 # Windows (PowerShell 5.1+) — sem flags
-irm https://raw.githubusercontent.com/Phenrique-DataDev/Native-sdd/v1.0.39/onboarding/bootstrap.ps1 | iex
+irm https://raw.githubusercontent.com/Phenrique-DataDev/Native-sdd/v1.0.40/onboarding/bootstrap.ps1 | iex
 
 # com flags do install.ps1: baixa o texto, embrulha num scriptblock e aplica os parâmetros
-iex "& { $(irm https://raw.githubusercontent.com/Phenrique-DataDev/Native-sdd/v1.0.39/onboarding/bootstrap.ps1) } -Check"
+iex "& { $(irm https://raw.githubusercontent.com/Phenrique-DataDev/Native-sdd/v1.0.40/onboarding/bootstrap.ps1) } -Check"
 
 # branch main em vez da última release (opt-in explícito; combina com os outros flags)
-iex "& { $(irm https://raw.githubusercontent.com/Phenrique-DataDev/Native-sdd/v1.0.39/onboarding/bootstrap.ps1) } -Ref main"
+iex "& { $(irm https://raw.githubusercontent.com/Phenrique-DataDev/Native-sdd/v1.0.40/onboarding/bootstrap.ps1) } -Ref main"
 ```
 
 ```bash
 # Linux e macOS — sem flags
-curl -fsSL https://raw.githubusercontent.com/Phenrique-DataDev/Native-sdd/v1.0.39/onboarding/bootstrap.sh | bash
+curl -fsSL https://raw.githubusercontent.com/Phenrique-DataDev/Native-sdd/v1.0.40/onboarding/bootstrap.sh | bash
 
 # com flags do install.sh: `bash -s --` repassa os args ao script vindo do pipe
-curl -fsSL https://raw.githubusercontent.com/Phenrique-DataDev/Native-sdd/v1.0.39/onboarding/bootstrap.sh | bash -s -- --check
+curl -fsSL https://raw.githubusercontent.com/Phenrique-DataDev/Native-sdd/v1.0.40/onboarding/bootstrap.sh | bash -s -- --check
 
 # branch main em vez da última release (opt-in explícito)
-curl -fsSL https://raw.githubusercontent.com/Phenrique-DataDev/Native-sdd/v1.0.39/onboarding/bootstrap.sh | bash -s -- --ref main
+curl -fsSL https://raw.githubusercontent.com/Phenrique-DataDev/Native-sdd/v1.0.40/onboarding/bootstrap.sh | bash -s -- --ref main
 ```
 
-> **Três URLs, papéis distintos:** as URLs acima (`raw.githubusercontent.com/...`) servem o
-> **texto do script** de bootstrap — é o que você cola no terminal. A URL é **fixada na tag** da
-> release (`.../vX.Y.Z/onboarding/bootstrap.*`), então um push na `main` não muda o que você executa.
-> O texto do script não tem hash para conferir; o pacote que ele baixa, sim.
-> Por dentro, o script pergunta a última release a `api.github.com/repos/Phenrique-DataDev/Native-sdd/releases/latest`
-> e baixa o pacote anexado a ela (`releases/download/<tag>/native-sdd-<tag>`), abortando se o SHA-256
-> não bater. Com `-Ref`/`--ref`, baixa a branch por `codeload.github.com/.../refs/heads/<branch>`, que
-> não tem hash para conferir. HTTPS em toda a cadeia; sem `sudo` oculto; o temporário é removido ao
-> final, mesmo em falha.
-
-> **Se a API do GitHub falhar** (limite anônimo de 60 consultas/hora por IP, rede, espelho sem
-> release), o bootstrap **para com erro** e sugere o `-Ref main`/`--ref main` — ele nunca troca a
-> release pela `main` por conta própria.
-
-> **Limitação conhecida:** o SHA-256 vem do mesmo GitHub que serve o pacote. Ele pega download
-> corrompido ou trocado no caminho, não um repositório comprometido, e não há assinatura. Se preferir, dá pra abrir o `bootstrap.ps1`/`bootstrap.sh` pela URL acima e ler antes de
-> colar no terminal.
+> **O que é conferido:** a URL do script é fixada na tag da release, então um push na `main` não muda o que você executa. O texto do
+> script não tem hash; o pacote que ele baixa tem, e SHA-256 divergente aborta. Com `-Ref`/`--ref`, a branch vem sem hash. O
+> SHA-256 vem do mesmo GitHub que serve o pacote: pega download corrompido ou trocado no caminho, não um repositório
+> comprometido. Se preferir, abra o script pela URL e leia antes.
+>
+> **Se a API do GitHub falhar** (limite de 60 consultas por hora por IP, rede), o bootstrap para com erro e sugere o
+> `-Ref main`; nunca troca a release pela `main` sozinho.
 
 **Pré-requisito real:** `winget` (App Installer). Se faltar, o script aponta
 `https://aka.ms/getwinget`.
@@ -194,32 +175,36 @@ merge de `.json` do instalador.
 
 # Projeto que vai viver anos sob SDD: o scaffold completo (opt-in)
 .\onboarding\new-project.ps1 -Path C:\dev\x -Profile full
+
+# Repositório de um time que não usa o Native-SDD: nada aparece no git
+.\onboarding\new-project.ps1 -Path C:\dev\do-time -Personal
 ```
+
+> **Projeto que já existe: nada do time é trocado.** Arquivo que já está lá fica como está, e o script lista quais são.
+> O `.claude/settings.json` é mesclado, com backup: permissões, ganchos e valores do time continuam, na instalação e em
+> todo `-Update`. Se o projeto já tem `CLAUDE.md` ou `AGENTS.md`, nenhum dos dois é criado nem alterado: o contrato do
+> Native-SDD vai para `.claude/rules/native-sdd.md`, que o Claude Code carrega junto, e diz que as regras do projeto
+> vencem em conflito. Depois, rode `/adapt`.
+>
+> **`-Personal`: só na sua máquina.** O que o scaffold cria entra no `.git/info/exclude` do seu clone, os ganchos do
+> Claude Code ficam em `.claude/settings.local.json` e o `git status` continua limpo. O `-Update` respeita o modo.
+> No fim, ele confere o `git status` e avisa se algo apareceu (um `.gitignore` do time com `!/.claude/`, por exemplo).
+> Limites: worktree ou clone novo não leva os arquivos, e o git não guarda histórico deles. A exclusão vale para todos
+> os worktrees do clone, e o git não avisa ao trocar arquivo ignorado: se um colega versionar um `BACKLOG.md`, o
+> `git pull` substitui o seu. Para passar do modo pessoal ao do time, instale num clone novo, sem `-Personal`. Num diretório do time que
+> já existe (como `.claude/agents/`), só os arquivos do scaffold são excluídos; o que o fluxo criar ali depois aparece.
 
 > **`-Profile mvp` (default) · `full`.** O `mvp` entrega as rules do **núcleo** (`workflow-sdd`,
 > `project-context`, `cli-first`, `tooling`), o predicado do `/complementary-repos` e as 2 rules de área
 > (`docs-first`, `kb-taxonomy`, que têm `paths:` e custam 0 de always-on); dos hooks, o `curation-nudge`,
-> o `supplement-hint` e o `complementary-repo-guard`. Não entrega `/orchestrate`, `/max`, `/peers` nem as
+> o `supplement-hint` e o `complementary-repo-guard`. Não entrega `/orchestrate`, `/max` nem as
 > posturas da orquestração. O `full` entrega tudo: **~15,6k tokens** de always-on do produto contra
-> **~11,3k** do `mvp` (sem contar o seu `~/.claude`), medidos com `tools/rules-budget.ps1` em 2026-12-31:
+> **~11,3k** do `mvp` (sem contar o seu `~/.claude`), estimados em 2026-12-31:
 > economia de **~4,3k tokens** por sessão, quase toda das rules que o `mvp` não leva (~8k chars).
 >
-> **Por que o `mvp` é o default.** Em 9 tarefas pareadas o `full` custou **+32,9%** com obediência
-> **idêntica** às três regras do núcleo; em fan-out de subagentes, **+40% por subagente**; numa tarefa
-> pequena, **3,6×** o custo para entregável equivalente ([medições](MEDICOES.md)).
->
-> O imposto é fixo, então o overhead do `full` cai conforme a sessão fica grande:
->
-> | Contexto por turno | Overhead do `full` | Leitura |
-> |---|---|---|
-> | 19k tok | **64%** | tarefa pequena — o regime medido |
-> | 50k tok | 33% | feature pequena num repo pequeno |
-> | 120k tok | 16% | feature média, vários arquivos lidos |
-> | 300k tok | 6,9% | refactor amplo, sessão longa |
-> | 600k tok | **3,5%** | trabalho de escala empresarial |
->
-> A tabela é projeção aritmética a partir das sessões medidas, e **não** cobre fan-out, onde o imposto
-> volta como multiplicador. Em sessão grande sem fan-out, escolha pelo que você quer usar, não pelo custo.
+> **Por que o `mvp` é o default.** Em 9 tarefas pareadas o `full` custou **+32,9%** com a mesma obediência às regras do núcleo, e
+> **+40% por subagente** em fan-out ([medições](MEDICOES.md)). O imposto é fixo: por projeção, cai para ~16% num contexto de 120k
+> tokens e ~3,5% em 600k. Em sessão grande sem fan-out, escolha pelo que quer usar, não pelo custo.
 >
 > **O que o `mvp` NÃO corta, de propósito:** o **pre-commit anti-segredo** (`.githooks/`) continua —
 > é a única peça de segurança do scaffold, e MVP é justo onde se commita segredo com pressa. O perfil
@@ -260,11 +245,11 @@ CLAUDE.md            só carrega o AGENTS.md no Claude Code
 ├── rules/           mvp (7): workflow-sdd · project-context · cli-first · tooling · complementary-repos
 │                    · docs-first e kb-taxonomy (condicionais, `paths:`)
 │                    + full (5): agent-routing · orchestration · documentation · artifact-first · semantic-search
-├── commands/        mvp 26 (fases SDD, curadoria, verificação, modos) · + full: /orchestrate /max /peers
+├── commands/        mvp 26 (fases SDD, curadoria, verificação, modos) · + full: /orchestrate /max
 ├── agents/          12 experts de papel (explorer, code-reviewer, test-writer…) + AGENT_MAP.md
 ├── skills/          5 internas: decision-preview · page-to-markdown · grill-me · handoff · visual-check
 ├── postures/        protocolos lidos sob demanda (mvp 6 · full 10)
-├── hooks/           curation-nudge · complementary-repo-guard · supplement-hint · + full: peer-heartbeat
+├── hooks/           curation-nudge · complementary-repo-guard · supplement-hint
 ├── kb/              base de conhecimento (4 camadas, começa vazia)
 └── sdd/             templates das fases + features/ reports/ archive/
 ```
@@ -285,10 +270,8 @@ o projeto é tratado como **não inicializado**: os agentes fazem a tarefa com a
 repositório e avisam do `/setup`; só `/audit-agents` e `/train-kb` o exigem antes. Depois de preenchido (`status: active`), ele vira a **fonte de verdade**
 do contexto.
 
-> **Curadoria (passo 4 do fluxo, EPIC G):** depois do `/setup`, rode **`/curate`** — ele
-> orquestra a especialização ponta a ponta: `/audit-agents` (gera os agentes de domínio),
-> `/train-kb` (popula a KB por ondas) e `/sync-context` (ressincroniza os índices). Pede uma
-> aprovação no começo (`--step` para etapa a etapa) e é resumável (pula o que já foi feito).
+> **Depois do `/setup`, rode `/curate`:** ele gera os agentes de domínio (`/audit-agents`), treina a KB (`/train-kb`) e sincroniza
+> os índices (`/sync-context`), com uma aprovação no começo (`--step` para etapa a etapa). Interrompido, retoma de onde parou.
 
 ---
 
@@ -350,25 +333,3 @@ Conhecimento reutilizável em 4 camadas, em `.claude/kb/`:
 nós construímos) · `operations/` (runbooks). Disciplina em
 [`kb-taxonomy.md`](../templates/project-scaffold/.claude/rules/kb-taxonomy.md). Começa
 vazia e se enche na curadoria.
-
----
-
-## Referência rápida
-
-| Preciso de… | Onde |
-|-------------|------|
-| Preparar a máquina | `onboarding/install.ps1` · [README](../onboarding/README.md) |
-| Criar/equipar projeto | `onboarding/new-project.ps1` |
-| Contrato dos agentes | `AGENTS.md` (raiz do projeto) |
-| Convenções e regras | `.claude/rules/` (núcleo: workflow-sdd, project-context, cli-first, tooling) |
-| Visão e princípios | [`VISAO.md`](VISAO.md) |
-| Especializar ao domínio | `/curate` (curadoria: `/audit-agents` · `/train-kb` · `/sync-context`) |
-
-## Convenções (resumo)
-
-- **Conventional Commits** (`feat:`, `fix:`, `chore:`, `docs:`…), mensagens em pt-BR.
-- `main` protegida: trabalho em branch de feature; merge só com confirmação explícita.
-- **CLI-first:** antes de implementar na mão, verifique se uma CLI resolve (`gh`, `jq`,
-  `yq`, `rg`, `uv`) — ver `.claude/rules/cli-first.md`.
-- **Qualidade verificável:** nada é "pronto" sem verificação real; **não inventar dados**;
-  **não versionar segredos**.

@@ -6,18 +6,10 @@
 .DESCRIPTION
     Funcoes PURAS (texto + listas, sem tocar disco) + um I/O fino.
 
-    POR QUE EXISTE (o dano que o motivou, 2026-08-22): a lista
-    `<!-- sync-context:start:rules -->` do `templates/project-scaffold/AGENTS.md` estava com
-    10 de 12 rules -- faltavam `documentation.md` e `orchestration.md`. No Claude Code isso e'
-    inofensivo (o diretorio inteiro auto-carrega e a lista e' decorativa); em Codex e Antigravity
-    a lista E' O MECANISMO, porque nenhum dos dois varre `.claude/rules/`. O proprio
-    `/sync-context` diz isso: "o sumario existe para os harnesses que NAO auto-carregam
-    .claude/rules/". Uma das rules invisiveis era a `orchestration.md`, que carrega o gate de
-    regime.
-
-    O drift durou porque o bloco nao tinha mecanismo: `AGENT_MAP.md` e
-    `_index.yaml` sao regenerados por `Invoke-Resync` e travados pelo `resync-lint`; este bloco e'
-    preenchido pelo AGENTE, por instrucao em prosa no command. Regra sem mecanismo.
+    POR QUE EXISTE: no Claude Code o diretorio de rules auto-carrega e a lista
+    `<!-- sync-context:start:rules -->` do AGENTS.md e' decorativa; em Codex e Antigravity ela E' O
+    MECANISMO, porque nenhum dos dois varre `.claude/rules/`. Rule fora da lista fica invisivel la',
+    e o bloco e' preenchido pelo AGENTE (instrucao em prosa no command), nao por `Invoke-Resync`.
 
     NAO regenera o bloco de proposito: a descricao de uma linha por rule e' redacao humana, e um
     gerador so' saberia repetir o titulo. O lint verifica COBERTURA (o conjunto de nomes), que e'
@@ -27,11 +19,6 @@
       - missing-region     : AGENTS.md sem os marcadores `rules` (ou fora de ordem).
       - missing-from-list  : existe .claude/rules/<x>.md mas <x>.md nao esta na lista.
       - extra-in-list      : a lista cita <x>.md mas nao ha .claude/rules/<x>.md.
-
-    O que e' AVISO (warn, NAO bloqueia):
-      - list-row-too-long  : a descricao passa do orcamento de ~12 palavras que o /sync-context
-        prescreve. Warn e nao error porque "~12" e'
-        aproximado, e reprovar por uma palavra seria arbitrario.
 
     O que NAO e' violacao: ordem das linhas, e o texto da descricao.
 #>
@@ -75,30 +62,6 @@ function Get-RulesListNames {
     return @($names | Sort-Object -Unique)
 }
 
-function Get-RulesListRowBudget {
-    <# .SYNOPSIS  Por linha de rule: nome + numero de palavras da descricao (o que vem depois do
-       travessao). Sem travessao = 0 palavras, e nao vira achado. PURA.
-       .OUTPUTS   [pscustomobject[]] com Name e Words #>
-    [CmdletBinding()]
-    param([Parameter(Mandatory)][AllowEmptyString()][string]$Text)
-
-    $inner = Get-MarkedRegionInner -Text $Text -Name 'rules'
-    if ($null -eq $inner) { return @() }
-
-    $rows = [System.Collections.Generic.List[object]]::new()
-    foreach ($line in ($inner -split "\r?\n")) {
-        $m = [regex]::Match($line, $script:RxRuleListItem)
-        if (-not $m.Success) { continue }
-        # Travessao em dash (U+2014) ou hifen cercado de espacos -- aceita as duas grafias.
-        $desc = ''
-        $dm = [regex]::Match($line, '(?:—|\s-\s)\s*(?<d>.+)$')
-        if ($dm.Success) { $desc = $dm.Groups['d'].Value }
-        $words = @($desc -split '\s+' | Where-Object { $_ }).Count
-        $rows.Add([pscustomobject]@{ Name = $m.Groups['name'].Value; Words = $words })
-    }
-    return $rows.ToArray()
-}
-
 function New-RulesListFinding {
     [CmdletBinding()]
     param(
@@ -118,8 +81,7 @@ function Get-RulesListFindings {
     param(
         [Parameter(Mandatory)][AllowEmptyString()][string]$Text,
         [Parameter(Mandatory)][AllowEmptyCollection()][string[]]$FileNames,
-        [Parameter(Mandatory)][string]$Source,
-        [int]$MaxWords = 12
+        [Parameter(Mandatory)][string]$Source
     )
 
     $findings = [System.Collections.Generic.List[object]]::new()
@@ -144,11 +106,6 @@ function Get-RulesListFindings {
             $findings.Add((New-RulesListFinding -Severity error -Rule extra-in-list -Path "$Source#/" `
                         -Message "$t.md esta na lista mas nao ha .claude/rules/$t.md (linha-fantasma)"))
         }
-    }
-    foreach ($row in (Get-RulesListRowBudget -Text $Text)) {
-        if ($row.Words -le $MaxWords) { continue }
-        $findings.Add((New-RulesListFinding -Severity warn -Rule list-row-too-long -Path "$Source#/" `
-                    -Message "$($row.Name): $($row.Words) palavras (orcamento ~$MaxWords) -- a lista e' always-on; encurte em vez de caprichar"))
     }
     return $findings.ToArray()
 }

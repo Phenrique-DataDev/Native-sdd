@@ -17,7 +17,7 @@
   (A2), o context7, a managed policy e o marcador de versão. Para quem já tem um ~/.claude montado e
   só quer criar projetos. Custo: os guards secret-guard/destructive-guard vivem no ~/.claude e NÃO
   são instalados — o projeto fica só com o pre-commit anti-segredo (a saída avisa). Recusa (exit 2)
-  junto de -ExtraPlugins, -WithHerdr, -KeepRetired, -OverwriteCustom e -ManagedPolicy Yes.
+  junto de -ExtraPlugins, -WithHerdr, -WithMods, -KeepRetired, -OverwriteCustom e -ManagedPolicy Yes.
 
 .PARAMETER Check
   Não instala/escreve nada; só relata o que falta.
@@ -145,16 +145,12 @@ Write-Host '╔═════════════════════�
 Write-Host '║   Instalador de ambiente · SDD workflow   ║'
 Write-Host '╚══════════════════════════════════════════╝'
 
-# Detecção de OS compatível com 5.1 (onde $IsWindows não existe).
-# PowerShell <= 5.x é exclusivo do Windows; o '-or' faz short-circuit e não
-# avalia $IsWindows sob StrictMode no 5.1.
+# PowerShell <= 5.x (só Windows) não define $IsWindows: o '-or' evita avaliá-la sob StrictMode.
 $onWindows = ($PSVersionTable.PSVersion.Major -lt 6) -or $IsWindows
 
 if ($onWindows) {
-    # Zerado ANTES da chamada: se o apply.ps1 morrer no parser (é o que acontece no 5.1 quando o
-    # arquivo perde o BOM — incidente de 2026-07-20), ele nunca executa o próprio `exit`, e o
-    # $LASTEXITCODE que sobrou de um comando nativo anterior faria o instalador sair 0 com o
-    # instalador quebrado. Medido em 2026-07-30: sem isto, `-Check` sob 5.1 sai 0 com ParserError.
+    # Zerado ANTES: se o apply.ps1 morrer no parser (5.1 com o arquivo sem BOM), o $LASTEXITCODE que sobrou
+    # de um comando nativo anterior faria o instalador quebrado sair 0.
     $global:LASTEXITCODE = $null
     & (Join-Path $PSScriptRoot 'windows\apply.ps1') -SkipClis:$SkipClis -Check:$Check -DryRun:$DryRun `
         -NonInteractive:$NonInteractive -ManagedPolicy $ManagedPolicy -ExtraPlugins:$ExtraPlugins -Themes $Themes `

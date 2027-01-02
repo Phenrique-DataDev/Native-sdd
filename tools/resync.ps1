@@ -34,17 +34,27 @@ Set-StrictMode -Version Latest
 function Get-ResyncDocsDir {
     # PURA. docs/ é IRMÃO de .claude/ (raiz do projeto), não filho — daí o Split-Path do pai.
     # '-ClaudeDir .claude' (relativo, rodado da raiz) não tem pai: o Split-Path devolve '' e o
-    # Join-Path lançava (rodada 1 do JOGO_SEM_CICLO_MEDIDO, 2026-10-25). Pai vazio = o cwd.
+    # Join-Path lançaria. Pai vazio = o cwd.
     param([Parameter(Mandatory)][string]$ClaudeDir)
     $parent = Split-Path -Parent $ClaudeDir
     if (-not $parent) { $parent = '.' }
     return (Join-Path $parent 'docs')
 }
 
+function Test-ForeignIndex {
+    # Read-only. Este índice é do time (o projeto já o tinha antes do scaffold)? O nosso sempre se declara
+    # gerado; o dele não é reescrito.
+    param([Parameter(Mandatory)][string]$Path)
+    if (-not (Test-Path -LiteralPath $Path -PathType Leaf)) { return $false }
+    $texto = [string](Get-Content -LiteralPath $Path -Raw)
+    return -not [string]::IsNullOrWhiteSpace($texto) -and $texto -notmatch 'sync-context'
+}
+
 function Get-ResyncPlan {
     <#
-    .SYNOPSIS  PURA: dado o diretório .claude, devolve os alvos derivados { Key; Paths }.
-               Fonte ÚNICA dos caminhos (evita 3 paths hardcoded espalhados).
+    .SYNOPSIS  Dado o diretório .claude, devolve os alvos derivados { Key; Paths }.
+               Fonte ÚNICA dos caminhos (evita 3 paths hardcoded espalhados). Sem o índice que é do time
+               (Test-ForeignIndex).
     .OUTPUTS   [pscustomobject[]] — Key ∈ {map, kb-index, docs-index, archive-index}; um caminho em cada.
     #>
     [CmdletBinding()]
@@ -53,14 +63,15 @@ function Get-ResyncPlan {
     $agents = Join-Path $ClaudeDir 'agents'
     $kb     = Join-Path $ClaudeDir 'kb'
     $docs   = Get-ResyncDocsDir -ClaudeDir $ClaudeDir
-    return @(
+    $todos = @(
         [pscustomobject]@{ Key = 'map';        Paths = @((Join-Path $agents 'AGENT_MAP.md')) }
         [pscustomobject]@{ Key = 'kb-index';   Paths = @((Join-Path $kb '_index.yaml')) }
         [pscustomobject]@{ Key = 'docs-index'; Paths = @((Join-Path $docs '_index.md')) }
-        # O catálogo do archive (uma linha por feature): o que a busca por significado lê primeiro.
-        # Substituiu o MCP semantic-kb (2026-09-11) — ver postures/semantic-search.md.
+        # O catálogo do archive (uma linha por feature): o que a busca por significado lê primeiro
+        # (postures/semantic-search.md).
         [pscustomobject]@{ Key = 'archive-index'; Paths = @((Join-Path (Join-Path $ClaudeDir 'sdd/archive') '_index.md')) }
     )
+    return @($todos | Where-Object { -not (Test-ForeignIndex -Path $_.Paths[0]) })
 }
 
 function Get-ResyncContent {
@@ -93,17 +104,15 @@ function Get-ResyncContent {
     $docs   = @(Get-DocsInventory -DocsDir $docsDir)
     $archive = @(Get-ArchiveInventory -ArchiveDir (Join-Path $ClaudeDir 'sdd/archive'))
 
-    $plan       = Get-ResyncPlan -ClaudeDir $ClaudeDir
-    $mapPath    = @($plan | Where-Object { $_.Key -eq 'map' })[0].Paths[0]
-    $kbPath     = @($plan | Where-Object { $_.Key -eq 'kb-index' })[0].Paths[0]
-    $docsPath   = @($plan | Where-Object { $_.Key -eq 'docs-index' })[0].Paths[0]
-    $archPath   = @($plan | Where-Object { $_.Key -eq 'archive-index' })[0].Paths[0]
-
     $content = @{}
-    $content[$mapPath]       = (Build-AgentMap -Agents $agents -Commands @($cmds) -Connections $connections)
-    $content[$kbPath]        = (Build-KbIndex -Entries @($kb))
-    $content[$docsPath]      = (Build-DocsIndex -Docs $docs)           # docs/_index.md (B10 — antes órfão)
-    $content[$archPath]      = (Build-ArchiveIndex -Entries $archive)  # sdd/archive/_index.md (catálogo)
+    foreach ($t in @(Get-ResyncPlan -ClaudeDir $ClaudeDir)) {
+        $content[$t.Paths[0]] = switch ($t.Key) {
+            'map'           { Build-AgentMap -Agents $agents -Commands @($cmds) -Connections $connections }
+            'kb-index'      { Build-KbIndex -Entries @($kb) }
+            'docs-index'    { Build-DocsIndex -Docs $docs }
+            'archive-index' { Build-ArchiveIndex -Entries $archive }
+        }
+    }
     return $content
 }
 
@@ -150,8 +159,8 @@ function Invoke-Resync {
         foreach ($d in @($drift | Where-Object { -not $_.InSync })) {
             foreach ($p in $d.Paths) {
                 # A comparação acima resolve $p pela location do PowerShell; o WriteAllText (.NET), pelo
-                # diretório do processo. Com -ClaudeDir relativo e os dois diferentes, a escrita ia para
-                # fora do projeto (RESYNC_WRITE_GRAVA_FORA_DO_PROJETO). Resolver aqui alinha os dois.
+                # diretório do processo. Com -ClaudeDir relativo e os dois diferentes, a escrita iria para
+                # fora do projeto. Resolver aqui alinha os dois.
                 $abs = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($p)
                 $dir = Split-Path -Parent $abs
                 if ($dir -and -not (Test-Path -LiteralPath $dir -PathType Container)) {

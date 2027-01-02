@@ -3,8 +3,7 @@
     Lint da KB do scaffold: valida o frontmatter de entradas .md e o schema dos planos de onda.
 
 .DESCRIPTION
-    Funções puras (sem efeitos colaterais) usadas pela validação automática do G3
-    (/train-kb) e reaproveitáveis pela curadoria/sync (G4/G5). Não dependem de módulo YAML —
+    Funções puras (sem efeitos colaterais) usadas por /train-kb e pela curadoria/sync. Não dependem de módulo YAML —
     o frontmatter da KB e o plano de onda são planos o suficiente (key: value entre cercas
     '---' no .md; key: value de topo no .yaml da onda).
 
@@ -32,53 +31,6 @@ $script:KbLayers       = @('business', 'tools', 'implementation', 'operations')
 $script:KbContentTypes = @('concept', 'pattern', 'reference', 'spec', 'runbook', 'index', 'quick-reference')
 $script:KbStatuses     = @('active', 'scaffolded', 'wip', 'deprecated', 'archived', 'unverified')
 $script:WaveStatuses   = @('pending', 'running', 'done')
-
-# --- FONTE ÚNICA da conversão chars -> tokens (todo o repo consome ESTA) -----------------------
-# CALIBRADO (2026-07-13) contra o /context real de uma sessão do Claude Code, não chutado:
-#
-#   arquivo            chars     /context (tokens)   chars/token
-#   max-mode.md        18.220         8.100             2,25
-#   agent-routing.md   16.100         7.300             2,21
-#   AGENTS.md          10.080         4.600             2,19
-#
-# O valor clássico de ~4 chars/token vale p/ PROSA EM INGLÊS. O conteúdo deste projeto (português
-# acentuado + markdown denso: tabelas, backticks, emojis, listas) tokeniza MUITO pior. Com 4, a
-# estimativa MENTE PARA BAIXO em ~1,8x — e um orçamento que mente para baixo absolve o que deveria
-# sinalizar (foi o que aconteceu no G8: o retrato inocentou as rules que eram 69% do always-on).
-#
-# Vive AQUI, e não em cada script, porque "quanto custa um char" é UM valor: duplicá-lo é como o
-# drift nasce (mesmo precedente do Get-KbEntryFile, v0.8.7 — a cópia derivada é que envenena).
-# Consumidores: Format-KbBudgetAdvisory (aqui) e tools/rules-budget.ps1 (dot-source).
-$script:CharsPerToken = 2.2
-
-function ConvertTo-KbTokens {
-    <#
-    .SYNOPSIS
-        Chars -> ~tokens (teto). FONTE ÚNICA da conversão no repo — ninguém mais divide por uma
-        constante própria. Pura; nunca lança. Continua sendo ESTIMATIVA: o número exato só o
-        /context da sessão dá.
-    #>
-    [CmdletBinding()]
-    param([int]$Chars)
-    if ($Chars -le 0) { return 0 }
-    return [int][math]::Ceiling($Chars / $script:CharsPerToken)
-}
-
-# Orçamento de tamanho por entrada (ADVISORY — informativo, nunca impeditivo). Conta o CORPO em
-# chars, excluindo frontmatter e fenced code. Generoso de propósito (sinaliza só o que destoa).
-# Ver DESIGN_KB_CHAR_LIMIT.md (B7).
-#
-# ATENÇÃO — os TETOS EM CHARS abaixo NÃO mudaram; o que mudou é o rótulo em tokens, que era falso.
-# Com a calibragem real (2,2), um `runbook` no teto custa ~14.500 tok, NÃO os "~8.000" que este
-# arquivo anunciava. Apertar os tetos (ex.: runbook 32000 -> 17600 p/ voltar a valer ~8k tok) é uma
-# DECISÃO DE PRODUTO em aberto — ver o item do BACKLOG. Aqui só se corrigiu a mentira.
-$script:KbSizeBudgetDefault = 16000          # ~7.300 tok — concept/pattern/reference
-$script:KbSizeBudget = @{
-    'quick-reference' = 4800                 # ~2.200 tok — deve ser curto
-    'index'           = 4800
-    'runbook'         = 32000                # ~14.500 tok — legitimamente longo (mas é MUITO)
-    'spec'            = 32000
-}
 
 function Read-KbFrontmatter {
     <#
@@ -219,107 +171,6 @@ function Test-KbFrontmatter {
     }
 }
 
-function Get-KbBudget {
-    <#
-    .SYNOPSIS
-        Orçamento de tamanho (chars) para um content_type. Override por tipo ou default global.
-        Tipo vazio/desconhecido => default. Função pura; nunca lança.
-    #>
-    [CmdletBinding()]
-    param([string]$ContentType)
-
-    if ($ContentType -and $script:KbSizeBudget.ContainsKey($ContentType)) {
-        return $script:KbSizeBudget[$ContentType]
-    }
-    return $script:KbSizeBudgetDefault
-}
-
-function Measure-KbContentSize {
-    <#
-    .SYNOPSIS
-        Conta os chars do corpo EXCLUINDO fenced code blocks (``` ou ~~~). A própria cerca e o
-        conteúdo entre cercas não contam (código não é inchaço). Fence aberto e nunca fechado:
-        descarta até o fim (conservador — nunca infla). Função pura; nunca lança.
-    .OUTPUTS
-        [int] — chars das linhas mantidas, unidas por "`n". Corpo vazio/só-código => 0.
-    #>
-    [CmdletBinding()]
-    param([string[]]$BodyLines)
-
-    if (-not $BodyLines) { return 0 }
-
-    $kept = [System.Collections.Generic.List[string]]::new()
-    $inFence = $false
-    foreach ($line in $BodyLines) {
-        if ($line -match '^\s*(```|~~~)') {
-            $inFence = -not $inFence
-            continue                          # a própria cerca não conta
-        }
-        if ($inFence) { continue }            # conteúdo do bloco de código não conta
-        $kept.Add($line)
-    }
-    if ($kept.Count -eq 0) { return 0 }
-    return (($kept -join "`n").Length)
-}
-
-function Read-KbBody {
-    <#
-    .SYNOPSIS
-        Extrai as linhas do CORPO de uma entrada .md (após a cerca de fechamento do frontmatter).
-        Sem frontmatter, ou cerca de fechamento ausente => o arquivo inteiro é o corpo (degradação
-        segura; a invalidez do frontmatter é reportada à parte por Test-KbFrontmatter).
-    .OUTPUTS
-        [string[]] — linhas do corpo (vazio se não houver).
-    #>
-    [CmdletBinding()]
-    param([Parameter(Mandatory)][string]$Path)
-
-    if (-not (Test-Path -LiteralPath $Path -PathType Leaf)) { return @() }
-
-    $lines = @(Get-Content -LiteralPath $Path -ErrorAction Stop)
-    if ($lines.Count -lt 1) { return @() }
-    if ($lines[0].Trim() -ne '---') { return $lines }     # sem frontmatter => tudo é corpo
-
-    for ($i = 1; $i -lt $lines.Count; $i++) {
-        if ($lines[$i].Trim() -eq '---') {                # cerca de fechamento
-            if ($i + 1 -ge $lines.Count) { return @() }   # frontmatter sem corpo
-            return $lines[($i + 1)..($lines.Count - 1)]
-        }
-    }
-    return $lines                                          # cerca de fechamento ausente => tudo é corpo
-}
-
-function Test-KbEntrySize {
-    <#
-    .SYNOPSIS
-        Mede o corpo de uma entrada KB contra o orçamento do seu content_type. ADVISORY: o veredito
-        (OverBudget) é informativo e NÃO altera a validade do frontmatter. `size_exempt: true` no
-        frontmatter pula o check.
-    .OUTPUTS
-        [pscustomobject] @{ Path; ContentType; Size; Budget; Exempt; OverBudget }
-    #>
-    [CmdletBinding()]
-    param([Parameter(Mandatory)][string]$Path)
-
-    $fm = Read-KbFrontmatter -Path $Path
-    $contentType = if ($fm -and $fm.Contains('content_type')) { $fm['content_type'] } else { $null }
-    $exemptRaw   = if ($fm -and $fm.Contains('size_exempt'))  { $fm['size_exempt'] }  else { $null }
-    $exempt = (-not [string]::IsNullOrWhiteSpace($exemptRaw)) -and ($exemptRaw.Trim().ToLowerInvariant() -eq 'true')
-
-    $size   = Measure-KbContentSize -BodyLines (Read-KbBody -Path $Path)
-    $budget = Get-KbBudget -ContentType $contentType
-    $over   = (-not $exempt) -and ($size -gt $budget)
-
-    return [pscustomobject]@{
-        Path        = $Path
-        ContentType = $contentType
-        Size        = $size
-        Budget      = $budget
-        Exempt      = $exempt
-        OverBudget  = $over
-    }
-}
-
 function Get-KbEntryFile {
     <#
     .SYNOPSIS
@@ -329,10 +180,8 @@ function Get-KbEntryFile {
           - arquivo cujo NOME começa com '_' (_ABOUT.md, _TEMPLATE.md);
           - arquivo sob qualquer PASTA iniciada por '_' (_waves/, _reflections/, _lessons/ — planos e
             ledgers do /train-kb, /reflect, /learn — inclusive backups parados dentro delas).
-        Todo consumidor (Get-KbInventory, Invoke-KbLint, Get-KbGraph do graph-export, Get-CheckSection
-        do project-check) chama SÓ esta função. Duplicar o valor é como o drift nasce: quando a cópia
-        do grafo cobria só o eixo NOME, um backup em kb/_lessons/.backup/ ficava invisível ao lint e
-        virava nó duplicado no grafo, com frontmatter velho.
+        Todo consumidor chama SÓ esta função: cópia da regra diverge (um backup invisível ao lint
+        vira nó duplicado no grafo).
     .OUTPUTS
         [System.IO.FileInfo[]] (vazio se -Dir não existir)
     #>
@@ -383,17 +232,6 @@ function Get-KbInventory {
         }
     }
 
-    # Sinal ADITIVO de tamanho (advisory): não toca Valid/Verified/Errors nem a assinatura que
-    # init.ps1/sync-context.ps1 consomem. Consumidores antigos ignoram estes campos.
-    foreach ($r in $results) {
-        $sz = Test-KbEntrySize -Path $r.Path
-        $r | Add-Member -NotePropertyName ContentType -NotePropertyValue $sz.ContentType -Force
-        $r | Add-Member -NotePropertyName Size        -NotePropertyValue $sz.Size        -Force
-        $r | Add-Member -NotePropertyName Budget      -NotePropertyValue $sz.Budget      -Force
-        $r | Add-Member -NotePropertyName Exempt      -NotePropertyValue $sz.Exempt      -Force
-        $r | Add-Member -NotePropertyName OverBudget  -NotePropertyValue $sz.OverBudget  -Force
-    }
-
     return $results
 }
 
@@ -433,11 +271,9 @@ function Get-KbRelationalFindings {
         Verifica que cada id em 'related' resolve a uma entrada KB existente — espelha o
         'dangling-connection' do agent-lint (connects_to). PURA (recebe frontmatter + ids conhecidos).
     .DESCRIPTION
-        Escopo SÓ 'related' (refs cruzadas vivas; o H9 as desenha como aresta :RELATED_TO no
-        graph.html — um id solto = aresta pendente). NÃO valida consolidates/supersedes (apontam de
-        propósito a entradas REMOVIDAS — é o rastro de proveniência do /reflect; dangling lá é
-        esperado) nem promoted_from (feature-slugs, não ids). Severidade 'error' (integridade do grafo
-        da KB). Camada à parte: NÃO toca Valid/Errors do Get-KbInventory.
+        Escopo SÓ 'related' (o grafo as desenha como aresta; um id solto = aresta pendente). NÃO valida
+        consolidates/supersedes (apontam de propósito a entradas REMOVIDAS, rastro do /reflect) nem
+        promoted_from (feature-slugs, não ids). NÃO toca Valid/Errors do Get-KbInventory.
     .OUTPUTS   finding[] (vazio = conforme)
     #>
     [CmdletBinding()]
@@ -501,10 +337,9 @@ function Invoke-KbLint {
         }
     }
 
-    # ADVISORY (warn, nunca barra): .md com cara de ENTRADA (id + layer no frontmatter) parado sob uma
-    # pasta auxiliar _*/. É sempre artefato mal-posto — tipicamente o backup que /learn e /reflect mandam
-    # fazer, deixado ao lado do plano em _lessons/. Ignorado como entrada (correto), e por isso invisível:
-    # sem este aviso, ninguém descobre. O lugar do backup é FORA de .claude/kb/ (ex.: .claude/.cache/).
+    # ADVISORY (warn): .md com cara de ENTRADA (id + layer) sob uma pasta auxiliar _*/ é artefato
+    # mal-posto (tipicamente backup do /learn e /reflect), ignorado e por isso invisível. O lugar do
+    # backup é FORA de .claude/kb/ (ex.: .claude/.cache/).
     $entryPaths = @{}
     foreach ($f in $files) { $entryPaths[$f.FullName] = $true }
     # -Force: o backup esquecido costuma estar numa `.backup/`, oculta no Unix.
@@ -615,32 +450,4 @@ function Test-WavePlan {
         Valid  = ($errors.Count -eq 0)
         Errors = $errors.ToArray()
     }
-}
-
-function Format-KbBudgetAdvisory {
-    <#
-    .SYNOPSIS
-        Texto ADVISORY (custo×benefício) das entradas acima do orçamento de tamanho. Educar ≠ barrar:
-        explica o trade-off e as 3 saídas, sem rótulo de erro. Vazio ('') se nenhuma entrada estoura.
-        Reusável por /sync-context e pelo futuro curation-nudge. Função pura; nunca lança.
-    .OUTPUTS
-        [string]
-    #>
-    [CmdletBinding()]
-    param([object[]]$Inventory)
-
-    if (-not $Inventory) { return '' }
-    $over = @($Inventory | Where-Object { $_.PSObject.Properties['OverBudget'] -and $_.OverBudget })
-    if ($over.Count -eq 0) { return '' }
-
-    $sb = [System.Text.StringBuilder]::new()
-    [void]$sb.AppendLine('KB · orçamento de tamanho (advisory — informativo, não impeditivo)')
-    foreach ($e in $over) {
-        $id  = if ($e.PSObject.Properties['Id'] -and $e.Id) { $e.Id } else { Split-Path -Leaf $e.Path }
-        $tok = ConvertTo-KbTokens -Chars $e.Size   # fonte única (2,2) — era /4, que subestimava 1,8x
-        [void]$sb.AppendLine(("  {0} [{1}]  {2}/{3} chars  (~{4} tok)" -f $id, $e.ContentType, $e.Size, $e.Budget, $tok))
-    }
-    [void]$sb.AppendLine('Por quê: cada entrada entra inteira no contexto; entradas enxutas economizam tokens e melhoram a recuperação.')
-    [void]$sb.AppendLine('Saídas: (1) dividir em entradas atômicas · (2) isentar com `size_exempt: true` no frontmatter · (3) aceitar — nada bloqueia. Código em fenced block já é ignorado na contagem.')
-    return $sb.ToString().TrimEnd()
 }

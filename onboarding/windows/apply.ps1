@@ -42,9 +42,8 @@ $watch   = [System.Diagnostics.Stopwatch]::StartNew()
 
 $mode = if ($Check) { 'CHECK (sem alterações)' } elseif ($DryRun) { 'DRY-RUN (sem alterações)' } else { 'INSTALAÇÃO' }
 
-# -ProjectOnly: CLIs + shim do nsp, sem escrever NADA em ~/.claude (quem já tem um montado não o perde).
-# Flag que só existe para escrever lá dentro, ou no sistema, contradiz o pedido: recusa em vez de
-# escolher em silêncio qual das duas vence. INSTALL_SEM_ESCOPO_SO_PROJETO.
+# -ProjectOnly: CLIs + shim do nsp, sem escrever NADA em ~/.claude. Flag que só existe para escrever lá, ou
+# no sistema, contradiz o pedido: recusa em vez de escolher em silêncio qual vence.
 if ($ProjectOnly) {
     $conflitos = @()
     if ($ExtraPlugins)    { $conflitos += '-ExtraPlugins' }
@@ -82,21 +81,17 @@ if ($env:CLAUDE_CONFIG_DIR -and -not $ProjectOnly -and
 }
 
 # --- A0: idempotência versionada (DESIGN_INSTALADOR_UPDATE.md) -----------
-# Compara a versão instalada (~/.claude/.native-sdd-version) com o VERSION do checkout atual.
-# Sem rede: nunca consulta tags/releases remotas. -Check/-DryRun sempre relatam, nunca pulam
-# por versão (só uma instalação REAL pode ser pulada). Addons opt-in (A2e/A2f/A2g) ficam fora
-# deste gate — rodam sempre que a flag é passada, para não regredir "só quero ligar um addon". A managed
-# policy pedida às claras (-ManagedPolicy Yes) segue a mesma regra: sem isso o -DryRun dizia "aplicaria" e a
-# execução real pulava com rc=0 (MANAGED_POLICY_PEDIDA_E_PULADA).
+# Compara a versão instalada (~/.claude/.native-sdd-version) com o VERSION do checkout, sem rede.
+# -Check/-DryRun sempre relatam. Addons opt-in ficam fora deste gate e rodam sempre que a flag é passada;
+# a managed policy pedida às claras (-ManagedPolicy Yes) também.
 $versionFile     = Join-Path $RepoRoot 'VERSION'
 $currentVersion  = if (Test-Path -LiteralPath $versionFile -PathType Leaf) { (Get-Content -LiteralPath $versionFile -Raw).Trim() } else { $null }
 $installedMarker = Read-NativeSddVersionMarker -Path $DestRoot
 $installedVersion = if ($installedMarker) { $installedMarker.InstalledVersion } else { $null }
 $upToDate = (-not $Check) -and (-not $DryRun) -and (Test-NativeSddUpToDate -InstalledVersion $installedVersion -CurrentVersion $currentVersion -Force:$Force)
 
-# Instalação anterior com -SkipClis: a versão bate, mas o A1 nunca rodou. Sem -SkipClis agora, refaz tudo, e
-# não só o A1: o context7 também depende do `claude` que ele instala. Só no Windows: nos outros SOs o A1 é
-# do lado bash, que passa -SkipClis sempre.
+# Instalação anterior com -SkipClis: a versão bate, mas o A1 nunca rodou. Refaz tudo, pois o context7 também
+# depende do `claude` que ele instala. Só no Windows: nos outros SOs o bash passa -SkipClis sempre.
 $clisPending = $os -eq 'Windows' -and $installedMarker -and $installedMarker.ClisSkipped
 if ($upToDate -and $clisPending -and -not $SkipClis) {
     $upToDate = $false
@@ -111,10 +106,8 @@ if ($currentVersion) {
         Write-Step OK "já atualizado (v$currentVersion) — pulando $puladas; use -Force para refazer"
         if ($clisPending) { Write-Step INFO 'CLIs ainda pendentes: rode sem -SkipClis para instalá-los.' }
 
-        # ...mas "a versão bate" não é "os arquivos estão lá". O manifest sabe o que entregamos;
-        # conferir a EXISTÊNCIA custa um Test-Path por linha e transforma um verde mentiroso num
-        # aviso acionável. Só avisa — reparar sozinho exigiria respeitar as classes de preservação,
-        # e isso é outra fatia. Ver Get-MissingBaselineFile para o caso medido que originou isto.
+        # "A versão bate" não é "os arquivos estão lá": confere a EXISTÊNCIA pelo manifest. Só avisa, pois
+        # reparar exigiria respeitar as classes de preservação.
         $sumidos = @(Get-MissingBaselineFile -Path $DestRoot)
         if ($sumidos.Count -gt 0) {
             Write-Step WARN "$($sumidos.Count) arquivo(s) do baseline sumiram do disco — rode com -Force para repor:"
@@ -161,12 +154,10 @@ else {
         Write-Step INFO 'Nenhum artefato de baseline encontrado no repo.'
     }
     else {
-        # Lido ANTES de instalar: o manifest é o baseline da rodada anterior. $null = máquina
-        # instalada antes desta feature -> Get-BaselineRetirementPlan devolve plano vazio (fail-safe).
+        # Lido ANTES de instalar: é o baseline da rodada anterior. $null (sem manifest) = nada a retirar.
         $baselineManifest = Read-BaselineManifest -Path $DestRoot
 
-        # Proveniência dos .json (MERGE_ARRAYS): overlay como entregue na rodada anterior — é o
-        # 3º braço do merge, que preserva hook custom do usuário sem quebrar a retirada de entrada.
+        # Overlay dos .json como entregue na rodada anterior: o 3º braço do merge.
         $jsonBaselineDir = Join-Path $DestRoot '.native-sdd-json-baseline'
 
         foreach ($item in $map) {
@@ -181,8 +172,7 @@ else {
         else {
             $retirePlan = Get-BaselineRetirementPlan -Map $map -Manifest $baselineManifest -DestRoot $DestRoot
             if ($null -eq $baselineManifest) {
-                # Primeira execução com manifest: nada é retirado, o baseline nasce agora. A partir
-                # da PRÓXIMA execução a retirada funciona normalmente.
+                # Primeira execução com manifest: a retirada vale a partir da próxima.
                 Write-Step INFO 'baseline: sem manifest anterior — nada será retirado nesta rodada'
             }
             elseif (@($retirePlan).Count -gt 0) {
@@ -190,11 +180,9 @@ else {
             }
         }
 
-        # Manifest só é gravado quando a instalação REALMENTE aconteceu (mesma disciplina do
-        # Write-NativeSddVersionMarker): em -Check/-DryRun nada é escrito no disco.
+        # Manifest só em instalação real (não em -Check/-DryRun).
         if (-not $Check -and -not $DryRun) {
-            # O que foi PRESERVADO não entra no manifest com o hash do disco — senão a
-            # customização vira "foi isto que entregamos" e some na rodada seguinte.
+            # O PRESERVADO não entra com o hash do disco: a customização viraria "o que entregamos".
             $preservados = @()
             if ($summary.ContainsKey('Preserved')) { $preservados = @($summary.Preserved) }
             Write-BaselineManifest -Path $DestRoot -Content (Get-BaselineManifestContent -Map $map -Previous $baselineManifest -Skip $preservados) -Summary $summary
@@ -229,8 +217,7 @@ else {
     if ((Test-Path -LiteralPath $fishCfg -PathType Leaf) -or (Test-CommandExists 'fish')) {
         Install-BashShim -RcPath $fishCfg -RepoRoot $RepoRoot -Block (Get-FishShimBlock -RepoRoot $RepoRoot) -Summary $summary -Check:$Check -DryRun:$DryRun
     }
-    # macOS: o shim acima chama pwsh e o claude mora em ~/.local/bin, mas o brew não entra no PATH de
-    # shell novo sem `brew shellenv`. Bloco próprio no ~/.zprofile (ver Get-BrewShellenvBlock).
+    # macOS: o brew não entra no PATH de shell novo sem `brew shellenv`. Bloco próprio no ~/.zprofile.
     if ($os -eq 'macOS') {
         Install-BashShim -RcPath (Join-Path $zshDir '.zprofile') -RepoRoot $RepoRoot -Block (Get-BrewShellenvBlock) `
             -MarkerStart $script:BrewMarkerStart -MarkerEnd $script:BrewMarkerEnd -Label 'Homebrew/PATH' `
@@ -285,10 +272,8 @@ else {
 }
 
 # --- A2e: suplementos extra (OPT-IN via -ExtraPlugins, NÃO bloqueante) ------
-# Instala suplementos (plugins/skills) de DOMÍNIO/superfície opcional user-scoped ("global
-# dormente"): disponíveis em todo projeto, auto-ativam só no trabalho da categoria. Opt-in de
-# propósito p/ não acoplar o scaffold a um domínio (V2). -Themes filtra por tema (vazio = todos;
-# -ExtraPlugins sozinho continua = todos, retrocompat). Falha = WARN, nunca quebra A1/A2.
+# Suplementos (plugins/skills) de domínio opcional, user-scoped. Opt-in para não acoplar o scaffold a um
+# domínio.
 if ($ExtraPlugins) {
     Write-Host ''
     # Por `pwsh -File`, `-Themes a,b` chega como UMA string: separa aqui, onde Windows e POSIX convergem.
@@ -304,7 +289,7 @@ if ($ExtraPlugins) {
     Invoke-PluginsSetup -Summary $summary -Themes $Themes -Check:$Check -DryRun:$DryRun
 }
 
-# --- A2k: mods do Claude Code (OPT-IN via -WithMods, NÃO bloqueante) --------
+# --- A2n: mods do Claude Code (OPT-IN via -WithMods, NÃO bloqueante) --------
 # Copia templates/mods/<nome>/ para ~/.claude/skills/<nome> (carrega como @skills-dir). Opt-in de
 # propósito: mod não tem sandbox e roda código TS a cada evento. Falha = WARN, nunca quebra A1/A2.
 if ($WithMods) {
@@ -315,13 +300,8 @@ if ($WithMods) {
 }
 
 # --- A2j: herdr (OPT-IN via -WithHerdr, NÃO bloqueante) ---------------------
-# Provisiona o binário `herdr` (multiplexador de agentes terminal-native, de terceiro — repo
-# público herdrdev/herdr): baixa o asset da versão pinada (onboarding/herdr/herdr.psd1),
-# VERIFICA o SHA-256 antes de instalar (mismatch = aborta, nunca instala) e o coloca em
-# ~/.claude/tools/herdr/<versão>, com marcador .native-sdd-herdr-version. Clean-room: só fonte
-# pública (herdr.dev + release do GitHub). Opt-in de propósito (baixa binário de terceiro). Falha =
-# WARN, nunca quebra A1/A2. Roda SEMPRE que a flag é passada (fora do gate de versão — igual aos
-# outros addons opt-in).
+# Binário de terceiro, versão pinada e SHA-256 verificado (ver install-herdr.ps1). Roda sempre que a flag é
+# passada, fora do gate de versão.
 if ($WithHerdr) {
     Write-Host ''
     Write-Step INFO 'herdr (multiplexador de agentes terminal-native, opt-in)'
@@ -336,11 +316,8 @@ if ($WithHerdr) {
 }
 
 # --- A2h: shell padrão do Windows Terminal e do herdr (OPT-IN via -SetDefaultShell) ----
-# Instalar o PowerShell 7 (A1) não faz ninguém USÁ-LO: o Windows Terminal segue abrindo o
-# "Windows PowerShell" (5.1), e é lá que o usuário digita `nsp` — justamente o runtime não
-# suportado (ver a guarda de relaunch do new-project.ps1 e o bug do manifest na v0.8.28).
-# O herdr é a MESMA porta por outro caminho: os panes dele não herdam o shell do terminal.
-# Opt-in de propósito: mexe numa ferramenta do usuário. Falha = WARN, e faz backup antes.
+# O Windows Terminal segue abrindo o PowerShell 5.1, runtime não suportado, e os panes do herdr não herdam o
+# shell do terminal. Opt-in porque mexe numa ferramenta do usuário; faz backup antes.
 if ($SetDefaultShell) {
     Write-Host ''
     Write-Step INFO 'Shell padrão do Windows Terminal e do herdr (opcional)'
@@ -353,9 +330,8 @@ if ($SetDefaultShell) {
 }
 
 # --- A2d: managed policy (opt-in interativo, exige admin) -----------------
-# Política de governança inviolável (topo da hierarquia). NÃO é aplicada à força: pergunta
-# ao usuário e exige elevação (UAC) para escrever no caminho de sistema. Em -Check/-DryRun
-# só relata o estado, sem perguntar.
+# Governança no topo da hierarquia: pergunta e exige elevação para escrever no caminho de sistema. Em
+# -Check/-DryRun só relata.
 Write-Host ''
 if ($upToDate -and $ManagedPolicy -ne 'Yes') {
     Write-Step SKIP 'A2d (managed policy) pulado — já atualizado (para aplicar: -ManagedPolicy Yes)'
@@ -387,9 +363,8 @@ if ($Check) {
 }
 
 # --- A0b: grava o marcador de versão (só numa instalação real) -----------
-# Com -ProjectOnly o marcador não é gravado: ele mora em ~/.claude e diria que o baseline está lá.
-# Com falha também não: a execução seguinte leria "já atualizado" e pularia o que faltou. Se já havia um
-# marcador desta mesma versão (-Force que falhou), ele sai; o de versão anterior fica, porque não pula nada.
+# Não grava com -ProjectOnly (diria que o baseline está em ~/.claude) nem com falha (a execução seguinte
+# pularia o que faltou). Marcador da mesma versão (-Force que falhou) sai; o de versão anterior não pula nada.
 if (-not $Check -and -not $DryRun -and $currentVersion -and -not $ProjectOnly) {
     if ($summary.Failed -eq 0) {
         # -SkipClis numa versão já completa não reabre a pendência; numa versão nova, abre.
@@ -404,8 +379,7 @@ if (-not $Check -and -not $DryRun -and $currentVersion -and -not $ProjectOnly) {
     }
 }
 
-# O custo do modo, dito na saída e não descoberto depois: os guards secret-guard/destructive-guard são
-# hooks do ~/.claude (new-project.ps1, .DESCRIPTION do -Profile); o projeto fica só com o pre-commit.
+# O custo do modo, dito na saída: os guards são hooks do ~/.claude, e o projeto fica só com o pre-commit.
 if ($ProjectOnly -and -not $upToDate) {
     Write-Host ''
     Write-Step WARN '-ProjectOnly: os guards secret-guard/destructive-guard NÃO foram instalados (vivem no ~/.claude).'

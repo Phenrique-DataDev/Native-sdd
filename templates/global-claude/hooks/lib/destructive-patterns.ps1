@@ -3,19 +3,20 @@
     Fonte ÚNICA dos detectores de comando destrutivo (lib compartilhada).
 
 .DESCRIPTION
-    Funções PURAS, dot-sourceáveis e testáveis. É a fonte de verdade consumida pelo
+    Funções dot-sourceáveis e testáveis, puras salvo as marcadas I/O. É a fonte de verdade consumida pelo
     hook `destructive-guard.ps1` (PreToolUse, modo "ask"). Espelhada em
     `lib/destructive-patterns.sh` (paridade travada por tools/tests/destructive-guard.Tests.ps1).
 
-    NÃO tem efeitos colaterais ao carregar (só define funções). Sem prompts, sem I/O, sem git/rede,
-    sem ler env: o contexto (cwd, temp, home, TEMP/TMP/TMPDIR) chega por PARÂMETRO do hook.
+    NÃO tem efeitos colaterais ao carregar (só define funções). Sem prompts, sem rede,
+    sem ler env; o único I/O é `git status` (leitura) em `Test-WorktreeIsClean`.
+    O contexto (cwd, temp, home, TEMP/TMP/TMPDIR) chega por PARÂMETRO do hook.
     Sem contexto, nenhuma raiz é segura e todo absoluto pede confirmação.
 
     Filosofia: a postura é **ask** (educar, não barrar) — o `deny` inviolável vive na managed
-    policy (C3). A decisão é por **tokenização** (não roda o shell): o lado seguro, na dúvida, é
-    **pass** (silêncio) — FN exótico é aceitável (≤ ao estado atual sob `auto`). Duas exceções
-    deliberadas: o absoluto no formato Windows (`C:/…`) é absoluto como o POSIX (era FN medido), e
-    a variável só se resolve pelo que o PRÓPRIO comando atribui — na dúvida sobre ela, `ask`.
+    policy. A decisão é por **tokenização** (não roda o shell): o lado seguro, na dúvida, é
+    **pass** (silêncio) — FN exótico é aceitável. Duas exceções deliberadas: o absoluto no formato
+    Windows (`C:/…`) é absoluto como o POSIX, e a variável só se resolve pelo que o PRÓPRIO comando
+    atribui — na dúvida sobre ela, `ask`.
 
     Compatível com PowerShell 7+.
 #>
@@ -44,7 +45,7 @@ function Test-HasAltCommandForm {
 # --- PURA: o segmento com o nome do comando na forma que os detectores conhecem -------------------
 # -Alt (Test-HasAltCommandForm): na posição de comando, tira `(`/`$(`/crase, a `\` de escape de alias e o
 # caminho absoluto. Sempre: `RM`/`GIT` viram minúscula (no APFS executam; parte dos detectores daqui
-# diferencia caixa) e sai o `)` que sobra no fim (`(cd x && git clean -fd)` perdia o `-fd)`),
+# diferencia caixa) e sai o `)` que sobra no fim (senão `(cd x && git clean -fd)` perde o `-fd)`),
 # mesmo com redirecionamento depois dele: `(cd x && git restore .) 2>&1`.
 function ConvertTo-GuardSegment {
     param([string]$Segment, [switch]$Alt)
@@ -209,7 +210,7 @@ function Get-GuardPathKey {
     return $Path
 }
 
-# --- PURA: raízes seguras = cwd e temp, menos as que apagariam demais (D8) ----------------------
+# --- PURA: raízes seguras = cwd e temp, menos as que apagariam demais --------------------------
 # Descarta `/`, raiz de drive, a home e qualquer ANCESTRAL da home (`cwd=C:/Users` não pode
 # liberar `C:/Users/<outro>`), e raiz com `..`. Sem HomeDir, só os dois primeiros descartes.
 function Get-SafeRoot {
@@ -241,7 +242,7 @@ function Test-IsUnderSafeRoot {
     return $false
 }
 
-# --- PURA: a var não resolvida vem DEPOIS de um prefixo seguro? — DESTRUCTIVE_GUARD_AFROUXA ------
+# --- PURA: a var não resolvida vem DEPOIS de um prefixo seguro? ---------------------------------
 # `$SP/ab08/$arm` (var de loop): o que vem antes do 1º `$`, até a última `/`, já é um diretório
 # ESTRITAMENTE dentro de cwd/TEMP, então o pior caso (var vazia) apaga esse diretório, não a raiz.
 # Pede de novo se: a var abre o caminho (`$X/…`), o prefixo É a raiz (`$TEMP/$x`, `./$x`), há `..`
@@ -297,7 +298,7 @@ function Test-GuardNameDefined {
 
 # --- PURA: o alvo é "arriscado"? (absoluto fora das raízes / home / var / glob amplo / sobe) ----
 # O token chega JÁ expandido (Expand-GuardVariable). O que sobrou de `$` não se resolveu -> ask.
-# Sem SafeRoots, todo absoluto é arriscado — POSIX e drive Windows (GUARD_RM_CEGO_A_CAMINHO_WINDOWS).
+# Sem SafeRoots, todo absoluto é arriscado — POSIX e drive Windows.
 function Test-IsRiskyTarget {
     param([string]$Token, [string[]]$SafeRoots = @())
     if ([string]::IsNullOrWhiteSpace($Token)) { return $false }
@@ -318,7 +319,7 @@ function Test-IsRiskyTarget {
     return $false                                 # relativo-sob-cwd: ./build, build, node_modules, dist
 }
 
-# --- PURA: o segmento é UMA atribuição limpa (`NOME=valor` / `export NOME=valor`)? (D4) ---------
+# --- PURA: o segmento é UMA atribuição limpa (`NOME=valor` / `export NOME=valor`)? -------------
 # Devolve @{ Name; Raw } ou $null. Valor sem aspas com espaço NÃO é atribuição limpa: é prefixo de
 # comando (`S=x rm -rf "$S"`), em que o bash expande `$S` ANTES de atribuir — não pode resolver.
 # Exceção: `$(mktemp -d …)`, que tem espaço e é inteiro.
@@ -332,7 +333,7 @@ function Get-LiteralAssignment {
     return @{ Name = $name; Raw = $raw }
 }
 
-# --- PURA: `$(mktemp -d)` / `$(mktemp -d -t NOME)` exatos (sem -p/--tmpdir) — D6 ---------------
+# --- PURA: `$(mktemp -d)` / `$(mktemp -d -t NOME)` exatos (sem -p/--tmpdir) --------------------
 function Test-IsMktempTemp {
     param([string]$Raw)
     $v = $Raw.Trim()
@@ -379,7 +380,7 @@ function Get-GuardPoisonedName {
     foreach ($line in ($Command -split '\n')) {
         if ($line.StartsWith('#HD ')) { continue }        # corpo de heredoc: aspas ali são texto
         # `\"` / `\'` / `\\` fora de aspas simples: o próximo caractere é LITERAL, não abre/fecha aspa
-        # (GUARD_MENOS_PEDIDOS: `echo "{\"a\":1}"` desbalanceava e envenenava TODAS as variáveis do comando).
+        # (senão `echo "{\"a\":1}"` desbalanceia e envenena TODAS as variáveis do comando).
         $esc = $false
         foreach ($ch in ($line + "`n").ToCharArray()) {
             if ($esc) { $esc = $false; continue }
@@ -401,7 +402,7 @@ function Get-GuardPoisonedName {
     return , $set
 }
 
-# --- PURA: troca `$X`/`${X}` pelo valor conhecido (D3/D5) ---------------------------------------
+# --- PURA: troca `$X`/`${X}` pelo valor conhecido -----------------------------------------------
 # $Vars: nome -> valor literal, ou $null (conhecido como NÃO resolvível). $EnvVars: TEMP/TMP/TMPDIR
 # do env do HOOK, só quando o nome não foi atribuído no comando e não está envenenado.
 function Expand-GuardVariable {
@@ -409,7 +410,7 @@ function Expand-GuardVariable {
     if ([string]::IsNullOrEmpty($Text) -or $Text -notmatch '\$') { return $Text }
     if ($Poisoned -and $Poisoned.Contains('*')) { return $Text }
     # PID/aleatório (`np-$$`, `x-$RANDOM`) só acrescentam dígitos ao nome: não mudam ONDE o caminho
-    # cai (DESTRUCTIVE_GUARD_AFROUXA). Sem isto o `$` restante tornava todo o alvo "não resolvido".
+    # cai. Sem isto o `$` restante deixa o alvo inteiro "não resolvido".
     $Text = $Text.Replace('$$', '0').Replace('${RANDOM}', '0').Replace('${BASHPID}', '0').Replace('${PPID}', '0')
     $Text = [regex]::Replace($Text, '\$(?:RANDOM|BASHPID|PPID)(?![A-Za-z0-9_])', '0')
     if ($Text -notmatch '\$') { return $Text }
@@ -428,7 +429,7 @@ function Expand-GuardVariable {
         })
 }
 
-# --- PURA: o pathspec é AMPLO (`.`, `..`, glob, diretório, `:/`)? — GUARD_MENOS_PEDIDOS -----------
+# --- PURA: o pathspec é AMPLO (`.`, `..`, glob, diretório, `:/`)? -------------------------------
 # `git checkout -- graph-data.js` descarta UM arquivo que o comando nomeia (o mesmo efeito de um Edit,
 # que não pede); `git checkout -- .` / `restore src/` / `restore *.py` descartam o que o comando
 # não enumera, e esses seguem pedindo. Diretório sem barra final (`src`) passa: tokenização não vê o disco.
@@ -446,8 +447,8 @@ function Test-IsBroadPathspec {
     return $false
 }
 
-# --- PURA: o segmento é um `git` que apaga trabalho não-commitado (working-tree/stash)? — J6 -----
-# Tabela por-subcomando (DESIGN D-001): só `ask` p/ o que destrói o não-commitado; rotina/branch passa.
+# --- PURA: o segmento é um `git` que apaga trabalho não-commitado (working-tree/stash)? ---------
+# Tabela por subcomando: só `ask` para o que destrói o não-commitado; rotina/branch passa.
 function Test-IsDestructiveGit {
     # -TemInterno: o `-fd"` que fecha a string de um `bash -c` já foi decidido na pasta certa, e aqui não conta.
     param([string]$Segment, [switch]$TemInterno)
@@ -464,7 +465,7 @@ function Test-IsDestructiveGit {
         switch ($stage) {
             0 { if ($tok -eq 'git') { $stage = 1 } }
             1 {
-                # `git -C X clean -fdx` não era visto: o X virava o "subcomando".
+                # `git -C X clean -fdx`: sem isto o X vira o "subcomando".
                 if ($skipVal) { $skipVal = $false; continue }
                 if ($tok -cin @('-C', '-c', '--git-dir', '--work-tree', '--namespace', '--config-env')) { $skipVal = $true; continue }
                 if (-not $tok.StartsWith('-')) { $sub = $tok; $stage = 2 }   # flags globais ignoradas
@@ -548,7 +549,7 @@ function Test-IsRiskyChmod {
     return ($hasRec -and $hasMode)
 }
 
-# --- PURA: `git checkout`/`switch` que descarta o working tree por FLAG? — GUARD_EQUIVALENTES_DESTRUTIVOS --
+# --- PURA: `git checkout`/`switch` que descarta o working tree por FLAG? -------------------------
 # `checkout -f`, `switch -f` e `switch --discard-changes` descartam tudo, como `checkout -- .`. Com
 # caminho depois do `--`, quem decide é Test-IsDestructiveGit (arquivo nomeado passa). Só `-f` ou uma
 # letra sem valor antes dele (`-qf`): em `-bfix`/`-cfix` o `f` é o nome da branch. Diferencia caixa.
@@ -564,7 +565,7 @@ function Test-IsForcedGit {
     return $forced
 }
 
-# --- PURA: `chmod` recursivo com modo IGUAL a 777/666/000 em outra grafia? — GUARD_EQUIVALENTES_DESTRUTIVOS --
+# --- PURA: `chmod` recursivo com modo IGUAL a 777/666/000 em outra grafia? ----------------------
 # Zero à esquerda (`0777`, `0`) e simbólico (`ugo+rwx`, `a=rwx`, `a=rw`, `a-rwx`, `a=`). Só o que é
 # exato: `a+rw`, `a+rwX`, `go+rwx` e `+rwx` dependem do modo anterior ou do umask e seguem passando.
 function Test-IsEquivalentChmod {
@@ -598,7 +599,7 @@ function Test-HasEquivalentForm {
     return $false
 }
 
-# --- PURA: alvos de um `chmod` (tokens não-flag depois do MODO) — DESTRUCTIVE_GUARD_AFROUXA ------
+# --- PURA: alvos de um `chmod` (tokens não-flag depois do MODO) ----------------------------------
 # `chmod [flags] MODO alvo…`; a flag pode vir depois do modo (`chmod 777 -R /srv`). O 1º não-flag é
 # o modo, o resto é alvo.
 function Get-ChmodTarget {
@@ -617,7 +618,7 @@ function Get-ChmodTarget {
 }
 
 # --- PURA: alvo de chmod arriscado? Igual ao rm, e o próprio cwd (`.`) também conta ------------
-# `chmod -R 777 .` abre o projeto inteiro (AT-011a); `./alvo` dentro dele, não.
+# `chmod -R 777 .` abre o projeto inteiro; `./alvo` dentro dele, não.
 function Test-IsRiskyChmodTarget {
     param([string]$Token, [string[]]$SafeRoots = @())
     $t = $Token.Trim().Replace('"', '').Replace("'", '').Replace('\', '/')
@@ -637,11 +638,11 @@ function Test-RunsStringAsCode {
     if ([string]::IsNullOrWhiteSpace($Command)) { return $false }
     if ($Command -match '(?i)(?:^|[\s;&|(])(?:eval|source)\s') { return $true }
     if ($Command -match '(?i)\b(?:sh|bash|zsh|ksh|dash|pwsh|powershell|python[0-9.]*|node|perl|ruby)\b[^|;&\n]*\s-(?:c|command|e|ne|pe)\b') { return $true }
-    # `(?<![\w.\-])`: `cat > run.sh <<'EOF'` escreve um ARQUIVO .sh, não executa um shell (GUARD_MENOS_PEDIDOS).
+    # `(?<![\w.\-])`: `cat > run.sh <<'EOF'` escreve um ARQUIVO .sh, não executa um shell.
     if ($Command -match '(?i)(?<![\w.\-])(?:sh|bash|zsh|ksh|dash|pwsh|powershell)\s*<<') { return $true }
     if ($Command -match '(?i)\b(?:iex|invoke-expression)(?:\s*[("`$]|\s+'')') { return $true }
     # Corpo de heredoc ENTREGUE a um shell por pipe (`cat <<EOF | bash`) ou a outra máquina (`ssh h <<EOF`)
-    # também executa (GUARD_MENOS_PEDIDOS: o corpo só deixa de ser analisado quando nada o executa).
+    # também executa: o corpo só deixa de ser analisado quando nada o executa.
     if (Test-PipesToShell $Command) { return $true }
     if ($Command -match '(?i)(?<![\w.\-])(?:ssh|wsl)\b[^\n<]*<<') { return $true }
     return $false
@@ -718,11 +719,10 @@ function Test-IsDownloadToShell {
     return ($Command -match '(?i)\b(?:curl|wget|fetch)\b[^|]*\|\s*(?:sudo\s+)?(?:(?:sh|bash|zsh|ksh|dash|pwsh|powershell)\b|(?>python[0-9.]*|perl|ruby|node)\b(?!(?:\s+-(?:[IsSuBEOqv]+|[XW]\s*[^\s|;&]+))*\s+(?:-(?:c|e|m|E|ne|pe)|[^\s|;&"''-][^\s|;&"'']*\.(?:py|[cm]?js|pl|rb))(?![\w.\-])))')   # atômico: `python3.11` não recua para `python3.`
 }
 
-# --- PURA: o segmento é um `Remove-Item` recursivo do PowerShell? (GUARDS_CEGOS_A_TOOL_POWERSHELL) --
-# A tool PowerShell do Claude Code vem ligada por padrão no Windows: o idioma de lá é
-# `Remove-Item -Recurse` (ou os aliases ri/del/erase/rd/rmdir), e `rm -Recurse`. Parâmetro do
-# PowerShell aceita prefixo e não diferencia caixa (`-r`, `-Rec`, `-RECURSE`). Sem -Force também
-# apaga: no PowerShell o -Recurse sozinho já remove a árvore, então -Force não é exigido.
+# --- PURA: o segmento é um `Remove-Item` recursivo do PowerShell? ------------------------------
+# No Windows o Claude Code tem a tool PowerShell: o idioma é `Remove-Item -Recurse` (ou os aliases
+# ri/del/erase/rd/rmdir), e `rm -Recurse`. Parâmetro do PowerShell aceita prefixo e não diferencia
+# caixa (`-r`, `-Rec`, `-RECURSE`). -Force não é exigido: -Recurse sozinho já remove a árvore.
 # O `rm` com cluster POSIX (`-rf`, `-r -fo`) segue com Test-IsDestructiveRm; aqui o `rm` só entra
 # pela forma longa (`-rec`…`-recurse`), para não mudar a semântica do `rm -r` POSIX.
 function Test-IsDestructiveRemoveItem {
@@ -781,10 +781,7 @@ function Resolve-GuardDir {
     return (ConvertTo-GuardPath ($From + '/' + ($n -replace '^\./', '')))
 }
 
-# --- PURA: comando -> decisão { Decision = 'ask'|'pass'; Reason } ------------------------------
-# Contexto OPCIONAL (GUARD_RM_ESCOPO, D1): quem chama é o hook, que lê cwd do payload e temp/home/
-# TEMP-TMP-TMPDIR do próprio env. Sem contexto, nenhuma raiz segura: todo absoluto é `ask`.
-# --- PURA: apagar isto é estrago CONFIRMADO? — GUARD_IGNORA_O_MODO ---------------------------------
+# --- PURA: apagar isto é estrago CONFIRMADO? ---------------------------------------------------
 # Só em `bypassPermissions` e `auto`, e só para alvo que já deu "arriscado". Quem abriu mão das
 # perguntas é interrompido por raiz, 1º nível, home (e filho direto), pasta de sistema, a própria cwd
 # (ou acima) e `$X/` ou `$X/*`, que com X vazio vira `/`. Alvo só DUVIDOSO (`$X/dist`) passa.
@@ -866,6 +863,9 @@ function Split-GuardExport {
     return $Text
 }
 
+# --- PURA: comando -> decisão { Decision = 'ask'|'pass'; Reason } ------------------------------
+# Contexto OPCIONAL: quem chama é o hook, que lê cwd do payload e temp/home/TEMP-TMP-TMPDIR do
+# próprio env. Sem contexto, nenhuma raiz segura: todo absoluto é `ask`.
 function Get-DestructiveDecision {
     param(
         [string]$Command,
@@ -882,10 +882,9 @@ function Get-DestructiveDecision {
     }
     # 1) download-to-shell roda ANTES do split (que quebraria `curl x | sh`). Texto entre aspas/heredoc
     #    só conta quando algo o executa como código (`bash -c "…"`, `eval`, `iex "…"`): commit message,
-    #    `sed`/`rg` e doc que CITAM `curl|sh` deixam de pedir confirmação.
-    #    GUARD_MENOS_PEDIDOS: o gatilho `eval `/`source ` casava em PROSA (heredoc, commit message, doc) e
-    #    marcava o comando inteiro como "executa código". Confirma no texto SEM aspas/heredoc: o que de
-    #    fato executa (`bash -c "…"`, `bash <<EOF`, `iex "…"`) segue visível lá (QT-006..009).
+    #    `sed`/`rg` e doc que CITAM `curl|sh` não pedem confirmação.
+    #    `eval `/`source ` também aparecem em PROSA: confirma no texto SEM aspas/heredoc, onde o que de
+    #    fato executa segue visível.
     $qt = Remove-GuardQuotedText $Command
     # O `-c` tem de sobrar no texto SEM aspas/heredoc: ali ele é comando, e não citação.
     $temInterno = $false
@@ -925,16 +924,16 @@ function Get-DestructiveDecision {
     # - variáveis: só com `$` E `rm` no comando — sem isso nada disso muda a decisão (e o heredoc
     #   marcado não muda a detecção de rm/git/chmod).
     $roots = $null
-    # GUARD_MENOS_PEDIDOS: corpo de heredoc que nada executa é dado — fora da análise de rm/git/chmod.
+    # Corpo de heredoc que nada executa é dado — fora da análise de rm/git/chmod.
     $base = if ($codigo) { $Command } else { Remove-GuardHeredocBody $Command }
-    # `cd`/`git` só pagam a análise quando há git destrutivo possível (+150-250 ms no .sh, medido).
+    # `cd`/`git` só pagam a análise quando há git destrutivo possível (+150-250 ms no .sh).
     $equiv = Test-HasEquivalentForm $dlView
     $wtRemove = $dlView -match '\bworktree\s+remove\s'
     $alt = Test-HasAltCommandForm $dlView
     $need = $base.Contains('$') -and ($equiv -or $alt -or $base -match '(?:^|\s)(?:rm|chmod)(?:\s|$)' -or
         ($base -match '(?:^|\s)git(?:\s|$)' -and $base -match '(?:^|\s)(?:clean|restore|checkout|stash)(?:\s|$)'))
     # Diretório efetivo de cada segmento (cwd, depois de `cd X`), para o git destrutivo dentro do
-    # TEMP (DESTRUCTIVE_GUARD_AFROUXA). `$null` = não se sabe -> o git volta a pedir.
+    # TEMP. `$null` = não se sabe -> o git pede.
     $curDir = if ($Cwd) { ConvertTo-GuardPath $Cwd } else { $null }
     if ($curDir -and -not ($curDir.StartsWith('/') -or $curDir -match '^[A-Z]:/')) { $curDir = $null }
     $subSaved = [System.Collections.Generic.Stack[object]]::new()
@@ -954,7 +953,7 @@ function Get-DestructiveDecision {
         }
     }
     foreach ($seg in (Split-CommandSegment $analise)) {
-        # Atribuição limpa ANTES do rm: registra o valor (a última vence — D4/D5).
+        # Atribuição limpa ANTES do rm: registra o valor (a última vence).
         $asg = if ($need) { Get-LiteralAssignment $seg } else { $null }
         if ($asg) {
             $v = $null
@@ -981,20 +980,19 @@ function Get-DestructiveDecision {
         # O `)` do subshell continua lido de $seg.
         $nseg = ConvertTo-GuardSegment $seg -Alt:$alt
         if (Test-IsDestructiveRm $nseg) {
-            # ATENCAO: Get-RmTarget devolve `, $targets` (virgula unaria, para preservar o array
-            # com 0/1 elemento). Mandar isso DIRETO para o pipe emite UM item -- o proprio array --
-            # e o Where-Object testaria a coercao-para-string dele ("./a /etc/foo"), que nao casa
-            # nenhum padrao de Test-IsRiskyTarget. Atribuir primeiro desembrulha. Nao repipe.
+            # ATENÇÃO: Get-RmTarget devolve `, $targets` (vírgula unária, preserva o array com 0/1
+            # elemento). Direto no pipe sai UM item, o próprio array, e o Where-Object testaria a
+            # string dele ("./a /etc/foo"), que não casa nenhum padrão. Atribuir primeiro desembrulha.
             $targets = Get-RmTarget $nseg
             if ($null -eq $roots) { $roots = Get-SafeRoot -Cwd $Cwd -TempDir $TempDir -HomeDir $HomeDir }
             $risky = @()
             foreach ($t in $targets) {
                 $r = Expand-GuardVariable $t $vars $envVars $poisoned
-                # GUARD_MENOS_PEDIDOS: `rm -rf "$X"` com X que o comando nunca define (env/argumento) passa.
+                # `rm -rf "$X"` com X que o comando nunca define (env/argumento) passa.
                 $pv = Get-PureVarName $r
                 if ($pv -and -not (Test-GuardNameDefined $analise $pv $poisoned)) { continue }
                 if ((Test-IsRiskyTarget $r $roots) -and (-not $ConfirmedOnly -or (Test-IsCriticalTarget $r $Cwd $HomeDir))) {
-                    # D11: mostra o que será apagado de fato quando houve substituição.
+                    # Mostra o que será apagado de fato quando houve substituição.
                     $risky += if ($r -ne $t) { "$t (= $r)" } else { $t }
                 }
             }

@@ -3,9 +3,8 @@
     Lint de agentes do scaffold: valida o frontmatter de arquivos .md de agente.
 
 .DESCRIPTION
-    Funções puras (sem efeitos colaterais) usadas pela validação automática do G2
-    (/audit-agents) e reaproveitáveis pela curadoria/sync (G4). Não dependem de módulo
-    YAML — o frontmatter de agente é plano (key: value entre as duas primeiras cercas '---').
+    Funções puras (sem efeitos colaterais) usadas por /audit-agents e pela curadoria/sync. Não dependem
+    de módulo YAML — o frontmatter de agente é plano (key: value entre as duas primeiras cercas '---').
 
     Contrato de formato de um agente (.claude/agents/**.md):
       - bloco frontmatter presente
@@ -138,18 +137,16 @@ function Get-AgentInventory {
 }
 
 # ───────────────────────────────────────────────────────────────────────────────
-# Camada de findings (B9 — agentes-base): contrato de CORPO + metadados RELACIONAIS.
+# Camada de findings: contrato de CORPO + metadados RELACIONAIS.
 # Estende o contrato de frontmatter acima com:
-#   - seção de corpo "Regras críticas (faça / não faça)" (harvest);
-#   - metadados relacionais 'role' (enum fechado) + 'connects_to' (grafo H4-ready).
-# Espelha o shape dos demais lints (standards/config/doubt): finding{Rule;Severity;Path;Message},
-# Format-/Test-Gate e um driver Invoke- com I/O fino. error bloqueia o CI; warn é advisory.
+#   - seção de corpo "Regras críticas (faça / não faça)";
+#   - metadados relacionais 'role' (enum fechado) + 'connects_to' (grafo).
+# error bloqueia o CI; warn é advisory.
 # ───────────────────────────────────────────────────────────────────────────────
 
-# Enum fechado de papéis dos agentes base (papel universal, não stack/domínio). 'simulation' é o único
-# instanciado no domínio (via /audit-agents): marca um simulador de stack (ex.: dbt-simulator) que cumpre o
-# contrato do /simulate. 'observation' = caixa-preta de runtime externo (external-observer).
-# 'reverse-engineering' = artefato LOCAL opaco (reverse-engineer).
+# Enum fechado de papéis dos agentes base (papel universal, não stack/domínio). 'simulation' marca um
+# simulador de stack (via /audit-agents) que cumpre o contrato do /simulate. 'observation' =
+# caixa-preta de runtime externo. 'reverse-engineering' = artefato LOCAL opaco.
 $script:AgentRoles = @('search', 'review', 'testing', 'vcs', 'security', 'debug', 'validation', 'documentation', 'simulation', 'observation', 'design', 'tracking', 'reverse-engineering')
 
 function New-AgentFinding {
@@ -219,8 +216,7 @@ function ConvertFrom-InlineList {
     return @($v -split ',' | ForEach-Object { $_.Trim() } | Where-Object { $_ })
 }
 
-# Heading da seção de regras críticas, nas duas grafias aceitas. UNIR aqui é seguro e foi medido:
-# `critical rules` tem 0 ocorrência em todo o corpus pt-BR do repositório (83 arquivos).
+# Heading da seção de regras críticas, nas duas grafias aceitas.
 $script:RxCriticalRules = 'regras\s+cr[íi]ticas|critical\s+rules'
 
 function Get-CriticalRulesVocabulary {
@@ -259,9 +255,8 @@ function Get-AgentBodyFindings {
 
     $findings = [System.Collections.Generic.List[object]]::new()
 
-    # `Select-Object -First 1`, não `@(...)[0]`: sob `Set-StrictMode -Version Latest` indexar um
-    # array vazio LANÇA (IndexOutOfRangeException) em vez de devolver $null — e o caso vazio é
-    # justamente o que a linha seguinte existe para tratar (agente sem a seção).
+    # `Select-Object -First 1`, não `@(...)[0]`: sob StrictMode indexar array vazio LANÇA, e o caso
+    # vazio (agente sem a seção) é o que a linha seguinte trata.
     $heading = Get-MarkdownHeadings -Text $Text | Where-Object { $_ -imatch $script:RxCriticalRules } | Select-Object -First 1
     if (-not $heading) {
         $findings.Add((New-AgentFinding -Severity error -Rule 'missing-critical-rules' -Path $Source `
@@ -287,7 +282,7 @@ function Get-AgentBodyFindings {
 
 function Get-AgentRelationalFindings {
     <#
-    .SYNOPSIS  Verifica os metadados relacionais 'role' + 'connects_to' (grafo H4-ready).
+    .SYNOPSIS  Verifica os metadados relacionais 'role' + 'connects_to'.
     .OUTPUTS   finding[] (vazio = conforme)
     #>
     [CmdletBinding()]
@@ -295,8 +290,8 @@ function Get-AgentRelationalFindings {
         [Parameter()][System.Collections.IDictionary]$Frontmatter,
         [Parameter()][AllowNull()][string[]]$KnownNames,
         [Parameter(Mandatory)][string]$Source,
-        # H9: inventário de skills conhecidas p/ validar skills_used (opcional). $null => inventário
-        # indisponível => NÃO valida (degrada/silêncio, D-006). Lista (mesmo vazia) => valida dangling.
+        # Inventário de skills p/ validar skills_used. $null => indisponível => NÃO valida.
+        # Lista (mesmo vazia) => valida dangling.
         [Parameter()][AllowNull()][string[]]$KnownSkills
     )
 
@@ -563,11 +558,9 @@ function Invoke-AgentLint {
     $known = $names.ToArray()
     $dupes = $names | Group-Object | Where-Object { $_.Count -gt 1 } | Select-Object -ExpandProperty Name
 
-    # H9: nomes de skills do projeto (pasta irmã .claude/skills) + repertório de suplementos
-    # (tools/supplements.psd1, sibling deste script — dot-source direto via $PSScriptRoot, sem
-    # cascata: já estamos dentro de tools/) p/ validar skills_used. NENHUMA das duas fontes
-    # resolve => $null => agent-lint NÃO valida skills_used (degrada/silêncio, D-006). Identidade:
-    # nome da pasta (skill do projeto) OU 'Name' do catálogo (plugin/skill de suplemento).
+    # Nomes de skills do projeto (pasta irmã .claude/skills) + catálogo de suplementos
+    # (tools/supplements.psd1) p/ validar skills_used. Nenhuma fonte resolve => $null => não valida.
+    # Identidade: nome da pasta OU 'Name' do catálogo.
     $skillsDir = Join-Path (Split-Path -Parent $Dir) 'skills'
     $hasSkillsDir = Test-Path -LiteralPath $skillsDir -PathType Container
     $localSkills = @()

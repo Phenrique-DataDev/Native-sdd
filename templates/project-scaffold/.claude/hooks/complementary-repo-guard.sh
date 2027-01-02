@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Hook PreToolUse (matcher Write|Edit|Bash|PowerShell) — backstop do boundary read-only de repositorios
-# complementares (REPOS_COMPLEMENTARES, DESIGN D3). ESPELHO SHELL de complementary-repo-guard.ps1.
+# complementares. ESPELHO SHELL de complementary-repo-guard.ps1.
 #
 # Em cada Write/Edit (e em cada Bash/PowerShell, pelo destino de escrita do comando):
 #   - file_path cai dentro de um Path registrado (.claude/complementary-repos.psd1, ainda no
@@ -13,9 +13,8 @@
 # "ask". Sem `jq` -> degrada (fail-OPEN), pois sem jq nao ha como nem parsear o payload; o aviso
 # sai 1x/dia por systemMessage (molde secret-guard.sh).
 #
-# Parse do .psd1 e' INTENCIONALMENTE simples (nao um parser PSD1 geral): o arquivo e' sempre
-# gerado por tools/complementary-repos.ps1 (ConvertTo-ComplementaryRepoPsd1Text) no formato fixo
-# `Path   = 'valor'` uma chave por linha — extraido via sed, sem depender de pwsh.
+# Parse do .psd1 e' simples (nao um parser PSD1 geral), sem depender de pwsh: acha cada `Path = 'valor'` ou
+# `Path = "valor"`, tambem com varias chaves na mesma linha, porque o arquivo pode ser editado a mao.
 
 emit_decision() {
   jq -nc --arg r "$1" \
@@ -23,8 +22,8 @@ emit_decision() {
 }
 
 # Aviso unico (1x/dia, NUNCA bloqueia) quando falta jq. Molde secret-guard.sh: sai como systemMessage
-# no STDOUT, porque stderr de hook com exit 0 vai so para o debug log (sonda com claude -p,
-# 2026-09-12). JSON fixo por printf -- o jq e' justamente o que falta.
+# no STDOUT, porque stderr de hook com exit 0 vai so para o debug log. JSON fixo por printf -- o jq e'
+# justamente o que falta.
 _sdd_ask_degraded() {
   local m="${TMPDIR:-/tmp}/.sdd-complementary-guard-degraded.$(date +%Y%m%d 2>/dev/null)"
   [ -e "$m" ] && return 0
@@ -32,11 +31,18 @@ _sdd_ask_degraded() {
   : > "$m" 2>/dev/null || true
 }
 
-# PURA: extrai os valores de `Path = '...'` do registro .psd1 (formato fixo, ver cabecalho).
+# PURA: extrai os valores de `Path = ...` do registro .psd1 (ver cabecalho), um por linha.
 extract_registered_paths() {
-  local file="$1"
+  local file="$1" line q="'" re v
   [ -f "$file" ] || return 0
-  sed -n "s/^[[:space:]]*Path[[:space:]]*=[[:space:]]*'\(.*\)'[[:space:]]*$/\1/p" "$file"
+  re="(^|[^[:alnum:]_])[Pp][Aa][Tt][Hh][[:space:]]*=[[:space:]]*($q(([^$q]|$q$q)*)$q|\"([^\"]*)\")(.*)\$"
+  while IFS= read -r line || [ -n "$line" ]; do
+    [[ $line =~ ^[[:space:]]*# ]] && continue
+    while [[ $line =~ $re ]]; do
+      v="${BASH_REMATCH[3]}${BASH_REMATCH[5]}"; line="${BASH_REMATCH[6]}"
+      printf '%s\n' "${v//$q$q/$q}"
+    done
+  done < "$file"
 }
 
 # Minuscula (so A-Z, como o `tr`) sem subir processo: cada um custa ~40 ms no MSYS. Resultado em _CL. Texto com
@@ -399,6 +405,8 @@ _gate_so_le() {   # $1 = comando, ainda com os escapes do JSON
 }
 payload_is_irrelevant() {
   local raw cwd reg line base re alvo ed=0 abre=0 fecha=0 q="'"
+  # Sem isto, `[a-z]` no macOS em UTF-8 casa tambem letra acentuada, e a pasta com acento era pulada.
+  LC_ALL=C
   raw="$(cat)"
   shopt -s nocasematch
   [[ $raw =~ \"cwd\"[[:space:]]*:[[:space:]]*\"([^\"]+)\" ]] || return 1
@@ -456,8 +464,8 @@ payload_is_irrelevant() {
 main() {
   command -v jq >/dev/null 2>&1 || { _sdd_ask_degraded; exit 0; }
 
-  # "Só espaço?" por padrão, nunca apagando os espaços com `//`: no bash 3.2 do macOS essa troca levou
-  # 19 s num texto de 5 KB, e aqui passa o conteúdo inteiro de cada arquivo gravado.
+  # "Só espaço?" por padrão, nunca apagando os espaços com `//`: no bash 3.2 do macOS essa troca leva
+  # ~19 s num texto de 5 KB, e aqui passa o conteúdo inteiro de cada arquivo gravado.
   local raw; raw="$(cat)" || exit 0
   [[ $raw != *[![:space:]]* ]] && exit 0
 
@@ -469,7 +477,7 @@ main() {
     | map(. // "" | tostring) | join("\u001f")' 2>/dev/null)" || exit 0
   tool="${raw%%"$us"*}"; raw="${raw#*"$us"}"
   cwd="${raw%%"$us"*}"; raw="${raw#*"$us"}"
-  # Bash/PowerShell (2026-10-17): `permissions.ask Edit(...)` nao alcanca escrita via shell (medido).
+  # Bash/PowerShell: `permissions.ask Edit(...)` nao alcanca escrita via shell (medido).
   case "$tool" in Write|Edit) ;; Bash) shell=1 ;; PowerShell) shell=1; ps=1 ;; *) exit 0 ;; esac
 
   if [ "$shell" = 1 ]; then

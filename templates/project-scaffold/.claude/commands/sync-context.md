@@ -86,21 +86,19 @@ Use `Update-MarkedRegion` para preencher **apenas** o conteúdo entre os marcado
 | `AGENTS.md` | `rules` | lista de `rules/*.md` (**1 linha curta cada** — ver orçamento abaixo); rule com `paths:` **diz a área** (ex.: *"só em `migrations/`"*) |
 | `AGENTS.md` | `kb` | domínios da KB por camada (de `_index.yaml`) |
 
-### Orçamento destes blocos — são **sumários**, não cópias da regra
+**`.claude/rules/native-sdd.md` existe?** Então o projeto já tinha as próprias regras, e o contrato mora ali: as
+duas regiões são preenchidas nele. `CLAUDE.md` e `AGENTS.md` são do time e não mudam; o `docs/_index.md` escrito por
+ele também não, e o driver o deixa de fora.
 
-Estes blocos são **always-on**: entram no contexto de **toda** sessão, para sempre. Uma descrição
-longa aqui é **custo puro**. No Claude Code o arquivo da regra **já está inteiro no contexto** (o
-harness varre `.claude/rules/`), então repetir o conteúdo dela aqui não informa nada novo. A exceção
-é a rule com `paths:` no frontmatter (rule de área): ela só entra quando um arquivo da área é lido.
-Para ela, a linha diz **onde** vale, e isso basta.
+### Estes blocos são **sumários**, não cópias da regra
 
-- **Uma linha por item, ≤ ~12 palavras:** *o que é* + *quando serve* + o command entre parênteses.
-- **Não** copie detalhes de implementação, condições, dependências ou ressalvas da regra — o leitor
-  que precisa disso lê o arquivo.
-- O sumário existe para os harnesses que **não** auto-carregam `.claude/rules/` (Codex, Cursor): é
-  como eles descobrem que a regra existe. Por isso o bloco **fica** — mas enxuto.
+No Claude Code o arquivo da regra **já está inteiro no contexto** (o harness varre `.claude/rules/`), menos a rule
+com `paths:` no frontmatter, que entra quando um arquivo da área é lido: para ela, a linha diz **onde** vale.
 
-> Mantenha as descrições em **uma linha** (~370 tok o bloco inteiro): caprichar aqui é **encurtar**.
+- **Uma linha por item:** *o que é* + *quando serve* + o command entre parênteses. Condição, dependência e
+  ressalva ficam no arquivo da regra.
+- O bloco existe para os harnesses que **não** auto-carregam `.claude/rules/` (Codex, Cursor): é como eles
+  descobrem que a regra existe.
 
 ### `CLAUDE.md` de versão antiga
 

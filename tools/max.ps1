@@ -147,7 +147,7 @@ function Add-MaxDispatch {
     .SYNOPSIS  Anexa 1 entrada ao ledger de auto-disparo do MAX (workflow|skill + rótulo).
     .OUTPUTS   [pscustomobject] { Ts; Kind; Label } — a entrada anexada.
     .NOTES     Auditabilidade do "o que o MAX fez sozinho". O ledger é AUXILIAR (não enforcement):
-               falha de escrita é não-fatal. SEM campo de orçamento (D-006/G8 v2: MAX não declara quota).
+               falha de escrita é não-fatal. SEM campo de orçamento (D-006: MAX não declara quota).
     #>
     [CmdletBinding()]
     param(
@@ -244,7 +244,7 @@ function Format-MaxNotice {
         [Parameter(Mandatory)][AllowNull()][psobject]$Classes,
         [AllowNull()][AllowEmptyString()][string]$ContextSummary = '',
         # Budget NATIVO do Workflow vigente (dirigido pela diretiva do usuário, ex.: "+500k"). O MAX
-        # NÃO inventa quota (D-006/G8 v2); só ECOA o que o usuário declarou. Vazio => "n/d".
+        # NÃO inventa quota (D-006); só ECOA o que o usuário declarou. Vazio => "n/d".
         [AllowNull()][AllowEmptyString()][string]$NativeBudget = ''
     )
     $nc = @(Get-PropOrNull $Classes 'NonCritical')

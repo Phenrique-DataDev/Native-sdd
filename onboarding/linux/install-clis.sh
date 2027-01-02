@@ -8,8 +8,8 @@
 #   --dry-run   mostra cada ação, sem executar
 # Variáveis de ambiente equivalentes: CHECK=1 / DRYRUN=1.
 #
-# NOTA: deps com repositório externo (pwsh, gh, node) e métodos por distro são os pontos
-# mais frágeis — validados de verdade na F3 (Docker: ubuntu/fedora/arch).
+# NOTA: deps com repositório externo (pwsh, gh, node) e métodos por distro são os pontos mais frágeis
+# (validar em Docker: ubuntu/fedora/arch).
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -171,9 +171,8 @@ ensure_gh() {
   esac
 }
 
-# Node.js LTS (INST-09, 2026-10-15): apt/dnf seguem a LTS do NodeSource (setup_lts.x, que hoje
-# aponta para a 24.x), como o OpenJS.NodeJS.LTS do winget. Sem número fixo: a 22 sai de suporte em
-# abr/2027 e o rótulo envelhecia antes da instalação. O pacman entrega o nodejs do repo (current).
+# Node.js LTS: apt/dnf seguem a LTS do NodeSource (setup_lts.x), sem número fixo que envelheça. O pacman
+# entrega o nodejs do repo (current).
 ensure_node() {
   if have node; then step SKIP "Node.js já instalado"; mark_skipped; return 0; fi
   if [ "$CHECK" = "1" ]; then step INFO "Node.js faltando"; return 0; fi

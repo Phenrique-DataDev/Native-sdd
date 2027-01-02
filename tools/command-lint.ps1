@@ -77,9 +77,8 @@ function Get-RawDotSourceFindings {
     <#
     .SYNOPSIS  Varre o TEXTO por dot-source cru de tools/. Tag Path "$Source#L<n>". PURA.
     .DESCRIPTION
-        Extraída de Get-CommandLintFindings para servir também às RULES, que não têm
-        `description:` no frontmatter e portanto não podem reusar a função inteira. A regra
-        (e o regex) continuam em fonte única aqui.
+        Serve também às RULES, que não têm `description:` no frontmatter. Regra e regex em fonte
+        única aqui.
     .OUTPUTS   [pscustomobject[]] (vazio = conforme)
     #>
     [CmdletBinding()]
@@ -130,11 +129,10 @@ function Get-FrontmatterToolList {
         Os nomes de tool de uma chave do frontmatter (`allowed-tools`/`disallowed-tools`). PURA.
     .DESCRIPTION
         A plataforma aceita tres formas para essas chaves (doc oficial, `skills#frontmatter-reference`):
-        string separada por espaco, string separada por virgula, ou lista YAML. Aceitamos as tres --
-        um lint que so entendesse uma delas reprovaria frontmatter valido, que e pior que nao checar.
+        string separada por espaco, string separada por virgula, ou lista YAML. Aceitamos as tres.
 
         So o NOME da tool importa aqui: `Bash(git status:*)` vira `Bash`. O escopo do Bash nao muda
-        se a tool escreve -- quem responde por isso e o `permissions` do settings, nao este lint.
+        se a tool escreve -- quem responde por isso e o `permissions` do settings.
     .OUTPUTS  [string[]] (vazio = chave ausente ou sem valor)
     #>
     [CmdletBinding()]
@@ -183,18 +181,14 @@ function Get-ReadOnlyContractFindings {
         EXECUTAVEL, nao so da prosa: `disallowed-tools` cobrindo Edit/Write/NotebookEdit.
     .DESCRIPTION
         POR QUE `metadata.contract` E NAO A PROSA: "a description diz read-only" erra nos dois sentidos.
-        `/peers` diz "read-only por padrao" e escreve; `/guards-check` e read-only integral e nao diz.
         `metadata` e o campo que a plataforma reserva para "your own tooling".
 
-        POR QUE `disallowed-tools` E NAO `allowed-tools`: a doc e explicita -- `allowed-tools` "does
-        not restrict which tools are available: every tool remains callable". Ele CONCEDE (roda sem
-        prompt de permissao no turno). O campo que remove a tool do pool e `disallowed-tools`. Um
-        contrato read-only escrito com `allowed-tools` nao impede escrita nenhuma -- parece protecao
-        e nao e, que e o pior modo de falha desta familia.
+        POR QUE `disallowed-tools` E NAO `allowed-tools`: `allowed-tools` so CONCEDE (roda sem prompt),
+        "does not restrict which tools are available". Quem remove a tool do pool e `disallowed-tools`;
+        um contrato read-only escrito com `allowed-tools` parece protecao e nao e.
 
-        A segunda regra (`allowed-tools` nao pode conceder o que `disallowed-tools` remove) cobre o
-        contrato auto-contraditorio: conceder Write e remove-lo no mesmo arquivo e sinal de edicao
-        pela metade, e o leitor nao tem como saber qual das duas linhas vale.
+        A segunda regra (`allowed-tools` nao pode conceder o que `disallowed-tools` remove) pega o
+        contrato auto-contraditorio, edicao pela metade.
     .OUTPUTS  [pscustomobject[]] (vazio = conforme, ou command que nao se declara read-only)
     #>
     [CmdletBinding()]
@@ -236,13 +230,11 @@ function Get-MachineEffectFindings {
         Command que se declara de efeito na MAQUINA (`metadata.effect: machine`) nao pode ficar
         model-invocable: precisa de `disable-model-invocation: true`, para que so o humano dispare.
     .DESCRIPTION
-        E o mesmo criterio de **outward** de `commands/build.md`, e o uso que a doc da plataforma da ao
-        campo: "workflows with side effects or that you want to control timing, like /commit, /deploy".
-        Hoje sao `/supplements` e `/update-skills`, que escrevem em `~/.claude`; os demais escrevem
-        dentro do repo, onde `git diff` reverte.
+        Mesmo criterio de **outward** de `commands/build.md` (efeito fora do repo, onde `git diff`
+        nao reverte), e o uso que a doc da plataforma da ao campo.
 
-        O agente continua sabendo que o command existe: o `AGENTS.md` do scaffold o nomeia como
-        excecao. O que sai e a capacidade de dispara-lo sozinho.
+        O agente continua sabendo que o command existe (o `AGENTS.md` do scaffold o nomeia); o que
+        sai e a capacidade de dispara-lo sozinho.
     .OUTPUTS  [pscustomobject[]] (vazio = conforme, ou command sem efeito de maquina declarado)
     #>
     [CmdletBinding()]
@@ -299,15 +291,10 @@ function Get-OrphanPostureFindings {
     <#
     .SYNOPSIS
         Toda postura de `.claude/postures/` precisa de uma PORTA: um command que a leia, OU uma
-        rule (always-on) que mande lê-la. Sem porta, a regra não é carregada por ninguém — ela
-        **não existe na prática**, mesmo estando no disco.
+        rule (always-on) que mande lê-la. Sem porta, ela **não existe na prática**.
 
-        É a falha que a metodologia batiza de "regra sem mecanismo", virada mecanismo. Rules em
-        `.claude/rules/` não precisam disto (o harness as varre); posturas, por definição, só chegam
-        ao contexto se alguém as ler.
-
-        Complementa o `dangling-related` do kb-lint: lá se checa referência QUEBRADA (aponta p/ algo
-        que não existe); aqui, referência AUSENTE (existe algo que ninguém aponta).
+        Rules em `.claude/rules/` não precisam disto (o harness as varre). Complementa o
+        `dangling-related` do kb-lint: lá se checa referência QUEBRADA; aqui, referência AUSENTE.
     .OUTPUTS
         [pscustomobject[]] (vazio = toda postura tem porta)
     #>
@@ -326,12 +313,9 @@ function Get-OrphanPostureFindings {
     if ($postures.Count -eq 0) { return $findings.ToArray() }
 
     # Sem porta possível, toda postura vira órfã (fail-closed, não passa por omissão).
-    #
-    # DUAS origens de porta, e a distinção é sobre CARGA, não sobre hierarquia:
+    # DUAS origens de porta, e a distinção é sobre CARGA:
     #   - COMMAND: o corpo entra no contexto quando invocado; um `Read` da postura ali é porta.
-    #   - RULE:    `.claude/rules/` é always-on por construção do harness, então uma rule que MANDA
-    #              ler a postura entrega a instrução em toda sessão — porta igualmente real. É o
-    #              padrão das rules condicionais (predicado na rule, disciplina na postura).
+    #   - RULE:    `.claude/rules/` é always-on, então uma rule que MANDA ler a postura também é.
     # Um link em AGENTS.md NÃO conta: lá é referência para humano, não instrução carregada.
     #
     # O casamento é pelo PATH `postures/<nome>`, não pelo nome solto: `../rules/semantic-search.md` (a

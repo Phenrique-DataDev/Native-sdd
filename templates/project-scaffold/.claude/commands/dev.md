@@ -24,13 +24,14 @@ escritas no pedido também não.
    em `.claude/sdd/`. Só o que continuar sem resposta e for caro de errar vira pergunta, em uma rodada só
    (`AskUserQuestion`, com a sua recomendação). O resto você decide e declara no passo 6. Se nada faltar,
    siga sem perguntar.
-4. Implemente de forma enxuta, em branch de trabalho.
-5. **Verifique:** rode os comandos da seção `## Verificação` do `project-context.md` (lint, depois
-   teste); mostre a saída real. Sem a seção ou sem teste declarado, diga que deduziu o comando, rode
-   o que deduziu e ofereça gravá-lo lá. Depois **confira os combinados:** passe `docs/combinados.md` linha a linha
-   contra o que você fez, corrija o que faltou e registre as regras e suposições deste pedido, sem perguntar e sem
-   esperar a KB.
-6. Resuma o que mudou, os arquivos afetados e o que você decidiu sem estar no pedido.
+4. Implemente de forma enxuta, em branch de trabalho, conforme os itens *Registro novo* e *Branch* do `workflow-sdd.md`.
+5. **Verifique:** rode os comandos da seção `## Verificação` do `project-context.md` (lint, depois teste); mostre a
+   saída real. Sem a seção ou sem teste declarado, diga que deduziu o comando, rode o que deduziu e ofereça gravá-lo
+   lá. Depois **confira os combinados:** passe `docs/combinados.md` linha a linha, veja se a que alcança o que você
+   fez tem teste, corrija o que faltou e registre as regras e suposições deste pedido, sem perguntar e sem esperar a
+   KB.
+6. Resuma o que mudou, os arquivos afetados e o que você decidiu sem estar no pedido. Feche com o *Lembrete de
+   segurança* do `workflow-sdd.md`, se a mudança pedir.
 
 ## Trilha de manutenção
 

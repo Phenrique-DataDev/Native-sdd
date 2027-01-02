@@ -15,37 +15,33 @@
                       >= limiar. Idempotente: já-promovida (feature ∈ promoted_from) não conta.
                       É a pré-condição do COMMAND (quem digita /learn quer saber o que há).
       - NUDGE       : Get-LessonsNudgeDecision — "devo AVISAR agora?". Pergunta DIFERENTE da
-                      anterior, e confundir as duas era o bug: o acervo de SHIPPED só CRESCE, então
-                      um limiar absoluto sobre o pendente fica verdadeiro PARA SEMPRE (era a
-                      causa-raiz de "o /learn é pedido toda hora"). Aqui há HISTERESE: avisa só
-                      quando entram >= limiar candidatas NOVAS desde o último aviso (marca-d'água).
+                      anterior: o acervo de SHIPPED só CRESCE, então um limiar absoluto sobre o
+                      pendente fica verdadeiro PARA SEMPRE. Aqui há HISTERESE: avisa só quando
+                      entram >= limiar candidatas NOVAS desde o último aviso (marca-d'água).
       - PÓS-CONDIÇÃO: Test-LessonProvenance — toda entrada KB que declara `promoted_from` aponta
                       >=1 feature EXISTENTE no acervo `archive/` (nada promovido sem origem).
       - PÓS-CONDIÇÃO: Test-LessonEnforcement — toda entrada RECÉM-GRAVADA declara `enforced_by`:
-                      o mecanismo que reprova sem a prática, ou `none` DECLARADO. As duas perguntas
-                      são diferentes — "de onde veio" (origem) e "o que a cobra" (mecanismo) — e por
-                      isso são funções separadas, com escopos diferentes: a origem vale para a KB
-                      inteira; o mecanismo, só para o que o passo 5 acabou de escrever (retrocompat
-                      por construção — entrada legada não vira finding).
+                      o mecanismo que reprova sem a prática, ou `none` DECLARADO. É pergunta
+                      diferente da origem ("o que a cobra") e tem escopo diferente: só o que o
+                      passo 5 acabou de escrever, então entrada legada não vira finding.
 
     A marca no SHIPPED é a tag [candidata] (promovível) / [pontual] (one-off) na seção
     "## Lições aprendidas", em DUAS formas aceitas — bullet (`- [candidata] ...`) ou heading
     (`### [candidata] — Título` + parágrafo). Retrocompat: linha sem tag é ignorada.
 
-    Compatível com PowerShell 7+. Ver DESIGN_LEARN.md (G7).
+    Compatível com PowerShell 7+.
 #>
 
 Set-StrictMode -Version Latest
 
-# Reusa o B7 (inventário/validação da KB). kb-lint.ps1 só define funções + $script: (sem side-effects).
+# Reusa o kb-lint (inventário/validação da KB): só define funções + $script: (sem side-effects).
 $script:LearnKbLintPath = Join-Path $PSScriptRoot 'kb-lint.ps1'
 if (-not (Test-Path -LiteralPath $script:LearnKbLintPath -PathType Leaf)) {
     throw "learn.ps1 requer tools/kb-lint.ps1 (não encontrado em $script:LearnKbLintPath)."
 }
 . $script:LearnKbLintPath
 
-# Limiar de candidatas NÃO-promovidas que dispara o /learn. Ponto único e afinável (espelha o
-# padrão de $script:KbReflectMinOverBudget do G6). Generoso: promover custa (fan-out + curadoria).
+# Limiar de candidatas NÃO-promovidas que dispara o /learn. Ponto único e afinável. Generoso: promover custa (fan-out + curadoria).
 $script:LearnMinCandidates = 3
 
 # --- PURA: parse de lista YAML inline (`[a, b]`) -> string[] (molde ConvertFrom-KbInlineList) ---
@@ -78,20 +74,15 @@ function Get-LessonInventory {
 
     if (-not (Test-Path -LiteralPath $ArchiveDir -PathType Container)) { return @() }
 
-    # pt-BR e inglês por UNIÃO, tolerante ao acento (SESSAO_EM_INGLES, 2026-12-20): um SHIPPED escrito
-    # em inglês traz '## Lessons learned', e as 3 lições [candidata] da bancada davam inventário 0, em
-    # silêncio. O /learn e o aviso do curation-nudge ficavam mudos em todo projeto em inglês.
+    # pt-BR e inglês por UNIÃO, tolerante ao acento: um SHIPPED em inglês traz '## Lessons learned', e
+    # só o título pt-BR deixaria /learn e o aviso do curation-nudge mudos em silêncio.
     $rxLessonHeading = '(?i)^\s*##\s+(Li[çc][õo]es aprendidas|Lessons learned)\s*$'
     $rxOtherHeading  = '^\s*##\s+'
 
-    # A marca [candidata] pode vir em DUAS formas — ambas naturais, e o template pede a marca sem
-    # ditar a forma:
+    # A marca [candidata] vem em duas formas, pois o template pede a marca sem ditar a forma:
     #   bullet   `- [candidata] sempre rode X antes de Y`         (lição curta)
     #   heading  `### `[candidata]` — Título`  + parágrafo abaixo  (lição com explicação)
-    # Só o bullet era aceito, e o heading era ignorado EM SILÊNCIO: as 5 lições do SHIPPED de
-    # rules-on-demand (2026-07-13) sumiam sem aviso. Um contrato que aceita só metade das formas
-    # que ele próprio sugere não é contrato, é armadilha. Aceita os dois desde 2026-07-13.
-    # Os delimitadores (**, `) são opcionais em ambos.
+    # Aceitar só uma faz a outra sumir em silêncio. Os delimitadores (**, `) são opcionais em ambas.
     $rxCandidate = '^\s*(?:-|#{3,6})\s*(?:\*\*|`)*\[candidata\](?:\*\*|`)*\s*(?:—|-|:)?\s*(.+?)\s*$'
 
     $results = @()
@@ -120,9 +111,8 @@ function Get-LessonInventory {
 function Read-KbListField {
     <#
     .SYNOPSIS
-        Parser único das chaves de lista do frontmatter da KB (promoted_from, enforced_by, …).
-        Duas cópias da mesma verificação é como o `orphan-posture` nasceu duplicado — aqui a
-        forma de ler o frontmatter mora em UM lugar e os leitores públicos delegam.
+        Parser único das chaves de lista do frontmatter da KB (promoted_from, enforced_by, …);
+        os leitores públicos delegam aqui.
     .OUTPUTS [pscustomobject] @{ Id; Values=[string[]]; HasKey=[bool] }
         HasKey distingue "chave ausente" (entrada comum) de "chave presente porém vazia"
         (declaração pela metade → finding). Os dois casos reprovam, mas por razões diferentes.
@@ -254,13 +244,10 @@ function Get-LessonsNudgeDecision {
         "tem trabalho?" (estado) e "devo avisar de novo?" (evento) são perguntas diferentes.
 
         O acervo de SHIPPED só CRESCE e promover uma lição não retira as OUTRAS features do
-        pendente — então `PendingCount >= limiar` (o estado) fica verdadeiro para sempre. Usar isso
-        como gatilho de aviso produz um nudge ETERNO: o usuário é cutucado toda sessão por um
-        backlog que ele já viu e já decidiu não tratar. Um aviso que nunca cala vira ruído, e ruído
-        é ignorado — inclusive quando finalmente importa.
-
-        A histerese conserta isso: avisa quando entram >= MinNew candidatas NOVAS desde o último
-        aviso. A marca-d'água (PendingCount no aviso anterior) mora no nudge-state.json.
+        pendente, então `PendingCount >= limiar` fica verdadeiro para sempre e, como gatilho,
+        daria um aviso ETERNO que o usuário passa a ignorar. A histerese avisa quando entram
+        >= MinNew candidatas NOVAS desde o último aviso. A marca-d'água (PendingCount no aviso
+        anterior) mora no nudge-state.json.
 
     .PARAMETER Watermark
         PendingCount no último aviso emitido. 0 = nunca avisado (primeiro aviso passa).
@@ -277,8 +264,7 @@ function Get-LessonsNudgeDecision {
     )
 
     # Reset descendente: o pendente caiu abaixo da marca (promoveram lições, ou o acervo encolheu).
-    # Sem isto a marca ficaria presa no pico e o nudge morreria de vez — o oposto do bug, igualmente
-    # errado. A marca ACOMPANHA o pendente para baixo; só sobe quando avisamos.
+    # Sem isto a marca ficaria presa no pico e o nudge morreria de vez. Ela só sobe quando avisamos.
     $mark = [math]::Min([math]::Max($Watermark, 0), $PendingCount)
     $new  = $PendingCount - $mark
 
@@ -362,19 +348,14 @@ function Test-LessonEnforcement {
         o mecanismo que reprova sem a prática, ou o escalar `none` DECLARADO.
 
         O /learn promove lição a entrada de KB `operations`: PROSA. Sem este campo, uma prática
-        coberta por teste e uma prática que ninguém cobra ficam indistinguíveis para quem lê a KB
-        seis meses depois — que é a falha desta metodologia batiza como "regra sem mecanismo",
-        aplicada justamente ao command cujo propósito é converter lição em prática.
+        coberta por teste e uma que ninguém cobra ficam indistinguíveis para quem lê a KB depois.
 
-        `none` é resposta LEGÍTIMA e não é derrota: recusar promover sem mecanismo transformaria um
-        command nunca-destrutivo em gate, e faria o curador INVENTAR um mecanismo para passar. Um
-        `none` honesto vale mais que um teste fabricado (mesma lógica do "Nenhuma — <o que sustenta>"
-        da seção `Não exercitado` do BUILD_REPORT).
+        `none` é resposta LEGÍTIMA: recusar promover sem mecanismo faria de um command
+        nunca-destrutivo um gate e levaria o curador a INVENTAR um mecanismo para passar.
 
     .PARAMETER Ids
         Os `id` das entradas que o passo 5 ACABOU de gravar. O escopo é ESTE conjunto, nunca a KB
-        inteira: entrada legada (promovida antes deste contrato existir) não vira finding — a
-        retrocompatibilidade é por CONSTRUÇÃO, não por severidade abaixada.
+        inteira: entrada legada não vira finding.
 
     .OUTPUTS [pscustomobject[]] findings (vazio = toda entrada nova declarou)
     #>

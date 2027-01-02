@@ -27,7 +27,7 @@ inbox/                       entrada: specs/planilhas/solicitações que chegam 
 docs/                        documentação do projeto (fora da KB) — _ABOUT.md · _index.md
 .githooks/                   pre-commit anti-segredo (secret-scan .ps1/.sh) — entra nos DOIS perfis
 .claude/
-├── settings.json            registra os 4 hooks abaixo (o mvp poda as entradas dos que não entrega)
+├── settings.json            registra os 3 hooks abaixo
 ├── rules/                   12 regras: 10 SEMPRE aplicadas (imposto de token em toda sessão) + 2 de área
 │   ├── workflow-sdd · project-context · cli-first · tooling · complementary-repos   núcleo — as 5 que o mvp entrega
 │   ├── agent-routing · orchestration                                                roteamento + gatilho da orquestração
@@ -37,16 +37,15 @@ docs/                        documentação do projeto (fora da KB) — _ABOUT.m
 │   ├── max-mode · orchestration · agent-routing-advanced   lidas pelo /max e /orchestrate (fora do mvp)
 │   └── complementary-repos · documentation · kb-writing · path-rules · semantic-search · tooling   detalhe das rules homônimas
 │   └── llm-systems                                        lida pelo /spec quando há componente LLM
-├── commands/                29 slash commands auto-contidos
+├── commands/                28 slash commands auto-contidos
 │   ├── setup · adapt · curate · audit-agents · train-kb · sync-context · update-skills · skill-gap · supplements   onboarding + curadoria
 │   ├── brainstorm · define · spec · build · sdd-ship           (fases SDD)
-│   ├── dev · review-diff · doubt · iterate · orchestrate · max · peers   execução + revisão + orquestração
+│   ├── dev · review-diff · doubt · iterate · orchestrate · max   execução + revisão + orquestração
 │   ├── reflect · learn · document · simulate · status · check · guards-check   KB + docs + observabilidade
 │   └── complementary-repos                                     repos complementares de referência (add/list/remove)
 ├── skills/                  decision-preview · grill-me · handoff · page-to-markdown · visual-check
 ├── hooks/                   read-only ou ask-only / fail-safe (pares .ps1 + .sh)
 │   ├── curation-nudge          avisa staleness da curadoria (nunca altera nada)
-│   ├── peer-heartbeat          presença p/ coordenação entre sessões (/peers) — fora do mvp
 │   ├── complementary-repo-guard  ask se Write/Edit mirar um repo complementar registrado (PreToolUse)
 │   └── supplement-hint         lembra o /supplements quando o prompt toca o tema (+ .triggers)
 ├── agents/                  12 experts de papel genéricos + mapa
@@ -67,7 +66,7 @@ docs/                        documentação do projeto (fora da KB) — _ABOUT.m
 ```
 
 > **Perfis:** `new-project.ps1 -Profile mvp` (**default**) entrega as 5 rules do núcleo e as 2 de área (`docs-first`, `kb-taxonomy`, 0 token de always-on) e não
-> entrega `/orchestrate`, `/max`, `/peers`, as 3 posturas da orquestração nem o `peer-heartbeat`;
+> entrega `/orchestrate`, `/max` nem as 3 posturas da orquestração;
 > `-Profile full` entrega tudo acima. Detalhe e medições em `new-project.ps1 -Help`.
 
 ## Conceitos
@@ -78,7 +77,7 @@ docs/                        documentação do projeto (fora da KB) — _ABOUT.m
 | **Commands** | Slash commands auto-contidos; quando delegar em `rules/agent-routing.md` |
 | **Agents** | **12 experts de papel** genéricos; os de **domínio** surgem via `/audit-agents` |
 | **KB** | 4 camadas (`business`/`tools`/`implementation`/`operations`); povoada por `/train-kb` |
-| **Hooks** | `curation-nudge` (staleness da curadoria) + `peer-heartbeat` (presença p/ `/peers`) + `complementary-repo-guard` (ask no `PreToolUse` se mirar um repo complementar) + `supplement-hint` (lembra o `/supplements`) — read-only/ask-only e fail-safe |
+| **Hooks** | `curation-nudge` (staleness da curadoria) + `complementary-repo-guard` (ask no `PreToolUse` se mirar um repo complementar) + `supplement-hint` (lembra o `/supplements`) — read-only/ask-only e fail-safe |
 | **inbox/** | Entrada do que chega de fora (specs/planilhas/solicitações); triar daqui — ver `inbox/_ABOUT.md` |
 
 > **Onde fica o trabalho:** a **raiz do projeto é o seu workspace** — código, dados e docs

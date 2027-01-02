@@ -2,46 +2,33 @@
 # bootstrap.sh — bootstrap remoto do Native-SDD (Linux e macOS): baixa a última release (tag) do espelho
 # público e delega ao onboarding/install.sh, sem exigir repo clonado nem git/gh (só bash + curl + tar).
 #
-# Release, não main (BOOTSTRAP_BAIXA_A_MAIN, 2026-10-18): resolve a tag por
-# api.github.com/repos/<owner>/<repo>/releases/latest (tag_name, lido com sed — sem jq, como o
-# onboarding/posix/lib.sh) e baixa o asset native-sdd-<tag>.tar.gz da release, conferindo o sha256 contra
-# o digest da API antes de extrair (BOOTSTRAP_SEM_PIN_NEM_HASH); imprime a tag baixada. Reverte a
-# Decisão 1 do DESIGN_BOOTSTRAP_REMOTO ("codeload de main, sem pinar versão"): com main, qualquer
-# push mudava o que o usuário executava. A main fica como opt-in explícito: `--ref main` (ou
-# `--ref=main`), consumido aqui e removido antes de repassar o resto ao install.sh. Se a API falhar
-# (rate limit de 60/h anônimo, rede, espelho sem release), o bootstrap FALHA citando o `--ref main` —
-# nunca cai na main em silêncio.
+# Release, não main (com main, qualquer push mudava o que o usuário executava): resolve a tag por
+# api.github.com/repos/<owner>/<repo>/releases/latest (lida com sed, sem jq), baixa o asset
+# native-sdd-<tag>.tar.gz e confere o sha256 contra o digest da API antes de extrair. A main é opt-in:
+# `--ref main` (ou `--ref=main`), consumido aqui e removido antes do repasse ao install.sh. Se a API falhar
+# (rate limit de 60/h anônimo, rede, espelho sem release), FALHA citando o `--ref main`, sem cair na main
+# em silêncio.
 #
 # Único script do onboarding pensado para rodar SEM nada em disco (curl <raw>/bootstrap.sh | bash):
-# a URL do conteúdo fica inline aqui (owner/repo fixos no espelho público — Decisão 6 do
-# DESIGN_BOOTSTRAP_REMOTO; trocar o destino exige editar este arquivo, nunca um parâmetro).
+# owner/repo ficam fixos no espelho público (trocar o destino exige editar este arquivo, nunca um parâmetro).
 #
-# Extrai num diretório temporário e MOVE o conteúdo para um cache permanente em
-# ~/.claude/.native-sdd-src (substitui qualquer versão anterior) ANTES de delegar ao install.sh.
-# Motivo: o install.sh grava no shim de shell (.bashrc/.profile) um atalho global (nsp/sddcheck)
-# que aponta de volta para a pasta de onde rodou — se fosse o diretório temporário (que este
-# script apaga ao terminar), o atalho ficaria órfão assim que o bootstrap termina (achado em uso
-# real, 2026-07-07: rodar sem --check deixava nsp/sddcheck quebrados logo em seguida).
+# O conteúdo é MOVIDO do diretório temporário para um cache permanente em ~/.claude/.native-sdd-src ANTES de
+# delegar ao install.sh: o shim do shell (nsp/sddcheck) aponta para a pasta de onde rodou, e apontaria para um
+# temporário apagado.
 #
 # Sem flags:  curl -fsSL https://raw.githubusercontent.com/Phenrique-DataDev/Native-sdd/vX.Y.Z/onboarding/bootstrap.sh | bash
 # Com flags:  curl -fsSL <mesma url> | bash -s -- --check
 # Branch main: curl -fsSL <mesma url> | bash -s -- --ref main   (combina com os demais flags)
 #
-# Erros propagam (set -euo pipefail): falha de download/extração é fatal, sem modo degradado.
-# O diretório temporário é removido ao final (trap EXIT), mesmo em falha — como o conteúdo é
-# MOVIDO (não copiado) para o cache permanente antes da delegação, o `rm -rf` do trap não afeta o
-# que já foi persistido.
+# Erros propagam (set -euo pipefail): falha de download/extração é fatal. O temporário é removido no trap EXIT.
 #
-# Tradeoff aceito: duas instâncias deste bootstrap rodando em paralelo podem colidir no cache
-# permanente. Risco baixo — sem lock/mutex por YAGNI (mesmo tradeoff do lado PowerShell).
+# Limite aceito: duas instâncias em paralelo podem colidir no cache permanente (sem lock).
 set -euo pipefail
 
 step() { printf '[%-7s] %s\n' "$1" "$2"; }
 
-# Sugestão de instalação por gerenciador de pacotes — best-effort, só para a mensagem de erro
-# ficar acionável (achado de revisão adversarial: em imagens minimalistas comuns, como
-# ubuntu:24.04/debian:12-slim "de fábrica", `curl` não vem pré-instalado; sem esta checagem o
-# usuário só via um "command not found" cru, sem saber o que instalar).
+# Sugestão por gerenciador de pacotes, para o erro ser acionável: imagens minimalistas (ubuntu:24.04,
+# debian:12-slim) vêm sem `curl`.
 suggest_install() {
     # macOS traz curl e tar (bsdtar, que aceita --strip-components) de fábrica; o brew é só a dica.
     if command -v brew >/dev/null 2>&1; then echo "brew install $1"
@@ -68,9 +55,8 @@ echo '╔═══════════════════════�
 echo '║   Bootstrap remoto · Native-SDD           ║'
 echo '╚══════════════════════════════════════════╝'
 
-# --ref é do bootstrap, não do install.sh: sai da lista antes do repasse. Os demais args seguem
-# na ordem. (Expansão "${args[@]+...}" mais abaixo: bash 3.2 do macOS acusa variável não definida
-# em array vazio sob set -u.)
+# --ref é do bootstrap, não do install.sh: sai da lista antes do repasse. A expansão "${args[@]+...}" mais
+# abaixo é porque o bash 3.2 do macOS acusa array vazio como não definido sob set -u.
 ref=''
 args=()
 while [ $# -gt 0 ]; do
@@ -111,9 +97,8 @@ else
     exit 1
   fi
   step INFO "release: $tag"
-  # O que se baixa é o asset native-sdd-<tag>.tar.gz da release (git archive do commit publicado), conferido
-  # contra o digest sha256 que a API devolve (BOOTSTRAP_SEM_PIN_NEM_HASH). Sem asset ou sem digest é fatal:
-  # nunca cai no codeload sem verificação. Cobre corrupção/troca no download; NÃO cobre repositório
+  # O asset native-sdd-<tag>.tar.gz é conferido contra o digest sha256 da API. Sem asset ou sem digest é
+  # fatal: nunca cai no codeload sem verificação. Cobre corrupção/troca no download; NÃO cobre repositório
   # comprometido (o digest vem do mesmo GitHub). A API responde JSON indentado, um campo por linha.
   asset="native-sdd-$tag.tar.gz"
   asset_fields="$(awk -v want="$asset" '
@@ -159,16 +144,13 @@ step INFO "extraindo em $tmp"
 tar -xzf "$tmp/native-sdd.tar.gz" -C "$tmp" --strip-components=1
 rm -f "$tmp/native-sdd.tar.gz"
 
-# Guard explícito: sem isso, estrutura inesperada (tar sem o wrapper de pasta-raiz que o codeload
-# real sempre gera) vira um "No such file or directory" cru do bash, sem indicar a causa real
-# (achado de revisão adversarial).
+# Sem isso, um tar sem a pasta-raiz esperada viraria um "No such file or directory" cru do bash.
 if [ ! -f "$tmp/onboarding/install.sh" ]; then
   step FAIL "estrutura inesperada apos extrair o tarball — onboarding/install.sh nao encontrado em $tmp"
   exit 1
 fi
 
-# Move (não copia) o conteúdo extraído para o cache permanente — substitui qualquer versão
-# anterior (sempre reflete o último bootstrap rodado). Ver cabeçalho para o motivo (shim do shell).
+# Move (não copia) para o cache permanente, substituindo a versão anterior (motivo no cabeçalho).
 step INFO "persistindo em $permanent"
 rm -rf "$permanent"
 mkdir -p "$(dirname "$permanent")"

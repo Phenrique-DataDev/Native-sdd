@@ -27,11 +27,11 @@ A KB começa **vazia** de propósito — o scaffold é *context-free*; ela se en
 
 ## Consolidação (quando cresce)
 
-A KB só **cresce** com `/train-kb`. Quando fica grande/redundante, **`/reflect`** (feature **G6**)
+A KB só **cresce** com `/train-kb`. Quando junta entradas repetidas ou superadas, **`/reflect`** (feature **G6**)
 faz uma passada de consolidação (**MERGE/COMPRESS/PRUNE**) **preservando regras + casos**, de forma
 **nunca-destrutiva** (plano → aprova → aplica) — disciplina em [`/reflect`](../commands/reflect.md).
 O plano e o ledger ficam em `_reflections/`; a proveniência (`consolidates`/`supersedes`) garante que
-nada some sem rastro (verificado por `tools/reflect.ps1`). O `curation-nudge` avisa quando vale rodar.
+nada some sem rastro (verificado por `tools/reflect.ps1`).
 
 ## Lições aprendidas (loop de boas práticas)
 

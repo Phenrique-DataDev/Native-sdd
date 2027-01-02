@@ -4,8 +4,8 @@
     managed-settings.json): pega config arriscada antes de versionar/instalar.
 
 .DESCRIPTION
-    Funções PURAS (recebem texto/objeto JSON, sem tocar disco) que rodam 3 checks
-    determinísticos + um parse. Espelha tools/kb-lint.ps1 e tools/agent-lint.ps1
+    Funções PURAS (recebem texto/objeto JSON, sem tocar disco) que rodam um parse
+    e checks determinísticos. Espelha tools/kb-lint.ps1 e tools/agent-lint.ps1
     (sem módulo externo; ConvertFrom-Json nativo).
 
     Checks (cada achado = { Rule; Severity; Path; Message }):
@@ -17,6 +17,7 @@
                              Tools MCP (mcp__server__tool, mcp__server__*) são regras VÁLIDAS.
       - allow-broad (warn)   permissions.allow com pattern amplo ("*", Tool(*), Tool(:*),
                              mcp__server__*).
+      - allow-wildcard-mid (warn)  Bash(...) com coringa no meio, que o harness avisa no boot.
       - hook-risky  (warn)   comando de hook com padrão rede->shell (|iex, |bash/sh,
                              iwr/irm/curl/wget tubado). 'pwsh -NoProfile -File' é seguro.
       - path-rule-ignored (warn; error em deny)  regra de CAMINHO numa tool que o harness não
@@ -36,8 +37,8 @@ $script:RuleFormat = '^[A-Za-z][A-Za-z0-9_-]*\*?(\(.*\))?$'
 # (mcp__server__*, mcp__*) — auto-aprovar TODAS as tools de um servidor é amplo por definição.
 $script:BroadAllow = @('^\*$', '^[A-Za-z0-9_-]+\(\*\)$', '^[A-Za-z0-9_-]+\(:\*\)$', '^mcp__.*\*$')
 # Coringa no MEIO de uma regra Bash(...), que o $BroadAllow acima não modela (os padrões dele são
-# ancorados nas pontas). O predicado reproduz o aviso que o harness emite no boot ("has a wildcard before
-# the rest of the command"), medido com `claude -p`:
+# ancorados nas pontas). Reproduz o aviso que o harness emite no boot ("has a wildcard before
+# the rest of the command"):
 #   - tokeniza por espaço; seja k o PRIMEIRO token que contém '*';
 #   - avisa se existe algum token DEPOIS de k que NÃO contém '*';
 #   - vale só para Bash(...).
@@ -65,7 +66,7 @@ function Test-BashWildcardMid {
     return $false
 }
 
-# Regra de CAMINHO que o harness não casa, medida com `claude -p` (CLI 2.1.267). Ele avisa no boot
+# Regra de CAMINHO que o harness não casa (medido no CLI 2.1.267). Ele avisa no boot
 # "<Tool>(x) is not matched by file permission checks -- only Edit(path) rules are" e a regra fica INERTE:
 # com `deny: ["Write(secret.txt)"]` o Write cria o arquivo; com `deny: ["Edit(secret.txt)"]`, é bloqueado.
 # Para medir de novo, ponha um CONTROLE positivo no mesmo arquivo: regra inválida anula o bloco inteiro.
@@ -260,8 +261,7 @@ function Test-PermissionsBroad {
             }
         }
 
-        # Classe separada da acima de proposito: o $BroadAllow mede amplitude nas PONTAS, esta mede
-        # no MEIO, e a acao de correcao e' outra -- por isso rule propria, e nao mais um padrao la.
+        # Regra própria: o $BroadAllow mede amplitude nas PONTAS, esta no MEIO, e a correção é outra.
         if (Test-BashWildcardMid -Rule $rule) {
             $findings.Add((New-ConfigFinding -Severity warn -Rule allow-wildcard-mid `
                         -Path "/permissions/allow/$i" `
@@ -348,7 +348,7 @@ function Test-HookCommands {
 
 function Get-ConfigLintFindings {
     <#
-    .SYNOPSIS  Parse + os 3 checks sobre o TEXTO de um settings.json. Tag Path com "$Source#".
+    .SYNOPSIS  Parse + todos os checks sobre o TEXTO de um settings.json. Tag Path com "$Source#".
     .OUTPUTS   [pscustomobject[]] (vazio = config limpa)
     #>
     [CmdletBinding()]

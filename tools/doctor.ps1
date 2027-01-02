@@ -7,8 +7,8 @@
     `~/.claude`. R2: pos-install o `settings.json` registra, nos grupos `Bash` e `PowerShell`, um
     gate POSIX em `sh -c` que so sobe o dispatcher `bash-guards` (pwsh, com fallback `.sh`) quando
     algum guard pode ter o que dizer -- inclusive no Windows, onde o Claude Code roda hook pelo Git
-    Bash. Se o `pwsh` sair do PATH ou um guard for movido/quebrado, o spawn falha (exit 9009/127) — que NAO e' exit 2 → o Claude Code prossegue
-    e os guards "ask" desligam EM SILENCIO. O usuario acredita estar protegido e nao esta.
+    Bash. Se o `pwsh` sair do PATH ou um guard for movido/quebrado, o spawn falha (exit 9009/127), que
+    NAO e' exit 2 → o Claude Code prossegue e os guards "ask" desligam EM SILENCIO.
 
     O doctor fecha esse buraco: roda no `pwsh` (que funciona no momento em que o usuario o invoca)
     e PROVA que os guards disparam — nao so que a config existe:
@@ -258,8 +258,8 @@ function Invoke-MinimalShell {
 }
 
 # --- I/O: a dispatch-line REAL do settings pede confirmacao com o PATH do Dock? ----------------
-# O dry-run do passo 3 chama o .ps1 direto. Medido em 2026-12-24: sem o bash-guards.sh em disco ele dizia
-# OK, enquanto o app aberto pelo Dock recebia rc=127, que nao e' exit 2 -- o comando seguia sem pergunta.
+# O dry-run do passo 3 chama o .ps1 direto: sem o bash-guards.sh em disco ele diz OK enquanto o app aberto
+# pelo Dock recebe rc=127, que nao e' exit 2 -- o comando segue sem pergunta.
 function Get-DispatchLineFinding {
     [CmdletBinding()]
     param(
@@ -271,8 +271,8 @@ function Get-DispatchLineFinding {
     )
     $check = "guard-sh:$($GuardCheck.Name)"
     $r = Invoke-MinimalShell -Command $Command -StdIn $GuardCheck.Payload -MinimalPath $MinimalPath -TimeoutMs $TimeoutMs
-    # Sem resposta nao ha o que diagnosticar: mandar reinstalar aqui seria chute. Medido em 2026-12-24: o
-    # caminho integro leva ~2s, e ate 69s em prioridade baixa com a maquina saturada.
+    # Sem resposta nao ha o que diagnosticar: mandar reinstalar aqui seria chute. O caminho integro leva
+    # ~2s, e ate 69s em prioridade baixa com a maquina saturada.
     if ($r.Error) {
         return New-DoctorFinding -Status fail -Check $check -Message "sem resposta da linha do settings.json com PATH minimo ($MinimalPath): $($r.Error) -- com a maquina sobrecarregada, rode de novo"
     }
@@ -295,7 +295,7 @@ function Get-DispatchLineFinding {
         return New-DoctorFinding -Status ok -Check $check -Message "a linha do settings.json dispara ($dec) com PATH minimo ($MinimalPath)"
     }
 
-    # Sem pwsh nem jq o .sh nao tem como ler o payload. Causa mais comum (o macOS 14 nao traz jq), e a
+    # Sem pwsh nem jq o .sh nao tem como ler o payload. Causa comum (o macOS 14 nao traz jq), e a
     # correcao nao e' reinstalar o onboarding -- por isso vem antes das mensagens genericas.
     if (-not $pediu -and (Invoke-MinimalShell -Command 'command -v pwsh || command -v jq' -MinimalPath $MinimalPath).ExitCode -gt 0) {
         $saida = if ($Platform -eq 'macos') { 'o macOS 15+ traz /usr/bin/jq; em versao anterior, abra o Claude Code pelo terminal' }
@@ -309,8 +309,8 @@ function Get-DispatchLineFinding {
 }
 
 # --- I/O: as Command Line Tools da Apple estao mesmo em disco? ---------------------------------
-# O rc sozinho mente: `xcode-select -p` devolve 0 e imprime a pasta configurada mesmo que ela nao exista
-# (medido em 2026-12-24 com DEVELOPER_DIR=/nao/existe). Por isso a pasta tambem e' conferida.
+# O rc sozinho mente: `xcode-select -p` devolve 0 e imprime a pasta configurada mesmo que ela nao exista.
+# Por isso a pasta tambem e' conferida.
 function Test-AppleDeveloperTools {
     [CmdletBinding()] param([string]$XcodeSelect = '/usr/bin/xcode-select')
     try {
@@ -335,8 +335,7 @@ function Get-AppleStubFinding {
 
 # --- PURA: os MCPs que ESTE repositorio registra (fonte unica) --------------------------------
 # So conferimos o que o nosso onboarding instalou (install-mcp.ps1). O inventario do que o USUARIO
-# registrou por conta propria e' do /doctor nativo do Claude Code, nao nosso -- ver o gate 5/5 de
-# DOCTOR_NAO_VE_MCP_NEM_PLUGIN (2026-09-18), que travou o escopo nesse minimo.
+# registrou por conta propria e' do /doctor nativo do Claude Code.
 function Get-FrameworkMcpNames {
     [CmdletBinding()] param()
     return , @('context7')
@@ -408,12 +407,11 @@ function Get-McpFinding {
 }
 
 # --- I/O: le a entrada de um MCP em ~/.claude.json (escopo user) -------------------------------
-# $null = nao registrado. Objeto com ReadError = registro ILEGIVEL, que NAO e' a mesma coisa:
-# medido em 2026-09-18 numa maquina real, o `ConvertFrom-Json` sem -AsHashtable recusa o arquivo
-# inteiro quando ele tem duas chaves que so diferem em maiuscula/minuscula ("C:/..." e "c:/...",
-# que o proprio Claude Code grava em .projects). Engolir isso como "nao registrado" daria SKIP
-# verde justamente no caso em que nao se sabe de nada -- o modo de falha que este check existe
-# para matar. Nunca devolve `env`/`headers`: segredo nao entra em achado nem em log.
+# $null = nao registrado. Objeto com ReadError = registro ILEGIVEL, que NAO e' a mesma coisa: o
+# `ConvertFrom-Json` sem -AsHashtable recusa o arquivo inteiro quando ha duas chaves que so diferem em
+# maiuscula/minuscula ("C:/..." e "c:/...", que o proprio Claude Code grava em .projects). Tratar isso
+# como "nao registrado" daria SKIP verde sem saber de nada. Nunca devolve `env`/`headers`: segredo nao
+# entra em achado nem em log.
 function Read-RegisteredMcpServer {
     [CmdletBinding()]
     param(
@@ -438,11 +436,9 @@ function Read-RegisteredMcpServer {
 }
 
 # --- I/O: resolve o comando para um executavel que o Process.Start consiga iniciar -------------
-# `Process.Start` NAO resolve shim do PATH: `npx` (npx.cmd/npx.ps1 no Windows) falha com "arquivo
-# nao encontrado" mesmo com o node instalado e funcionando. O cliente do Claude Code resolve, entao
-# um probe ingenuo reprovaria justamente as maquinas em que o MCP esta SAO -- alarme falso, que num
-# health-check custa mais caro que nao checar. Medido em 2026-09-18: `npx` bare -> Spawned=False;
-# `npx.cmd` com caminho completo -> sobe. $null = nao resolve mesmo (ai o fail e' legitimo).
+# `Process.Start` NAO resolve shim do PATH: `npx` (npx.cmd/npx.ps1 no Windows) falha com "arquivo nao
+# encontrado" mesmo com o node funcionando. O cliente do Claude Code resolve, entao um probe ingenuo
+# reprovaria maquinas com o MCP SAO. $null = nao resolve mesmo (ai o fail e' legitimo).
 function Resolve-McpCommand {
     [CmdletBinding()]
     param([Parameter(Mandatory)][string]$Command)

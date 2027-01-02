@@ -7,8 +7,7 @@ disable-model-invocation: true
 
 > Quando a KB cresce, consolida o conjunto (**MERGE/COMPRESS/PRUNE**) **preservando regras + casos**,
 > de forma **nunca-destrutiva** (plano → aprova → aplica) e **verificável** (nenhum `id` some sem
-> rastro). Gatilho determinístico e verificação em `tools/reflect.ps1` (reusa o `kb-lint`/B7); o
-> julgamento é seu (LLM).
+> rastro). A verificação está em `tools/reflect.ps1`; o julgamento é seu (LLM).
 >
 > **Este command é a fonte única da postura** — não há rule sempre-ativa correspondente. O protocolo
 > inteiro está aqui e carrega **sob demanda**.
@@ -23,8 +22,7 @@ o `/reflect` consolida o que **já está** na KB.
 
 ## Quando usar
 
-- Manualmente, quando a KB ficou grande/redundante.
-- Quando o **`curation-nudge`** avisar "KB acima do budget agregado — considere `/reflect`".
+Quando há entradas repetidas, contraditas ou superadas. Tamanho, sozinho, não é motivo.
 
 ## O que preservar × o que encolher (o critério do fan-out)
 
@@ -44,18 +42,13 @@ o `/reflect` consolida o que **já está** na KB.
 
 ## Passos
 
-**Passo 0 — gatilho.** Rode a parte determinística:
+**Passo 1 — mapear unidades.** Carregue a parte determinística (`$toolsRoot` pela cascata de `rules/tooling.md`):
 ```powershell
-# resolva $toolsRoot pela cascata (rules/tooling.md): relativo → $env:SDD_WORKFLOW_HOME → degradação
 . "$toolsRoot/reflect.ps1"
-$b = Test-KbOverBudget -Dir .claude/kb
-Format-ReflectReport -Budget $b
+Get-KbInventory -Dir .claude/kb
 ```
-Se `$b.OverBudget` for `$false` → **pare** e relate "KB enxuta, nada a consolidar" (no-op).
-
-**Passo 1 — mapear unidades.** `Get-KbInventory -Dir .claude/kb` agrupado por **camada×domínio**;
-selecione as unidades acima do budget ou com entradas `OverBudget` (`Test-KbEntrySize`). **Snapshot
-dos `id` atuais** (você vai verificar contra ele no Passo 6).
+Agrupe por **camada×domínio** e selecione as unidades com entradas repetidas, superadas ou verbosas.
+Nenhuma: **pare** e relate "nada a consolidar". **Snapshot dos `id` atuais** (você vai verificar contra ele no Passo 6).
 
 **Passo 2 — fan-out.** Para cada unidade, invoque um subagente (`Agent`) passando **o critério
 "preservar × encolher" + as 3 operações** (tabelas acima) + as entradas da unidade. O subagente propõe

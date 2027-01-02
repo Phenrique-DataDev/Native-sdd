@@ -19,7 +19,7 @@ Entrega um `.claude/` pronto para rodar **Spec-Driven Development**:
 
 - `rules/` — 12 regras: 10 sempre-ativas e 2 de área (`paths:`, entram ao ler, gravar ou editar arquivo da área). O perfil `mvp` (default) entrega as 5 do núcleo e as 2 de área
 - `postures/` — 8 disciplinas carregadas **sob demanda** (0 token até um command ou rule mandar lê-las)
-- `commands/` — 29 slash commands auto-contidos (fases SDD + curadoria, execução, KB, observabilidade…)
+- `commands/` — 28 slash commands auto-contidos (fases SDD + curadoria, execução, KB, observabilidade…)
 - `skills/` — 5 skills (`decision-preview`, `grill-me`, `handoff`, `page-to-markdown`, `visual-check`)
 - `agents/` — 12 experts de papel genéricos
 - `sdd/templates/` — templates das fases (BRAINSTORM → DEFINE → DESIGN → BUILD_REPORT → SHIPPED)

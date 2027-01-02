@@ -1,12 +1,9 @@
 #!/usr/bin/env bash
 # apply-common.sh — orquestrador POSIX compartilhado (Linux/macOS). Sourced pelo <so>/apply.sh.
 # A1 (deps, pelo install-clis.sh do SO) roda em processo filho; A2+ (baseline ~/.claude, shim, MCP,
-# suplementos, managed policy) é delegado ao miolo pwsh — onboarding/windows/apply.ps1, agnóstico de
-# SO desde a F1.
+# suplementos, managed policy) é delegado ao miolo pwsh, onboarding/windows/apply.ps1, agnóstico de SO.
 #
-# Fonte ÚNICA do parse de flags e do repasse ao apply.ps1. Antes de existir, cada SO teria o seu — e o
-# do Linux já não repassava -WithHerdr, -KeepRetired nem -OverwriteCustom, entre outras flags
-# (MACOS_ONBOARDING, 2026-09-10).
+# Fonte ÚNICA do parse de flags e do repasse ao apply.ps1: um por SO deixa flags sem repasse.
 
 # shellcheck source=lib.sh
 . "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib.sh"
@@ -47,7 +44,8 @@ posix_apply_main() {
         # O cabeçalho de comentário do apply.sh que chamou É a ajuda (fonte única, sem cópia).
         awk 'NR > 1 && /^#/ { sub(/^# ?/, ""); print; next } NR > 1 { exit }' "$self"
         return 0 ;;
-      *) step WARN "flag desconhecida ignorada: $1" ;;
+      # Recusa em vez de ignorar: `--dryrun` ignorado instalava de verdade.
+      *) step FAIL "flag desconhecida: $1. Nada foi instalado; veja --help"; return 2 ;;
     esac
     shift
   done

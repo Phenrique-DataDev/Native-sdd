@@ -53,8 +53,8 @@ a primeira criação, nem quem só busca nela. Uma regra de criação ("todo mod
   projeto: `**` cobre qualquer profundidade, `*` não cruza `/`, `{ts,tsx}` expande.
   `"src/**/*.{ts,tsx}"` cobre `src/a.ts` e `src/x/y/b.tsx`.
 - **Corpo curto:** a regra no imperativo, com o porquê em uma linha. Uma rule de área carrega
-  inteira toda vez que um arquivo da área é lido. **Até ~40 linhas.** Se passar disso, a parte
-  descritiva vai para a KB e a rule fica só com o que o modelo erraria sem saber.
+  inteira toda vez que um arquivo da área é lido: fica só o que o modelo erraria sem saber, e a parte
+  descritiva vai para a KB.
 - **Não repita** o que já está no `project-context.md` nem na KB. A rule de área é o que só vale ali.
 
 ## Depois de gravar

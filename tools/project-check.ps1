@@ -7,7 +7,7 @@
 .DESCRIPTION
     Funções PURAS/read-only, dot-sourceáveis e testáveis. **Reusa os lints existentes** (dot-source de
     `kb-lint.ps1`/`agent-lint.ps1`/`config-lint.ps1`) — NÃO reimplementa parsing de frontmatter/JSON:
-      - KB     : Get-KbInventory (frontmatter por-entrada: Errors→error, OverBudget→warn — advisory/B7)
+      - KB     : Get-KbInventory (frontmatter por-entrada: Errors→error)
                  + Invoke-KbLint (relacional: dangling-related). Get-KbInventory NÃO roda no check.ps1
                  do framework (KB do scaffold é vazia) → o /check é a porta de execução dele no alvo.
       - AGENT  : Invoke-AgentLint (frontmatter + colisão + corpo + relacional, numa chamada).
@@ -63,11 +63,11 @@ function New-CheckFinding {
     [pscustomobject]@{ Rule = $Rule; Severity = $Severity; Path = $Path; Message = $Message }
 }
 
-# --- PURA: Get-KbInventory[] -> finding[] (Errors=>error, OverBudget=>warn advisory/B7, D-003) -----
+# --- PURA: Get-KbInventory[] -> finding[] (Errors=>error) -----
 function ConvertFrom-KbInventory {
     <#
     .SYNOPSIS  Converte o inventário da KB no shape de finding do /check.
-    .OUTPUTS   finding[] (vazio = todas as entradas válidas e dentro do budget)
+    .OUTPUTS   finding[] (vazio = todas as entradas válidas)
     #>
     [CmdletBinding()]
     param([Parameter(Mandatory)][AllowEmptyCollection()][object[]]$Inventory)
@@ -81,11 +81,6 @@ function ConvertFrom-KbInventory {
                     $findings.Add((New-CheckFinding -Severity error -Rule 'frontmatter' -Path $src -Message ([string]$msg)))
                 }
             }
-        }
-        # OverBudget é ADVISORY (B7: educar, não barrar) -> warn, nunca error (D-003).
-        if ($e.PSObject.Properties['OverBudget'] -and $e.OverBudget) {
-            $findings.Add((New-CheckFinding -Severity warn -Rule 'over-budget' -Path $src `
-                        -Message 'entrada acima do orçamento de tamanho sugerido (advisory)'))
         }
     }
     return $findings.ToArray()
@@ -202,8 +197,8 @@ function Get-CheckSection {
                 $f = @(Invoke-SddLint -Root $Root)
             }
             'link' {
-                # Varre o PROJETO inteiro: o scaffold entrega `docs/` e `inbox/` com links também.
-                # `Get-LinkLintTarget` já tira o gitignored e o `.claude/sdd/archive/` (histórico imutável).
+                # Varre o PROJETO inteiro (`docs/` e `inbox/` também têm links); `Get-LinkLintTarget` já
+                # tira o gitignored e o `.claude/sdd/archive/` (histórico imutável).
                 $md = @(Get-LinkLintTarget -Root $Root)
                 if ($md.Count -eq 0) { return [pscustomobject]@{ Name = 'link'; Status = 'n/a'; Findings = @() } }
                 $f = @(Get-LinkLintFindings -Files $md -Root (Resolve-Path -LiteralPath $Root).Path)
@@ -231,9 +226,8 @@ function Get-CheckSection {
                 $f = @(Get-EncodingFindings -Path $targets -RepoRoot $abs)
             }
             'rules' {
-                # Só as rules de ÁREA (`paths:` no frontmatter) — a regra sem `paths:` é always-on e
-                # não tem glob a conferir. Sem nenhuma, `n/a` (o estado do `mvp` recém-criado).
-                # Tudo `warn`: área que ainda vai existir é legítima.
+                # Só as rules de ÁREA (`paths:`): a sem `paths:` é always-on. Sem nenhuma, `n/a` (o `mvp`
+                # recém-criado). Tudo `warn`: área que ainda vai existir é legítima.
                 $res = Invoke-PathRulesLint -Root $Root
                 if ($null -eq $res) { return [pscustomobject]@{ Name = 'rules'; Status = 'n/a'; Findings = @() } }
                 $f = @($res)
@@ -257,10 +251,10 @@ function Get-CheckSection {
     }
 }
 
-# --- I/O: monta o report agregado (8 seções + veredito global) -----------------------------------
+# --- I/O: monta o report agregado (seções + veredito global) -------------------------------------
 function Get-ProjectCheckReport {
     <#
-    .SYNOPSIS  Verifica kb/agent/config/sdd/link/encoding/rules do projeto em -Root e agrega o veredito. Read-only.
+    .SYNOPSIS  Verifica kb/agent/config/sdd/link/encoding/rules/skills do projeto em -Root e agrega o veredito. Read-only.
     .OUTPUTS   pscustomobject { Root; Sections[]; Verdict }
     #>
     [CmdletBinding()]
@@ -335,7 +329,7 @@ function Format-ProjectCheckReport {
 # Sem entry-point de script: o comando /check resolve $toolsRoot e dot-sources este arquivo.
 
 # --- Guard: rodar este arquivo COMO SCRIPT não é sucesso silencioso -------
-# Sem esta guarda, `pwsh tools/project-check.ps1` imprimiria nada e sairia 0, que se lê como "passou".
+# Sem a guarda, `pwsh tools/project-check.ps1` imprimiria nada e sairia 0, que se lê como "passou".
 # exit 2 (e não 1): "uso incorreto", não "verificação reprovada".
 if ($MyInvocation.InvocationName -ne '.') {
     Write-Host 'project-check.ps1 e uma BIBLIOTECA, nao um script: rodar direto nao verifica nada.'

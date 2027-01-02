@@ -1,11 +1,11 @@
 ﻿<#
 .SYNOPSIS
     Lint de PII na SUPERFÍCIE DISTRIBUÍDA: pega nome/e-mail/handle pessoal antes de
-    versionar/distribuir o produto. Feature F4 (parte PII).
+    versionar/distribuir o produto.
 
 .DESCRIPTION
-    Funções PURAS (recebem texto, sem tocar disco) + um I/O fino. Espelha tools/config-lint.ps1
-    e tools/config-lint.ps1 (sem módulo externo). Dois detectores:
+    Funções PURAS (recebem texto, sem tocar disco) + um I/O fino (sem módulo externo). Dois
+    detectores:
 
       - email     (error)  e-mail no formato `local@dominio` + TLD, exceto placeholders/exemplos
                            (`@example.`, `@exemplo.`, `noreply@`).
@@ -13,7 +13,7 @@
                            comparação case-insensitive por substring.
 
     A denylist vive FORA da superfície distribuída (ex.: `.claude/pii-denylist.txt`, camada
-    dev/meta excluída da distribuição — ver A9) — assim os termos pessoais não viajam no produto.
+    dev/meta excluída da distribuição) — assim os termos pessoais não viajam no produto.
 
     Severidade: tudo `error` (PII na superfície distribuída bloqueia o CI/gate).
     Opt-out: um arquivo que contenha o marcador `pii-lint:disable` é pulado inteiro — reservado
@@ -57,7 +57,7 @@ function Get-PiiFindings {
 
     if ([string]::IsNullOrEmpty($Text)) { return @() }
 
-    # Texto inteiro primeiro: quase todo arquivo é limpo, e linha a linha custa ~10x. Só vale porque nem o
+    # Texto inteiro primeiro: quase todo arquivo é limpo, e linha a linha é bem mais caro. Só vale porque nem o
     # padrão de e-mail nem um termo (uma linha da denylist) atravessam quebra de linha.
     $suspeito = [regex]::IsMatch($Text, $script:EmailPattern)
     foreach ($term in $Denylist) {
@@ -191,16 +191,14 @@ function Select-NotGitIgnored {
     <# .SYNOPSIS
          De $Files (rel ou absolutos, sob $Root), devolve os que o git NÃO ignora.
        .DESCRIPTION
-         Por que EM LOTES: `git check-ignore @Files` recebe os paths como ARGUMENTOS. Uma working
-         tree com um diretório gitignored volumoso (ex.: um `.venv` de ~3k arquivos do semantic-kb)
-         estoura o limite de linha de comando do Windows (~32k chars) — e o PowerShell reporta isso
-         com a mensagem enganosa "StandardOutputEncoding is only supported when standard output is
-         redirected". Fatiar em lotes pequenos mantém cada invocação abaixo do limite, para QUALQUER
-         volume. check-ignore ecoa só os IGNORADOS (exit 0=algum, 1=nenhum, 128=erro → 2>$null).
+         Por que EM LOTES: `git check-ignore @Files` recebe os paths como ARGUMENTOS. Um diretório
+         gitignored volumoso (ex.: um `.venv`) estoura o limite de linha de comando do Windows (~32k
+         chars), e o PowerShell reporta isso com a mensagem enganosa "StandardOutputEncoding is only
+         supported when standard output is redirected". check-ignore ecoa só os IGNORADOS (exit
+         0=algum, 1=nenhum, 128=erro → 2>$null).
 
-         FONTE ÚNICA: usada pelo VERIFY (pii-lint do check.ps1, para não escanear o `.venv`) E pelo
-         STAGE do publish (Remove-GitIgnored delega aqui) — o subset distribuído e a superfície
-         escaneada passam a concordar sobre "o que o git ignora fica de fora". #>
+         FONTE ÚNICA: usada pelo VERIFY (pii-lint do check.ps1) E pelo STAGE do publish
+         (Remove-GitIgnored delega aqui): o subset distribuído e a superfície escaneada concordam. #>
     [CmdletBinding()]
     param(
         [Parameter(Mandatory)][string]$Root,

@@ -21,7 +21,7 @@ vem do **modo de permissão `auto` da sessão** e desta postura; os guardas segu
 
 | Eleva (quando ligado) | Nunca toca |
 |-----------------------|------------|
-| **Contexto** — lê tudo (KB/memória/skills/MCPs/hooks); orçamento G8 silenciado | **Guardas** de segurança (main-push / secret / destructive / managed `deny`) |
+| **Contexto** — lê tudo (KB/memória/skills/MCPs/hooks) | **Guardas** de segurança (main-push / secret / destructive / managed `deny`) |
 | **Orquestração** — aciona `/orchestrate` p/ objetivo decomponível (paralelo co-dep/indep) | **Verificação de qualidade** (testes/lint/gates SDD; **fases** SDD) |
 | **Potência** — **recomenda** modelo maior + `effort` alto | O **modelo** à força — segue `model: inherit` (B9); a troca é da sessão |
 | **Fricção** — menos prompts no **não-crítico** (via modo `auto`) | settings / hooks / `permissions`; **`bypassPermissions`** |
@@ -125,29 +125,19 @@ domínio** e injete as entradas relevantes — por default as camadas **`operati
 task for desse tipo. Reusa `Build-KbIndex` ([`kb-taxonomy.md`](../rules/kb-taxonomy.md)/G4) — **sem nova varredura**. O bootstrap já
 **lê** o índice; aqui o hub **usa** o conhecimento (o subagente recebe a KB do domínio, não improvisa).
 
-## Consciência de peers (H10) — coordenar antes de orquestrar
+## Outra sessão no mesmo projeto
 
-Sob MAX o líder opera como **orquestrador-mestre** e tende a **fan-out** (Workflow/`/orchestrate`). Se houver
-**outra sessão concorrente** no mesmo projeto — em especial **outro MAX** —, dois mestres podem **atropelar
-um ao outro** (editar a mesma área, refazer trabalho). A postura (sem engine; o quadro é o `/peers`, H10):
-
-| Momento | O que fazer |
-|---------|-------------|
-| **Ao ligar o MAX / antes de um fan-out** | **Consulte `/peers`** (`tools/peers.ps1` `Get-PeerInventory`): há outra sessão ativa? em que branch/área (summary)? |
-| **Há peer ativo na mesma área** | **Não** dispare o fan-out às cegas: ajuste o escopo p/ não colidir, **avise** o peer (`/peers msg <id> "vou orquestrar X em auth/"`) e, se a sobreposição for real, **confirme com o operador** antes de seguir. |
-| **Você é um MAX e há outro MAX** | Trate como **divisão de trabalho**: anuncie seu escopo no `summary` (`/peers summary "MAX: refactor auth"`) e leia o do outro — dois mestres coordenados, não competindo pelo mesmo alvo. |
-| **Sem peers** | Siga normal (você está sozinho no projeto). |
-
-> É **leitura on-demand**: consulte o `/peers` **quando** for orquestrar — não despeje o
-> board no contexto always-on. O peer board é runtime/efêmero (`.claude/.cache/peers/`), nunca
-> versionado. Coordenação é **postura**, não trava.
+Antes de um fan-out, confira se há outra sessão trabalhando aqui: a ferramenta `ListAgents` lista as sessões
+locais, e `git worktree list` mostra as branches abertas em outras pastas. Se alguma mexe na mesma área, ajuste o escopo, avise
+com `SendMessage` e, se a sobreposição for real, confirme com o usuário antes de seguir. Sem `ListAgents` na
+sessão, pergunte ao usuário.
 
 ## Custo — freio é o `budget` nativo do Workflow, não uma quota do MAX
 
 O único freio mecânico de custo é o **`budget` nativo do Workflow**, que **deriva da diretiva do usuário**
 (ex.: "+500k") e o próprio Workflow aplica (hard ceiling). O MAX **respeita/propaga** esse budget ao emitir
 um Workflow — **não declara nem inventa um número de orçamento**. Coerente com o [`kb-taxonomy.md`](../rules/kb-taxonomy.md) (orçamento
-**advisory**, sem teto/quota arbitrário — G8 v2) e com o norte *token é servo da qualidade*: generoso, nunca
+**advisory**, sem teto/quota arbitrário) e com o norte *token é servo da qualidade*: generoso, nunca
 punitivo.
 
 ## Meta-tooling efêmero (H8) — scratch descartável, promoção só pelo ciclo SDD
@@ -184,5 +174,4 @@ ligações e montar o pacote de cada task (expert, skill e KB do domínio):
   **outward** sem confirmar (roteamento (c)).
 - **Não** inventar quota de orçamento: o freio é o `budget` nativo do Workflow, que vem do usuário.
 - **Não** promover script efêmero a `tools/` por atalho, nem versionar ou acumular scratch.
-- **Não** disparar fan-out às cegas havendo **peer ativo na mesma área** — consulte `/peers`, coordene/avise (H10).
-- **Não** pôr o peer board em arquivo versionado nem no contexto always-on — é runtime/efêmero, lido on-demand.
+- **Não** disparar fan-out às cegas havendo outra sessão na mesma área.

@@ -1,6 +1,6 @@
 ﻿<#
 .SYNOPSIS
-    Hook curation-nudge (EPIC J) — avisa staleness da curadoria. READ-ONLY e não-bloqueante.
+    Hook curation-nudge — avisa staleness da curadoria. READ-ONLY e não-bloqueante.
 
 .DESCRIPTION
     Registrado no .claude/settings.json do projeto (hooks.SessionStart matcher "startup|clear|compact|fork" e
@@ -22,7 +22,7 @@
       - curation          : Get-CurationStatus (init.ps1) — NextStep ≠ done
       - skills            : Get-SkillInventory+Get-SkillHealth (update-skills.ps1) — orphan/malformed
       - index             : Build-KbIndex/Build-AgentMap (sync-context.ps1) — gerado ≠ em disco
-      - reflect / learn   : KB acima do budget · lições candidatas acumuladas
+      - learn             : lições candidatas acumuladas
       - ci                : Test-CiNudgeApplicable (ci-workflow.ps1) — remote no GitHub, teste
                             declarado, nenhum CI e sem recusa: a oferta que o /setup não pôde fazer
                             antes do primeiro push.
@@ -88,7 +88,7 @@ function Resolve-ToolsRoot {
     return $none
 }
 
-# --- PURA: extrai os 5 campos canonicos do payload ja parseado (contrato H5/HARNESS-CONTRACT.md).
+# --- PURA: extrai os 5 campos canonicos do payload ja parseado (docs/HARNESS-CONTRACT.md).
 #     Ponto unico de acesso aos campos -- usado pelo fluxo do hook e por qualquer adapter de
 #     harness que ja produza o payload no formato canonico. Espelha destructive-guard.ps1.
 function Read-NormalizedEvent {
@@ -121,8 +121,7 @@ function Get-StalenessSignals {
 
     $cs = Get-PropOrNull $Snapshot 'CurationStatus'
     if ($cs) {
-        # SINAL 0: projeto NÃO INICIALIZADO. Vem primeiro e tem texto próprio, imperativo: o aviso genérico de
-        # curadoria fala de curadoria, e a regra do AGENTS.md não é cumprida em tarefa pequena. O que se cobra é
+        # SINAL 0: projeto NÃO INICIALIZADO. Vem primeiro e tem texto próprio, imperativo. O que se cobra é
         # o AVISO, não a parada: parar para o /setup custaria a sessão em tarefa que não depende do contexto.
         if ($null -ne (Get-PropOrNull $cs 'ProjectInitialized') -and -not [bool](Get-PropOrNull $cs 'ProjectInitialized')) {
             $signals += [pscustomobject]@{
@@ -163,12 +162,6 @@ function Get-StalenessSignals {
         $detail = [string](Get-PropOrNull $Snapshot 'IndexDetail')
         if (-not $detail) { $detail = 'indices divergem do estado real' }
         $signals += [pscustomobject]@{ Signal = 'index'; Detail = $detail; Command = '/sync-context' }
-    }
-
-    if ([bool](Get-PropOrNull $Snapshot 'KbOverBudget')) {
-        $detail = [string](Get-PropOrNull $Snapshot 'KbBudgetDetail')
-        if (-not $detail) { $detail = 'KB acima do budget agregado' }
-        $signals += [pscustomobject]@{ Signal = 'reflect'; Detail = $detail; Command = '/reflect' }
     }
 
     if ([bool](Get-PropOrNull $Snapshot 'LessonsReady')) {
@@ -357,7 +350,6 @@ function New-NudgeHookJson {
     return ($obj | ConvertTo-Json -Depth 6 -Compress)
 }
 
-
 # --- I/O: marcador de cooldown (único arquivo escrito) ----------------------------------------
 function Get-NudgeStatePath {
     param([Parameter(Mandatory)][string]$Root)
@@ -405,7 +397,7 @@ function Write-NudgeState {
 function Get-CurationSnapshot {
     <#
     .SYNOPSIS
-        Reúne os 3 sinais reusando os inventários de tools/ em -Root. Cada sinal é coletado em seu
+        Reúne os sinais reusando os inventários de tools/ em -Root. Cada sinal é coletado em seu
         próprio try/catch — falha de um (ex.: tools incompleto) não derruba os demais. Read-only.
     .PARAMETER LearnWatermark
         PendingCount de lições no último aviso `learn` emitido (do nudge-state). Alimenta a
@@ -421,7 +413,7 @@ function Get-CurationSnapshot {
     )
 
     $toolsDir = (Resolve-ToolsRoot -StartDir $Root).Path
-    $snap = [pscustomobject]@{ CurationStatus = $null; StaleSkills = [int]0; IndexDrift = $false; IndexDetail = ''; KbOverBudget = $false; KbBudgetDetail = ''; LessonsReady = $false; LessonsDetail = ''; LessonsWatermark = [int]$LearnWatermark; FrameworkDrift = $null }
+    $snap = [pscustomobject]@{ CurationStatus = $null; StaleSkills = [int]0; IndexDrift = $false; IndexDetail = ''; LessonsReady = $false; LessonsDetail = ''; LessonsWatermark = [int]$LearnWatermark; FrameworkDrift = $null }
 
     # 0) camada 1 x checkout do framework. Fora dos try/catch dos demais porque nao depende de
     #    tools/ nenhum: sao dois arquivos de texto. Silencioso quando qualquer lado falta.
@@ -511,21 +503,7 @@ function Get-CurationSnapshot {
     }
     catch { Write-Verbose "sinal index indisponível: $($_.Exception.Message)" }
 
-    # 4) KB acima do budget agregado -> sugere /reflect (G6; reusa reflect.ps1 -> kb-lint/B7)
-    try {
-        $kbDir = Join-Path $Root '.claude/kb'
-        if (Test-Path -LiteralPath $kbDir -PathType Container) {
-            . (Join-Path $toolsDir 'reflect.ps1')
-            $b = Test-KbOverBudget -Dir $kbDir
-            if ($b.OverBudget) {
-                $snap.KbOverBudget = $true
-                $snap.KbBudgetDetail = "KB grande ($($b.Reason))"
-            }
-        }
-    }
-    catch { Write-Verbose "sinal reflect indisponível: $($_.Exception.Message)" }
-
-    # 5) Lições candidatas NOVAS desde o último aviso -> sugere /learn (G7; reusa learn.ps1 -> B7).
+    # 4) Lições candidatas NOVAS desde o último aviso -> sugere /learn (reusa learn.ps1).
     #    Note o "NOVAS": o gatilho NÃO é Test-LessonsReady (estado "tem trabalho?"), que é verdadeiro
     #    para sempre porque o acervo só cresce. Quem decide o AVISO é Get-LessonsNudgeDecision, com
     #    histerese sobre a marca-d'água — senão o nudge nunca cala e o usuário aprende a ignorá-lo.
@@ -544,9 +522,9 @@ function Get-CurationSnapshot {
     }
     catch { Write-Verbose "sinal learn indisponível: $($_.Exception.Message)" }
 
-    # 6) CI que ficou para depois: o /setup roda antes do
-    #    remote existir e recusa por "sem remote". Aqui só o predicado BARATO (sem varrer a árvore);
-    #    o passo 6 do /setup mede o resto antes de perguntar, e o "não" vira .claude/ci-offer-declined.
+    # 6) CI que ficou para depois: o /setup roda antes do remote existir e recusa por "sem remote".
+    #    Aqui só o predicado BARATO (sem varrer a árvore); o passo 6 do /setup mede o resto antes de
+    #    perguntar, e o "não" vira .claude/ci-offer-declined.
     try {
         . (Join-Path $toolsDir 'ci-workflow.ps1')
         $snap | Add-Member -NotePropertyName CiOffer -NotePropertyValue ([bool](Test-CiNudgeApplicable -Root $Root)) -Force
@@ -569,7 +547,7 @@ function Invoke-CurationNudge {
     # 1) Ler payload (falha -> silêncio)
     # Pelo BOUND, não por `$null -eq`: [string] converte $null em '' e o hook real nunca leria o stdin.
     $raw = $InputJson
-    if (-not $PSBoundParameters.ContainsKey('InputJson')) { try { $raw = [Console]::In.ReadToEnd() } catch { return } }
+    if (-not $PSBoundParameters.ContainsKey('InputJson')) { try { $raw = [System.IO.StreamReader]::new([Console]::OpenStandardInput(), [System.Text.UTF8Encoding]::new($false)).ReadToEnd() } catch { return } }
     if ([string]::IsNullOrWhiteSpace($raw)) { return }
     try { $payload = $raw | ConvertFrom-Json } catch { return }
 

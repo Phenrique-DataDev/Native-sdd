@@ -42,9 +42,8 @@ function Get-ComplementaryRepoRegistry {
 
     $data = Import-PowerShellDataFile -LiteralPath $Path
     $repos = @($data.Repos)
-    # Indexador [] (não dot-notation) — sob Set-StrictMode, dot-notation numa chave AUSENTE do
-    # hashtable (entrada sem Url/Path, por serem opcionais) lança PropertyNotFoundException;
-    # o indexador devolve $null de forma segura para chave que não existe.
+    # Indexador [] (não dot-notation): sob Set-StrictMode, dot-notation em chave AUSENTE do hashtable
+    # (Url/Path são opcionais) lança PropertyNotFoundException; o indexador devolve $null.
     return @($repos | ForEach-Object {
             [pscustomobject]@{
                 Name   = [string]$_['Name']

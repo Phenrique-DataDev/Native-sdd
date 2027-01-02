@@ -15,22 +15,14 @@ Verifique [`.claude/rules/project-context.md`](.claude/rules/project-context.md)
   repita o aviso ao final. Só `/audit-agents` e `/train-kb` exigem o `/setup` antes.
 - `status: active` → use stack, domínio e convenções de lá como **fonte de verdade**.
 
-## O que é este repositório
-
-Projeto que usa **Spec-Driven Development (SDD)**: a feature passa pelas fases que faltam
-decidir; o que já está decidido vai direto pelo **Dev Loop**.
-
 ## Workflow SDD (sempre aplicado)
 
-Cada fase consome o artefato da anterior. O BRAINSTORM sai quando o pedido já traz os requisitos, e o DESIGN,
-quando não há decisão de arquitetura. Detalhes em
+Projeto em **Spec-Driven Development (SDD)**: a feature passa pelas fases que faltam decidir (Brainstorm → Define →
+Design → Build → Ship) e o que já está decidido vai direto pelo **Dev Loop**. Caminhos, commands e artefatos em
 [`.claude/rules/workflow-sdd.md`](.claude/rules/workflow-sdd.md).
 
-Brainstorm → Define → Design → Build → Ship; os artefatos de cada fase estão no mapa de `workflow-sdd.md`.
-
-> No **Claude Code**, cada fase tem um command: `/brainstorm`, `/define`, `/spec`, `/build` e `/sdd-ship`.
-> Em outras ferramentas, execute a fase manualmente seguindo o template correspondente em
-> `.claude/sdd/templates/` (no Codex, há export das skills: ver o `README.md`).
+> Fora do Claude Code, execute a fase pelo template em `.claude/sdd/templates/` (no Codex, há export das skills: ver o
+> `README.md`).
 
 ## Regras sempre aplicadas (`.claude/rules/`)
 
@@ -62,7 +54,7 @@ O protocolo destas chega com o command quando ele é invocado; o que vale sempre
 | Simular antes de aplicar | [`/simulate`](.claude/commands/simulate.md) | mudança de **alto risco**/blast-radius incerto (exige simulador de domínio) |
 | Laço bounded "até o verde" | [`/iterate`](.claude/commands/iterate.md) | meta **verificável por máquina** (lint, suíte, type-fix) |
 | Promover lição recorrente à KB | [`/learn`](.claude/commands/learn.md) | o hook `curation-nudge` avisa: candidatas novas no `SHIPPED` |
-| Consolidar/compactar a KB | [`/reflect`](.claude/commands/reflect.md) | o hook `curation-nudge` avisa: KB acima do budget |
+| Consolidar/compactar a KB | [`/reflect`](.claude/commands/reflect.md) | entradas da KB repetidas, contraditas ou superadas |
 
 ## Fila de trabalho (`BACKLOG.md`)
 
@@ -115,26 +107,17 @@ primeiro achou, ou diga ao usuário que falta esse passo.
 
 ## Convenções
 
-- **Conventional Commits** (`feat:`, `fix:`, `chore:`, `docs:`…), mensagens em **pt-BR por default**.
-  pt-BR é o default do scaffold, **não uma imposição** — se o seu time trabalha em outro idioma,
-  troque **esta linha**: é ela que o [`git-workflow`](.claude/agents/git-workflow.md) consulta antes
-  de escrever a mensagem, e não há campo de idioma em nenhum outro lugar do projeto.
-- **Descreva a operação, não a metáfora.** Em arquivo, artefato, commit e prompt de subagente, use o
-  verbo do que de fato acontece: "inspecionar o binário e listar os endpoints", "reproduzir a falha e
-  coletar os logs", "ler o firmware do aparelho próprio". Evite metáfora bélica ou vaga ("atacar o
-  app", "detonar", "quebrar"): ela não diz o que será feito, e quem lê (pessoa ou modelo) completa com
-  o pior caso. Precisão não é disfarce: se a operação é contornar uma proteção, escreva isso; a
-  autorização vem do `## Escopo e autorização` em `project-context.md`.
-- **Enuncie propósito e autorização junto da capacidade.** Uma capacidade descrita sozinha não diz com
-  que propósito nem sob que autorização; escreva-a já com o enquadramento que ela tem (artefato próprio
-  ou autorizado, análise estática primeiro, saída clean-room). Vale sobretudo para `description` de
-  agente e de skill, título e `name`, lidos fora da seção que os justifica. Sem trocar o termo técnico
-  por eufemismo.
+- **Conventional Commits** (`feat:`, `fix:`, `chore:`, `docs:`…), mensagens em **pt-BR por default**, **não uma imposição**.
+  Seu time usa outro idioma? Troque **esta linha**: é ela que o [`git-workflow`](.claude/agents/git-workflow.md)
+  consulta, e não há campo de idioma em nenhum outro lugar do projeto.
+- **Descreva a operação, não a metáfora.** Em arquivo, commit, prompt de subagente e `description` de agente ou skill,
+  use o verbo do que acontece ("inspecionar o binário e listar os endpoints"), e não metáfora bélica ou vaga ("atacar
+  o app", "quebrar"): quem lê completa com o pior caso. Se a operação é contornar uma proteção, escreva isso, sem eufemismo.
+- **Enuncie propósito e autorização junto da capacidade** (artefato próprio ou autorizado, análise estática primeiro,
+  saída clean-room). A autorização vem do `## Escopo e autorização` em `project-context.md`.
 - `main` protegida: trabalho em branch de feature; merge só com confirmação explícita.
 - **Não inventar dados** (usar só o que se pode verificar); **não versionar segredos**.
-- **Git LFS:** os hooks do git ficam em `.githooks/` (`core.hooksPath`), e é lá que o `git lfs` grava
-  `pre-push`, `post-checkout`, `post-commit` e `post-merge`. Commite os quatro junto com o
-  `.gitattributes`: num clone sem o `pre-push`, o push sai sem o arquivo grande e sem erro, e o
-  clone seguinte falha ao baixá-lo.
+- **Git LFS:** o `git lfs` grava `pre-push`, `post-checkout`, `post-commit` e `post-merge` em `.githooks/`. Commite os
+  quatro junto com o `.gitattributes`: sem o `pre-push`, o push sai sem o arquivo grande e sem erro.
 - **Qualidade verificável:** nada é "pronto" sem verificação real (lint, testes, critérios
   de aceite).

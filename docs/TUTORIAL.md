@@ -98,7 +98,6 @@ saem quando não há o que decidir neles).
 - [`USO.md`](USO.md) — referência completa: flags (`-Check`/`-DryRun`/`-SkipClis`), brownfield
   (`/adapt`), hierarquia de config, subagents.
 - [`VISAO.md`](VISAO.md) — o porquê por trás da curadoria e do design "genérico e sem contexto".
-- `/max` quando o próximo bloco de trabalho for denso ou autônomo; `/peers` se abrir uma 2ª sessão
-  no mesmo projeto. Os dois são do perfil **`full`** — o projeto criado sem `-Profile` é `mvp` e
-  não os traz. Para migrar: `nsp <path> -Update -Profile full` (o perfil atual está em
+- `/max` quando o próximo bloco de trabalho for denso ou autônomo. É do perfil **`full`** — o projeto criado sem `-Profile` é `mvp` e
+  não o traz. Para migrar: `nsp <path> -Update -Profile full` (o perfil atual está em
   `.claude/.scaffold-version`).

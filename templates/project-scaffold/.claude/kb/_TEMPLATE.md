@@ -5,7 +5,7 @@ domain: <nome-da-pasta-do-domínio>
 content_type: concept | pattern | reference | spec | runbook | index | quick-reference
 status: scaffolded
 related: []
-# size_exempt: true   # opcional — não sinalizar tamanho desta entrada (advisory; ../rules/kb-taxonomy.md)
+
 # Proveniência (opcional — só em tools/ verificada via context7; ver ../rules/docs-first.md)
 # source: context7
 # lib_id: <id resolvido>

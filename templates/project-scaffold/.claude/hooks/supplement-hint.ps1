@@ -213,11 +213,11 @@ function Invoke-SupplementHint {
         [AllowNull()][string]$CatalogPath = $null
     )
     # O texto tem acento: sem forçar UTF-8, o pwsh no Windows escreve na codepage OEM e o JSON chega
-    # corrompido ao modelo (medido byte a byte no curation-nudge). Falha aqui não aborta o hook.
+    # corrompido ao modelo. Falha aqui não aborta o hook.
     try { [Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false) } catch { }
 
     $raw = $InputJson
-    if (-not $PSBoundParameters.ContainsKey('InputJson')) { try { $raw = [Console]::In.ReadToEnd() } catch { return } }
+    if (-not $PSBoundParameters.ContainsKey('InputJson')) { try { $raw = [System.IO.StreamReader]::new([Console]::OpenStandardInput(), [System.Text.UTF8Encoding]::new($false)).ReadToEnd() } catch { return } }
     if ([string]::IsNullOrWhiteSpace($raw)) { return }
     try { $payload = $raw | ConvertFrom-Json } catch { return }
 

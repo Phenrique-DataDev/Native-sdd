@@ -1,15 +1,12 @@
 ﻿<#
 .SYNOPSIS
-    Hook PreToolUse (matcher "Bash") — dispatcher UNICO dos dois guards de seguranca.
+    Hook PreToolUse (matchers "Bash" e "PowerShell") — dispatcher UNICO dos dois guards de seguranca.
 
 .DESCRIPTION
     Roda secret-guard e destructive-guard no MESMO processo pwsh, em vez de um processo cada.
 
-    Por que existe: cada hook custa ~510ms, dos quais ~367ms (72%) sao startup do
-    `pwsh -NoProfile` -- pago antes de qualquer logica. Como os dois casam o mesmo matcher
-    ("Bash"), todo comando pagava DOIS startups para responder a mesma pergunta ("posso rodar
-    isto?"). Numa sessao real de 326 comandos Bash: 652 processos, ~5,5 min de wall-clock.
-    Consolidado: 326 processos, um unico startup por comando.
+    Por que existe: cada hook custa ~510ms, dos quais ~367ms sao startup do `pwsh -NoProfile`.
+    Como os dois casam os mesmos matchers, separados pagariam DOIS startups por comando.
 
     NAO funde os guards. secret-guard.ps1 e destructive-guard.ps1 seguem existindo intactos e
     continuam sendo a fonte da logica -- este arquivo so os dot-sourceia e os chama passando o
@@ -18,10 +15,10 @@
 
     Fail-safe: cada guard mantem o SEU, que sao OPOSTOS de proposito --
       - secret-guard      : erro ao verificar diff -> "ask" (assimetrico; consulta git)
-      - destructive-guard : erro -> silencio (nao consulta git/rede; o lado seguro e' nao atrapalhar)
+      - destructive-guard : erro -> silencio (o lado seguro e' nao atrapalhar)
     Por isso cada chamada tem try/catch PROPRIO: uma falha num guard nunca decide pelo outro.
-    Se este dispatcher falhar inteiro, o exit 0 sem saida = passthrough, e a managed policy (C3)
-    segue cobrindo o catastrofico -- mesma degradacao que ja existia quando um hook falhava.
+    Se este dispatcher falhar inteiro, o exit 0 sem saida = passthrough, e a managed policy
+    segue cobrindo o catastrofico.
 
     Decisao combinada: os dois podem pedir "ask" no mesmo comando (ex.: `rm -rf ~/x && cat .env`).
     Como o harness le UM JSON por hook, as razoes sao concatenadas num unico "ask" -- nenhuma
@@ -34,8 +31,8 @@
 Set-StrictMode -Version Latest
 
 # Os dois guards, na mesma pasta. Cada um tem guard de dot-source, entao nenhum auto-executa aqui.
-# Get-PropOrNull e New-HookDecisionJson existem nos dois e sao IDENTICAS (verificado) -- a segunda
-# definicao sobrescreve a primeira com o mesmo corpo, sem efeito observavel.
+# Get-PropOrNull e New-HookDecisionJson existem nos dois e sao IDENTICAS: a segunda definicao
+# sobrescreve a primeira sem efeito observavel.
 $script:GuardScripts = @('secret-guard.ps1', 'destructive-guard.ps1')
 foreach ($g in $script:GuardScripts) {
     $p = Join-Path $PSScriptRoot $g
@@ -74,7 +71,7 @@ function Invoke-BashGuards {
     try { [Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false) } catch { }
 
     # 1) stdin UMA vez -- a economia inteira desta consolidacao mora aqui.
-    try { $raw = [Console]::In.ReadToEnd() } catch { return }
+    try { $raw = [System.IO.StreamReader]::new([Console]::OpenStandardInput(), [System.Text.UTF8Encoding]::new($false)).ReadToEnd() } catch { return }
     if ([string]::IsNullOrWhiteSpace($raw)) { return }
     try { $payload = $raw | ConvertFrom-Json } catch { return }
 

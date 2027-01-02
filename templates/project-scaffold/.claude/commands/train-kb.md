@@ -125,7 +125,7 @@ Para cada onda: marque `status: running` no `.yaml` e invoque o subagente via **
 passando como contexto: o `.yaml` da onda, a [`kb-taxonomy.md`](../rules/kb-taxonomy.md) (**leia-a** —
 tem `paths:` e só carrega sozinha ao ler arquivo da KB; gravar entrada nova não a carrega), o
 contrato de escrita [`postures/kb-writing.md`](../postures/kb-writing.md) (**leia-o** — frontmatter
-obrigatório e orçamento de tamanho vivem lá, fora do always-on) e —
+obrigatório e proveniência vivem lá, fora do always-on) e —
 se `target_layer: tools` — a regra [`docs-first.md`](../rules/docs-first.md). Ondas
 independentes podem rodar em paralelo (várias chamadas `Agent` na mesma mensagem).
 

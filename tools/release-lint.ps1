@@ -19,15 +19,14 @@
        revisão. Cobrar a atual reprovaria todo commit dessa janela. O esquecimento é pego assim que a
        PRÓXIMA versão sobe. Preço aceito: uma release esquecida sozinha, sem sucessora, passa.
 
-    2. BASELINE `0.8.10` — abaixo dela o histórico é irregular POR CONSTRUÇÃO: o CHANGELOG documentou
+    2. BASELINE `0.8.10` — abaixo dela o histórico é irregular: o CHANGELOG documentou
        retroativamente versões que nunca existiram como release tagueada.
 
     NÃO cobre a direção inversa (tag sem entrada no CHANGELOG): é sinal mais fraco, porque tag a mais
     não quebra `git checkout`.
 
-    INERTE sem git (ou fora de um repositório): devolve zero achados. Não dá para afirmar que uma tag
-    falta quando não há como listar tags — e o scaffold distribuído roda o check em máquinas onde
-    isso vale. Nota honesta: usa as tags LOCAIS; um clone sem `git fetch --tags` pode acusar falso
+    INERTE sem git (ou fora de um repositório): devolve zero achados — não há como afirmar que uma
+    tag falta sem listar tags. Usa as tags LOCAIS; um clone sem `git fetch --tags` pode acusar falso
     positivo, e a Message diz isso.
 
     Shape canônico dos demais lints (New-*Finding / Get-*Findings / Format-* / Test-*Gate / Invoke-*).

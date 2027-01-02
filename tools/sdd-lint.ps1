@@ -6,14 +6,12 @@
 .DESCRIPTION
     O `/sdd-ship` (passo 3) MOVE os artefatos da feature para `archive/<FEATURE>/`. Relatório que fica
     para trás faz o `/status` mentir: feature encerrada aparece como *build em andamento*, com o "próximo
-    passo" sugerindo `/sdd-ship` de algo já shipado. Casca fina sobre a fonte única da detecção
-    (`Get-OrphanBuildReports`, em `status.ps1`), sem reimplementar o casamento de slug.
+    passo" sugerindo `/sdd-ship` de algo já shipado. Reusa `Get-OrphanBuildReports` (status.ps1).
 
     --- Mapa de cobertura ---
 
-    A seção `## Não exercitado` do BUILD_REPORT custa dezenas de tokens e é de onde a revisão parte: os
-    defeitos que ela achou nas medições estavam na superfície que o executor havia declarado como
-    não coberta.
+    A seção `## Não exercitado` do BUILD_REPORT custa pouco e é de onde a revisão parte: é na
+    superfície declarada como não coberta que os defeitos aparecem.
 
     Duas regras, porque colar o cabeçalho e deixar o placeholder do template embaixo é o modo de
     falha barato: `build-report-sem-mapa` (seção ausente) e `build-report-mapa-vazio` (seção sem

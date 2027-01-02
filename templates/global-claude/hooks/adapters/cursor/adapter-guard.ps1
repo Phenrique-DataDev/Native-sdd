@@ -34,7 +34,7 @@ function New-CursorFailSafeOutput {
 }
 
 function Invoke-CursorAdapter {
-    try { $raw = [Console]::In.ReadToEnd() } catch { Write-Output (New-CursorFailSafeOutput 'stdin ilegivel'); return }
+    try { $raw = [System.IO.StreamReader]::new([Console]::OpenStandardInput(), [System.Text.UTF8Encoding]::new($false)).ReadToEnd() } catch { Write-Output (New-CursorFailSafeOutput 'stdin ilegivel'); return }
     if ([string]::IsNullOrWhiteSpace($raw)) { return }   # sem payload: nada a traduzir
 
     try { $cursorPayload = $raw | ConvertFrom-Json }

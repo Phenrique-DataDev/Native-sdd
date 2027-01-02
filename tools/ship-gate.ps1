@@ -1,12 +1,10 @@
 ﻿<#
 .SYNOPSIS
     ship-gate — a pré-condição do /sdd-ship vira verificação: o BUILD_REPORT da feature está ✅, com o
-    mapa de cobertura preenchido, e os comandos de verificação do projeto passam AGORA
-    (SHIP_COM_PRECONDICAO_SO_EM_PROMPT, 2026-10-19).
+    mapa de cobertura preenchido, e os comandos de verificação do projeto passam AGORA.
 
 .DESCRIPTION
-    Antes, "BUILD_REPORT completo e verificado (status ✅)" era instrução em prompt: o agente que
-    afirmasse o ✅ seguia para o SHIPPED. Aqui ninguém afirma; o gate lê e roda.
+    Ninguém afirma o ✅: o gate lê e roda.
 
       - Get-BuildReportStatus : `**Geral:**` do relatório → complete / in-progress / blocked / unfilled.
       - Get-PendingCriteria   : AT/JH com ⏳ na tabela; reprova mesmo com o ✅ na linha Geral.
@@ -15,7 +13,7 @@
                                   `FZ` não.
       - Test-ShipReady        : junta as três provas e devolve { Ready; Failures; Warnings; Verifier }.
       - Move-FeatureToArchive : leva os documentos da feature para `archive/<FEATURE>/` e corrige os links
-                                relativos deles (SHIP_QUEBRA_LINKS, 2026-12-31).
+                                relativos deles.
 
     Reusa: `Get-CoverageMapFindings` (sdd-lint.ps1), `Get-VerificationCommand` e `Get-VerifierResult`
     (iterate.ps1, que traz verification.ps1). Compatível com PowerShell 7+.
@@ -115,7 +113,7 @@ function Test-ShipReady {
         $lines = @(Get-Content -LiteralPath $r -Encoding utf8 -ErrorAction SilentlyContinue)
         $status = Get-BuildReportStatus -Lines $lines
         if (-not @($lines | Where-Object { $_ -match '^\s*\*\*(Geral|Overall):\*\*' })) {
-            # Sem a linha, "status unfilled" não dizia o que o gate procura (NITS_UPDATE_E_SHIP_GATE).
+            # Diz na falha a linha que o gate procura, não só "status unfilled".
             $failures.Add("${name}: falta a linha ``**Geral:** ✅ COMPLETE`` (o gate lê ``**Geral:**`` ou ``**Overall:**`` no início da linha)")
         }
         elseif ($status -ne 'complete') { $failures.Add("${name}: status $status, não ✅ COMPLETE") }
@@ -131,7 +129,7 @@ function Test-ShipReady {
     if (-not $SkipVerification) {
         $cmd = Get-VerificationCommand -Root $Root
         if (-not $cmd) {
-            # Lint declarado sem teste roda assim mesmo: antes o vermelho dele passava como "não rodou".
+            # Lint declarado sem teste roda assim mesmo: vermelho não pode passar como "não rodou".
             $lint = (Get-ProjectVerification -Root $Root).Lint
             $ran = if ($lint) { 'só o lint rodou' } else { 'a verificação não rodou' }
             $warnings.Add("sem teste declarado em `"## Verificação`" do project-context.md: $ran")
@@ -144,8 +142,8 @@ function Test-ShipReady {
             }
         }
         if ($cmd) {
-            # Comando em texto puro, uma célula por critério (antes: base64 do -EncodedCommand, e o
-            # mesmo exit para LintClean e TestsGreen; SHIP_GATE_DESCARTA_SAIDA_DA_VERIFICACAO).
+            # Comando em texto puro (não -EncodedCommand), uma célula por critério: exits separados para
+            # LintClean e TestsGreen, e a saída aparece.
             $steps = @($cmd.Steps)
             $verifier = (@($steps | ForEach-Object { [string]$_.Command }) -join ' && ')
             $push = Push-Location -LiteralPath $Root -PassThru

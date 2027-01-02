@@ -1,12 +1,13 @@
 #!/usr/bin/env bash
-# Fonte UNICA (shell) dos detectores destrutivos — espelho fiel de lib/destructive-patterns.ps1 (J5).
+# Fonte UNICA (shell) dos detectores destrutivos — espelho fiel de lib/destructive-patterns.ps1.
 #
-# So define funcoes (sem efeitos colaterais ao sourced; sem prompts, sem I/O, sem git/rede).
+# So define funcoes (sem efeitos colaterais ao sourced; sem prompts, sem rede;
+# o unico I/O e' `git status`, so leitura).
 # Postura ask (educar, nao barrar): na duvida, pass. Paridade .ps1==.sh por destructive-guard.Tests.ps1;
 # sob userland BSD (macOS) por tools/tests/secret-guard-sh.Tests.ps1.
 #
-# PORTABILIDADE (macOS: bash 3.2): nada de `local -` (bash >= 4.4). O sed e o grep BSD do macOS 15
-# segmentam por `\n` e aceitam `\b` em -E como o GNU (medido no runner macos-15, 2026-09-10).
+# PORTABILIDADE (macOS: bash 3.2): nada de `local -` (bash >= 4.4). O sed e o grep BSD do macOS
+# segmentam por `\n` e aceitam `\b` em -E como o GNU.
 
 # PURA: divide o comando em segmentos por separadores de shell (1 por linha). Espelha Split-CommandSegment.
 split_command_segment() {
@@ -214,7 +215,7 @@ _guard_redirect_bare() {
   [[ ${1-} =~ ^([0-9]*[\<\>]{1,2}|\&\>{1,2})$ ]]
 }
 
-# --- GUARD_RM_ESCOPO: contexto por parametro (cwd/temp/home/TEMP-TMP-TMPDIR), lib continua pura ---
+# --- Contexto por parametro (cwd/temp/home/TEMP-TMP-TMPDIR); a lib continua pura ---
 # Os globais abaixo sao o "parametro" (bash 3.2 nao tem array associativo nem passa estrutura):
 # _destructive_decision os preenche a partir dos argumentos; ninguem mais escreve neles.
 #   GUARD_ROOTS    raizes seguras normalizadas, 1 por linha (guard_safe_roots)
@@ -249,7 +250,7 @@ _guard_lower() {
   _GL="$out"
 }
 
-# PURA: normaliza caminho (D7). Espelha ConvertTo-GuardPath. Resultado em _GP.
+# PURA: normaliza caminho. Espelha ConvertTo-GuardPath. Resultado em _GP.
 guard_norm_path() {
   local p="${1-}" re_msys='^/([A-Za-z])(/|$)' re_drv='^([a-z]):'
   p="${p//\"/}"; p="${p//\'/}"; p="${p//\\//}"
@@ -277,7 +278,7 @@ guard_path_key() {
   esac
 }
 
-# PURA: raizes seguras (D8). $1=cwd $2=home $3..=temps. Espelha Get-SafeRoot. Preenche GUARD_ROOTS.
+# PURA: raizes seguras. $1=cwd $2=home $3..=temps. Espelha Get-SafeRoot. Preenche GUARD_ROOTS.
 guard_safe_roots() {
   local cwd="${1-}" home="${2-}" c r k hk=""
   shift 2 2>/dev/null || shift $#
@@ -343,7 +344,7 @@ guard_safe_var_suffix() {
 }
 
 # PURA: o token e' UMA variavel pura (`$X`, `"$X"`, `${X}`) fora das que apontam p/ diretorio conhecido?
-# Espelha Get-PureVarName (GUARD_MENOS_PEDIDOS). Seta _GPV com o nome; retorna 0 se for pura.
+# Espelha Get-PureVarName. Seta _GPV com o nome; retorna 0 se for pura.
 guard_pure_var() {
   local t="${1-}" n lc re1='^\$\{([A-Za-z_][A-Za-z0-9_]*)\}$' re2='^\$([A-Za-z_][A-Za-z0-9_]*)$'
   t="${t//\"/}"; t="${t//\'/}"
@@ -405,7 +406,7 @@ is_risky_target() {
   return 1               # relativo-sob-cwd: ./build, build, node_modules, dist
 }
 
-# PURA: `$(mktemp -d)` / `$(mktemp -d -t NOME)` exatos (D6). Espelha Test-IsMktempTemp.
+# PURA: `$(mktemp -d)` / `$(mktemp -d -t NOME)` exatos. Espelha Test-IsMktempTemp.
 guard_is_mktemp() {
   local v="${1-}" re='^\$\(mktemp -d( -t [A-Za-z0-9._-]+)?\)$'
   v="${v#"${v%%[![:space:]]*}"}"; v="${v%"${v##*[![:space:]]}"}"
@@ -413,7 +414,7 @@ guard_is_mktemp() {
   [[ $v =~ $re ]]
 }
 
-# PURA: segmento e' UMA atribuicao limpa? (D4) Seta ASG_NAME/ASG_RAW. Espelha Get-LiteralAssignment.
+# PURA: segmento e' UMA atribuicao limpa? Seta ASG_NAME/ASG_RAW. Espelha Get-LiteralAssignment.
 guard_literal_assignment() {
   local seg="${1-}" re='^[[:space:]]*(export[[:space:]]+)?([A-Za-z_][A-Za-z0-9_]*)=(.*)$' raw q=0
   [[ $seg =~ $re ]] || return 1
@@ -472,7 +473,7 @@ guard_poisoned_names() {
     case "$line" in '#HD '*) continue ;; esac
     qs="${qs}${line}${GUARD_NL}"
   done <<< "$cmd"
-  # `\"` / `\'` / `\` fora de aspas simples: o proximo caractere e' LITERAL (GUARD_MENOS_PEDIDOS).
+  # `\"` / `\'` / `\` fora de aspas simples: o proximo caractere e' LITERAL.
   # Por isso a contra-barra tambem sobrevive ao tr; o `esc` zera a cada linha, como no .ps1.
   case "$qs" in *[\"\']*) qs="$(printf '%s' "$qs" | tr -cd "\"'\\\\\n")" ;; *) qs="" ;; esac   # sem aspa, nada abre
   i=0
@@ -518,11 +519,11 @@ _guard_is_poisoned() {
   return 1
 }
 
-# PURA: troca $X/${X} pelo valor conhecido (D3/D5). Espelha Expand-GuardVariable. Resultado em _GE.
+# PURA: troca $X/${X} pelo valor conhecido. Espelha Expand-GuardVariable. Resultado em _GE.
 guard_expand() {
   local rest="${1-}" out="" m name pre rep re='\$(\{[A-Za-z_][A-Za-z0-9_]*\}|[A-Za-z_][A-Za-z0-9_]*)'
   if [[ $rest != *'$'* ]] || [ "$GUARD_POISON" = '*' ]; then _GE="$rest"; return 0; fi
-  # PID/aleatorio so acrescentam digitos (DESTRUCTIVE_GUARD_AFROUXA). Espelha o Replace do .ps1.
+  # PID/aleatorio so acrescentam digitos. Espelha o Replace do .ps1.
   local re_pid='^(.*)\$(RANDOM|BASHPID|PPID)([^A-Za-z0-9_].*)?$'
   rest="${rest//\$\$/0}"; rest="${rest//\$\{RANDOM\}/0}"; rest="${rest//\$\{BASHPID\}/0}"; rest="${rest//\$\{PPID\}/0}"
   while [[ $rest =~ $re_pid ]]; do rest="${BASH_REMATCH[1]}0${BASH_REMATCH[3]}"; done
@@ -557,7 +558,7 @@ _guard_set_var() {
   GUARD_VARS="${new}${name}${GUARD_TAB}${val}${GUARD_NL}"
 }
 
-# PURA: o segmento e' um `git` que apaga trabalho nao-commitado (working-tree/stash)? Espelha Test-IsDestructiveGit (J6).
+# PURA: o segmento e' um `git` que apaga trabalho nao-commitado (working-tree/stash)? Espelha Test-IsDestructiveGit.
 # $2=1: ha comando interno. O `-fd"` que fecha a string dele ja foi decidido na pasta certa, e aqui nao conta.
 is_destructive_git() {
   local seg="${1-}" tok sub="" stage=0 skipval=0
@@ -610,7 +611,7 @@ is_destructive_git() {
 }
 
 # PURA: `git worktree remove` com --force -> 0 e o alvo em _GW ('' = ilegivel). Espelha Get-ForcedWorktreeTarget.
-# Sem --force o proprio git recusa worktree com mudanca; com ele, o nao-commitado some (2026-12-24).
+# Sem --force o proprio git recusa worktree com mudanca; com ele, o nao-commitado some.
 guard_forced_worktree() {
   local tok args force=1 alvo="" re_f='^(--force|-f+)$' re_q="[\"'\$\`~*?{]"
   local re='(^|[[:space:]])git([[:space:]]+(-[Cc]|--git-dir|--work-tree|--namespace|--config-env)[[:space:]]+[^[:space:]]+|[[:space:]]+-[^[:space:]]+)*[[:space:]]+worktree[[:space:]]+remove[[:space:]]+(.+)$'
@@ -666,7 +667,7 @@ is_risky_chmod() {
 }
 
 # PURA: `git checkout`/`switch` que descarta o working tree por FLAG (`-f`, `--force`,
-# `--discard-changes`)? Espelha Test-IsForcedGit (GUARD_EQUIVALENTES_DESTRUTIVOS).
+# `--discard-changes`)? Espelha Test-IsForcedGit.
 is_forced_git() {
   local tok args forced=1 ddash=0 re_f='^(--force|--discard-changes|-[qldm]?f[A-Za-z]*)$'
   local re='(^|[[:space:]])git([[:space:]]+(-[Cc]|--git-dir|--work-tree|--namespace|--config-env)[[:space:]]+[^[:space:]]+|[[:space:]]+-[^[:space:]]+)*[[:space:]]+(checkout|switch)[[:space:]]+(.+)$'
@@ -682,7 +683,7 @@ is_forced_git() {
 }
 
 # PURA: `chmod` recursivo com modo IGUAL a 777/666/000 em outra grafia (`0777`, `ugo+rwx`, `a=rw`)?
-# Espelha Test-IsEquivalentChmod (GUARD_EQUIVALENTES_DESTRUTIVOS).
+# Espelha Test-IsEquivalentChmod.
 is_equivalent_chmod() {
   local tok args rec=0 mode="" who op perm re='(^|[[:space:]])chmod[[:space:]]+(.+)$'
   local re_r='^(--recursive|-[A-Za-z]*R[A-Za-z]*)$' re_o='^0*(777|666|0)$' re_s='^([ugoa]+)([-+=])([rwx]*)$'
@@ -753,17 +754,17 @@ runs_string_as_code() {
   [[ $c != *[![:space:]]* ]] && return 1
   guard_grep_i "$c" '(^|[[:space:];&|(])(eval|source)[[:space:]]' && return 0
   guard_grep_i "$c" '\b(sh|bash|zsh|ksh|dash|pwsh|powershell|python[0-9.]*|node|perl|ruby)\b[^|;&]*[[:space:]]-(c|command|e|ne|pe)\b' && return 0
-  # `run.sh <<'EOF'` escreve um ARQUIVO .sh, nao executa um shell (GUARD_MENOS_PEDIDOS): `.`/`-`/alnum antes nao conta.
+  # `run.sh <<'EOF'` escreve um ARQUIVO .sh, nao executa um shell: `.`/`-`/alnum antes nao conta.
   guard_grep_i "$c" '(^|[^[:alnum:]_.-])(sh|bash|zsh|ksh|dash|pwsh|powershell)[[:space:]]*<<' && return 0
   guard_grep_i "$c" "\b(iex|invoke-expression)([[:space:]]*[(\"\`\$]|[[:space:]]+')" && return 0
   # Corpo de heredoc ENTREGUE a um shell por pipe (`cat <<EOF | bash`) ou a outra maquina (`ssh h <<EOF`)
-  # tambem executa (GUARD_MENOS_PEDIDOS). Espelha os dois ultimos -match do .ps1.
+  # tambem executa. Espelha os dois ultimos -match do .ps1.
   guard_pipes_to_shell "$c" && return 0
   guard_grep_i "$c" '(^|[^[:alnum:]_.-])(ssh|wsl)([^<]*)<<' && return 0
   return 1
 }
 
-# PURA: o comando sem o CORPO dos heredocs -> _GH. Espelha Remove-GuardHeredocBody (GUARD_MENOS_PEDIDOS).
+# PURA: o comando sem o CORPO dos heredocs -> _GH. Espelha Remove-GuardHeredocBody.
 # Aspas ficam (o alvo do `rm` mora nelas). So vale quando nada executa o corpo como codigo.
 # Remove corpo, terminador E o operador `<<TAG` da abertura (operador orfao cegaria a 2a passada).
 remove_heredoc_bodies() {
@@ -846,7 +847,7 @@ remove_quoted_text() {
 
 # PURA: o comando baixa um script e o executa direto no shell? Espelha Test-IsDownloadToShell.
 # Interpretador com script INLINE (`python -c`, `node -e`, `perl -ne`, `python -m`) le o download
-# como DADO, nao o executa (DESTRUCTIVE_GUARD_AFROUXA, 2026-10-17). Shell sempre pede.
+# como DADO, nao o executa. Shell sempre pede.
 is_download_to_shell() {
   # O grep le linha a linha: junta o que o shell continua na de baixo (`\` ou `|` no fim).
   local m it fl v="${1-}" fim="\\$GUARD_NL"
@@ -951,7 +952,7 @@ _guard_strip_private() {
 }
 
 # PURA: apagar isto e' estrago CONFIRMADO? So com GUARD_CONFIRMED_ONLY=1 (bypassPermissions/auto), e so
-# para alvo que ja deu "arriscado". Espelha Test-IsCriticalTarget (GUARD_IGNORA_O_MODO): raiz, 1o nivel,
+# para alvo que ja deu "arriscado". Espelha Test-IsCriticalTarget: raiz, 1o nivel,
 # home e filho direto, pasta de sistema, a cwd ou acima, `$X/` e `$X/*`. Le GUARD_CTX_CWD/GUARD_CTX_HOME.
 guard_is_critical_target() {
   local t="${1-}" b n k h
@@ -1004,7 +1005,7 @@ guard_is_critical_target() {
 _guard_asks_for() { [ "${GUARD_CONFIRMED_ONLY:-0}" != 1 ] || guard_is_critical_target "$1"; }
 
 # PURA: os corpos de `bash -c "..."`/`eval '...'` em GUARD_BODIES, cada um com o que veio antes. Espelha
-# Get-GuardShellCBody (GUARD_CEGO_EM_SHELL_C, 2026-12-24): a aspa colada (`"rm`) escondia o comando.
+# Get-GuardShellCBody: a aspa colada (`"rm`) escondia o comando.
 # `\` + quebra de linha tambem separa palavra: `bash \`, `  -c "rm -rf /etc"` na linha de baixo.
 _GUARD_ESP="([[:space:]]|\\\\$GUARD_NL)"
 _GUARD_SHELL_C='((^|[[:space:];&|(/\])((ba|z|k|da)?sh|[Pp]wsh|[Pp]ower[Ss]hell)(\.exe)?('"$_GUARD_ESP"'+-[^[:space:]]+([[:space:]]+[^-[:space:]\][^[:space:]]*)?)*'"$_GUARD_ESP"'+-[A-Za-z]*[cC]([oO][mM][mM][aA][nN][dD])?'"$_GUARD_ESP"'*|(^|[[:space:];&|(])eval'"$_GUARD_ESP"'+)[$]?'
@@ -1070,7 +1071,7 @@ guard_split_export() {
 }
 
 # PURA: comando -> decisao. Echoa o motivo (stdout) e retorna 0 p/ ASK, 1 p/ pass. Espelha Get-DestructiveDecision.
-# Contexto OPCIONAL (GUARD_RM_ESCOPO, D1): $2=cwd $3=home $4=TEMP/TMP/TMPDIR do hook (NOME<TAB>valor
+# Contexto OPCIONAL: $2=cwd $3=home $4=TEMP/TMP/TMPDIR do hook (NOME<TAB>valor
 # por linha) $5..=temps. Sem contexto, nenhuma raiz segura: todo absoluto e' `ask`.
 # noglob so' durante a decisao: impede que `*` nos loops `for tok in $seg` expanda p/ arquivos do cwd.
 # Salva/restaura na mao — `local -` e' bash >= 4.4, e o macOS traz 3.2.
@@ -1094,7 +1095,7 @@ _destructive_decision() {
   [[ $cmd != *[![:space:]]* ]] && return 1
   local re_shc="${_GUARD_SHELL_C}[\"']"
   local dlview="$cmd" codigo=0 base="$cmd"
-  # GUARD_MENOS_PEDIDOS: `eval `/`source ` em PROSA (heredoc, commit message) nao e' codigo: confirma no
+  # `eval `/`source ` em PROSA (heredoc, commit message) nao e' codigo: confirma no
   # texto SEM aspas/heredoc. O que de fato executa (`bash -c "..."`, `bash <<EOF`, `iex "..."`) segue visivel.
   remove_quoted_text "$cmd"
   # O `-c` tem de sobrar no texto SEM aspas/heredoc: ali ele e' comando, e nao citacao.
@@ -1142,14 +1143,14 @@ _destructive_decision() {
   [[ $dlview =~ $re_wt ]] && wtremove=1
   # Variavel so importa para alvo de `rm`: sem `$` ou sem `rm`, nada disso muda a decisao (e o
   # heredoc marcado nao muda a deteccao de rm/git/chmod) -- pula o trabalho caro.
-  # cd/git so pagam a analise com git destrutivo possivel (+150-250 ms medido). Espelha o $need do .ps1.
+  # cd/git so pagam a analise com git destrutivo possivel (+150-250 ms). Espelha o $need do .ps1.
   if [[ $base == *'$'* ]] && { [ "$equiv" -eq 1 ] || [ "$alt" -eq 1 ] || [[ $base =~ $re_rm ]] || { [[ $base =~ $re_git ]] && [[ $base =~ $re_gsub ]]; }; }; then
     need=1
     guard_analysis_text "$base"; guard_split_export; analise="$_GA"
     guard_poisoned_names "$analise"
   fi
   while IFS= read -r seg; do
-    # Atribuicao limpa ANTES do rm: registra o valor (a ultima vence — D4/D5).
+    # Atribuicao limpa ANTES do rm: registra o valor (a ultima vence).
     if [ "$need" -eq 1 ] && guard_literal_assignment "$seg"; then
       v="$GUARD_UNK"
       if guard_is_mktemp "$ASG_RAW"; then
@@ -1183,10 +1184,10 @@ _destructive_decision() {
       while IFS= read -r t; do
         [ -n "$t" ] || continue
         guard_expand "$t"; r="$_GE"
-        # GUARD_MENOS_PEDIDOS: `rm -rf "$X"` com X que o comando nunca define (env/argumento) passa.
+        # `rm -rf "$X"` com X que o comando nunca define (env/argumento) passa.
         if guard_pure_var "$r" && ! guard_name_defined "$analise" "$_GPV"; then continue; fi
         if is_risky_target "$r" && _guard_asks_for "$r"; then
-          # D11: mostra o que sera apagado de fato quando houve substituicao.
+          # Mostra o que sera apagado de fato quando houve substituicao.
           if [ "$r" != "$t" ]; then t="$t (= $r)"; fi
           names="${names:+$names, }$t"
         fi

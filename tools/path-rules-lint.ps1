@@ -7,11 +7,9 @@
     Funcoes PURAS (texto + listas, sem tocar disco) + um I/O fino. Mesmo molde do
     tools/rules-list-lint.ps1.
 
-    POR QUE EXISTE (REGRA_DE_AREA_SEM_DESTINO, 2026-09-25): rule com `paths:` e' condicional -- o
-    harness so' a injeta quando o modelo LE um arquivo que casa o glob. Medido na mesma data, com
-    rule inflada e salto de tokens (o autorrelato do modelo errou 2 de 3 injecoes): Read relativo e
-    absoluto 4/4, subagente que le o arquivo casado 6/6; Write de arquivo novo, Glob, Grep e `cat`
-    via Bash 0/2 cada. Duas consequencias viram achado aqui:
+    POR QUE EXISTE: rule com `paths:` e' condicional -- o harness so' a injeta quando o modelo LE um
+    arquivo que casa o glob (subagente inclusive). Write de arquivo novo, Glob, Grep e `cat` via Bash
+    nao disparam (medido). Duas consequencias viram achado aqui:
 
       - Glob que nao casa nada e' rule que NUNCA carrega -- e ninguem ve, porque rule ausente nao
         da erro. Erro de digitacao no glob tem exatamente esse efeito.
@@ -274,7 +272,9 @@ function Invoke-PathRulesLint {
     param([Parameter(Mandatory)][string]$Root)
     $rules = @(Get-PathRuleInventory -RulesDir (Join-Path $Root '.claude/rules'))
     if ($rules.Count -eq 0) { return $null }
-    $agents = Join-Path $Root 'AGENTS.md'
+    # Projeto que já tinha CLAUDE.md/AGENTS.md: a lista mora na rule do contrato.
+    $agents = Join-Path $Root '.claude/rules/native-sdd.md'
+    if (-not (Test-Path -LiteralPath $agents -PathType Leaf)) { $agents = Join-Path $Root 'AGENTS.md' }
     $txt = if (Test-Path -LiteralPath $agents -PathType Leaf) { Get-Content -LiteralPath $agents -Raw } else { '' }
     return @(Get-PathRuleFindings -Rules $rules -Files @(Get-ProjectRelativeFile -Root $Root) -AgentsText $txt)
 }

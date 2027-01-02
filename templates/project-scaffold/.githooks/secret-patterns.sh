@@ -24,7 +24,7 @@ _SECRET_PATTERNS_HIGH=(
   "Stripe secret key|||\b[sr]k_live_[A-Za-z0-9]{16,}\b"
   "OpenAI/Anthropic key|||\bsk-(ant-)?[A-Za-z0-9_-]{20,}\b"
   "Azure storage key|||\bAccountKey=[A-Za-z0-9+/]{40,}={0,2}"
-  "GitLab token|||\bgl(pat|dt|rt|ptt|agent|oas|soat)-[0-9A-Za-z_-]{20,}"
+  "GitLab token|||\bgl((pat|dt|rt|ptt|agent|oas|soat|cbt|ffct|ft)-[0-9A-Za-z_-]{20,}|imt-[0-9A-Za-z_-]{25}([^0-9A-Za-z_-]|$))"
   "npm token|||\bnpm_[A-Za-z0-9]{36}\b"
   "PyPI token|||\bpypi-AgE[A-Za-z0-9_-]{50,}"
   "SendGrid key|||\bSG\.[A-Za-z0-9_-]{22}\.[A-Za-z0-9_-]{43}"
@@ -39,6 +39,33 @@ _SECRET_PATTERNS_HIGH=(
   "Slack app token|||\bxapp-[0-9]-[A-Z0-9]+-[0-9]+-[A-Za-z0-9]{20,}"
   "Telegram bot token|||\b[0-9]{8,10}:AA[A-Za-z0-9_-]{33}"
   "Slack/Discord webhook|||\b(hooks\.slack\.com/(services|workflows|triggers)/[A-Za-z0-9+/]{43,}|discord(app)?\.com/api/webhooks/[0-9]{17,20}/[A-Za-z0-9_-]{60,})"
+  "Shopify token|||\bshp(at|ca|pa|ss)_[a-fA-F0-9]{32}\b"
+  "Square token|||\bsq0(atp|csp)-[A-Za-z0-9_-]{22,}"
+  "Atlassian token|||\bAT(ATT3[A-Za-z0-9_=-]{186}|CTT3xFfG[A-Za-z0-9+/=_-]{60,})"
+  "Notion token|||\bntn_[0-9]{11}[A-Za-z0-9]{35}\b"
+  "Linear API key|||\blin_api_[A-Za-z0-9]{40}\b"
+  "Postman API key|||\bPMAK-[a-f0-9]{24}-[a-f0-9]{34}\b"
+  "Figma token|||\bfigd_[A-Za-z0-9_-]{38,}"
+  "Sentry token|||\bsntry(s_eyJ[A-Za-z0-9+/]{40,}={0,2}_[A-Za-z0-9+/]{43}|u_[a-f0-9]{64}\b)"
+  "Grafana token|||\bgl(sa_[A-Za-z0-9]{32}_[A-Fa-f0-9]{8}\b|c_[A-Za-z0-9+/]{32,})"
+  "New Relic user key|||\bNRAK-[A-Z0-9]{27}\b"
+  "Docker Hub token|||\bdckr_(pat_[A-Za-z0-9_-]{27}|oat_[A-Za-z0-9_-]{32})"
+  "RubyGems key|||\brubygems_[a-f0-9]{48}\b"
+  "Cloudflare token|||\b(cf([ua]t|k)_[A-Za-z0-9]{40}[a-f0-9]{8}|v1\.0-[a-f0-9]{24}-[a-f0-9]{146})\b"
+  "Vercel token|||\bvc[piak]_[A-Za-z0-9_-]{56}([^A-Za-z0-9_-]|$)"
+  "Heroku key|||\bHRKU-AA[A-Za-z0-9_-]{58}"
+  "Fly.io token|||\b(fo1_[A-Za-z0-9_-]{43}|fm(1[ar]|2)_[A-Za-z0-9+/]{100,})"
+  "Tailscale key|||\btskey-([a-z]+-)?[A-Za-z0-9]{6,}-[A-Za-z0-9]{20,}"
+  "Brevo key|||\bxkeysib-[a-f0-9]{64}-[A-Za-z0-9]{16}\b"
+  "Pulumi token|||\bpul-[a-f0-9]{40}\b"
+  "Doppler token|||\bdp\.(pt|ct|sa|scim|audit|st(\.[a-z0-9_-]{2,35})?)\.[A-Za-z0-9]{40,44}\b"
+  "PlanetScale credential|||\bpscale_(tkn|oauth|pw)_[A-Za-z0-9_=.-]{32,}"
+  "Neon API key|||\bnapi_[A-Za-z0-9]{64}\b"
+  "Azure AD client secret|||[A-Za-z0-9_~.]{3}[0-9]Q~[A-Za-z0-9_~.-]{31,}"
+  "AWS Bedrock key|||\bABSK[A-Za-z0-9+/]{109,}={0,2}"
+  "Perplexity/Replicate key|||\b(pplx-[A-Za-z0-9]{48}\b|r8_[A-Za-z0-9_-]{37}([^A-Za-z0-9_-]|$))"
+  "1Password service token|||\bops_eyJ[A-Za-z0-9+/]{200,}"
+  "age secret key|||\bAGE-SECRET-KEY-1[A-Z0-9]{58}\b"
   "DB conn string w/ password|||\b(postgres(ql)?|mysql|mariadb|mongodb|rediss?|amqps?|clickhouses?|snowflake|mssql)([+][a-z0-9_]+)?://[^:@/[:space:]]*:(%[0-9A-Fa-f]{2}|[^@/[:space:]%\${<*#])[^@/[:space:]]*@"
 )
 
@@ -54,7 +81,15 @@ mask_sample() {
 }
 
 # PURA: o path aponta p/ um arquivo de segredo (env/chave)? Espelha Test-IsSecretFilePath.
+# Sem diferenca de caixa, como no .ps1: .ENV e chave.PEM sao o mesmo arquivo no Windows e no macOS.
 is_secret_file_path() {
+  local rc=0 ligado=1
+  shopt -q nocasematch || { ligado=0; shopt -s nocasematch; }
+  _is_secret_file_path "${1-}" || rc=1
+  [ "$ligado" -eq 1 ] || shopt -u nocasematch
+  return "$rc"
+}
+_is_secret_file_path() {
   # So' builtins, sem subprocesso: o secret-scan.sh chama isto por arquivo staged, e com printf|sed e
   # printf|grep um commit de 500 sprites levava 5,6 s no Linux (medido 2026-12-23).
   local p="${1-}"

@@ -41,8 +41,7 @@ function Build-AgentMap {
     param(
         [Parameter(Mandatory)][AllowEmptyCollection()][object[]]$Agents,
         [Parameter(Mandatory)][AllowEmptyCollection()][string[]]$Commands,
-        # Arestas peer connects_to (nome do agente -> nomes de destino). Opcional: vazio = sem
-        # arestas (retrocompat). Renderiza o "mapa de ligação" (H3) só entre nós existentes.
+        # Arestas peer connects_to (nome do agente -> destinos), só entre nós existentes. Opcional.
         [Parameter()][hashtable]$Connections = @{}
     )
 
@@ -54,9 +53,8 @@ function Build-AgentMap {
     [void]$sb.Append("# Mapa de agentes`n`n")
     [void]$sb.Append("> ⚠️ **Gerado por `/sync-context` — não editar à mão.** Rode `/sync-context` para atualizar.`n`n")
     [void]$sb.Append("## Grafo`n`n")
-    # Os slash commands NÃO entram no grafo: são ~30 nós sem nenhuma aresta, e o GitHub os
-    # enfileirava lado a lado (7052 px numa coluna de 1006 px, escala 0,14, medido em 2026-12-10;
-    # features/medicoes/mermaid-legivel/). Eles saem em texto, na seção "Slash commands" abaixo.
+    # Os slash commands NÃO entram no grafo: ~30 nós sem aresta, e o GitHub os enfileira lado a lado
+    # (7052 px numa coluna de 1006 px, ilegível). Saem em texto, na seção "Slash commands" abaixo.
     # accTitle/accDescr são sintaxe padrão do Mermaid: viram <title>/<desc> do SVG.
     [void]$sb.Append('```mermaid' + "`n")
     [void]$sb.Append("graph TD`n")
@@ -85,8 +83,7 @@ function Build-AgentMap {
     [void]$sb.Append("`n    lead --> CORE`n")
     if ($dom.Count -gt 0) { [void]$sb.Append("    lead --> DOM`n") }
 
-    # Arestas connects_to (peer) entre agentes — o "mapa de ligação" (H3). Só quando há relações
-    # informadas e ambos os nós existem no grafo. Determinístico (chaves/alvos ordenados).
+    # Arestas connects_to entre agentes; só quando há relações e ambos os nós existem. Determinístico.
     $validNames = @(@($core) + @($dom) | ForEach-Object { $_.Name })
     $edgeLines  = [System.Collections.Generic.List[string]]::new()
     foreach ($from in @($Connections.Keys | Sort-Object)) {
@@ -163,9 +160,8 @@ function Get-DocTitle {
     [CmdletBinding()]
     param([Parameter(Mandatory)][string]$Path)
 
-    # Leitor explícito, fechado no finally. `foreach` sobre `[IO.File]::ReadLines` com `return` no meio
-    # NÃO descarta o enumerador: o arquivo ficava aberto até o GC, e o 2º `Invoke-Resync -Write` na
-    # mesma sessão falhava ao regravar o `docs/_index.md` (que tem H1 na 1ª linha).
+    # Leitor explícito, fechado no finally: `foreach` sobre `[IO.File]::ReadLines` com `return` no meio
+    # não descarta o enumerador, e o arquivo aberto impede regravá-lo na mesma sessão.
     $reader = [System.IO.StreamReader]::new($Path)
     try {
         while ($null -ne ($line = $reader.ReadLine())) {
@@ -249,8 +245,7 @@ function Get-ArchiveSummary {
         [int]$MaxLength = 220
     )
 
-    # Texto entre o título e o Resumo (citação, aviso) virava a linha do catálogo
-    # (CATALOGO_RESUMO_ERRADO, 2026-12-31).
+    # Texto entre o título e o Resumo (citação, aviso) não pode virar a linha do catálogo.
     $lines = [System.IO.File]::ReadAllLines($Path)
     $body = @(); $inside = $false; $fence = $false
     foreach ($l in $lines) {
@@ -281,8 +276,8 @@ function Get-FirstParagraph {
     $seenH1 = $false
     # O parágrafo inteiro, não a 1ª linha física: o Resumo pede 2–3 frases e o agente quebra a linha.
     $para = [System.Collections.Generic.List[string]]::new()
-    # Parágrafo que termina em ":" costuma abrir uma lista (ARCHIVE_SUMMARY_CORTA_ANTES_DA_LISTA,
-    # 2026-12-19): a linha em branco antes dela não encerra o resumo, e os itens entram nele.
+    # Parágrafo que termina em ":" costuma abrir uma lista: a linha em branco antes dela não encerra o
+    # resumo, e os itens entram nele.
     $items = [System.Collections.Generic.List[string]]::new()
     $listMode = $false
     foreach ($line in $Lines) {

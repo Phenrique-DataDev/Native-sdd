@@ -33,7 +33,7 @@ paths:
 ## Antes de ESCREVER na KB — leia o contrato
 
 Tudo acima serve para **ler** a KB e **rotear** conhecimento. Para **criar ou editar** uma entrada há
-um contrato adicional (frontmatter obrigatório, proveniência, orçamento de tamanho, povoamento por
+um contrato adicional (frontmatter obrigatório, proveniência, povoamento por
 ondas) que **não é always-on**: **leia** `.claude/postures/kb-writing.md` (ferramenta `Read`) antes de
 escrever. Os commands que escrevem na KB (`/train-kb`, `/learn`, `/reflect`) já o carregam.
 

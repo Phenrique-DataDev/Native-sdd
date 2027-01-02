@@ -12,28 +12,38 @@ Transformar o pedido em **requisitos verificáveis**.
 - Leia `docs/combinados.md`, se existir (seção *Todo pedido que muda código* do `workflow-sdd.md`). As linhas que
   atingem esta feature entram como AT; se o pedido contraria uma delas, pergunte qual vale.
 - **Quem já usa o dado.** Feature que cria ou muda registro, valor ou cadastro atinge o que já existe em volta.
-  Procure no código e na documentação o que hoje soma, lista, exporta, junta, cancela ou apaga esse tipo de
-  coisa e decida cada caso pelo que o projeto já diz dele ("o total é tudo o que foi cobrado" inclui a cobrança
-  nova): o que muda vira AT; o que fica igual vai para Out of Scope, com a frase ou o arquivo que sustenta. Só
-  vira pergunta o que o projeto não responde.
+  Procure no código e na documentação o que hoje soma, lista, busca, avisa, exporta, junta, cancela, inativa ou apaga
+  esse tipo de coisa, começando pelo nome de um registro parecido, e decida cada caso pelo que o projeto já diz dele
+  ("o total é tudo o que foi cobrado" inclui a cobrança nova): o que muda vira AT; o que fica igual vai para Out of
+  Scope, com a frase ou o arquivo que sustenta. Só vira pergunta o que o projeto não responde.
 - **O que já existe.** Em funcionalidade nova, procure no projeto, na plataforma e nas ferramentas já em uso o que
   resolve o problema, mesmo que em parte, e escreva no DEFINE o que é e por que não basta. Não basta, ou não achou
   nada: siga, sem pergunta. **Basta:** diga antes de escrever o DEFINE e recomende não fazer (seção *Gate*).
 - **O que o pedido não decide.** Para cada regra do pedido, procure a situação que o sistema aceita e ela não
-  resolve: o valor no limite, a entrada que falta, o mesmo registro lançado duas vezes, duas regras valendo ao
-  mesmo tempo, o que muda depois de gravado. Busque a resposta no pedido, no código e na documentação. O que
-  seguir aberto e mudar valor, permissão ou dado gravado vira pergunta: todas numa rodada só, em lista numerada,
-  cada uma com a sua recomendação. Não corte a lista para caber no `AskUserQuestion`, que aceita poucas por vez. O
-  resto você decide e registra em *Assumptions*. Pedido que já responde tudo segue sem pergunta.
+  resolve: a entrada que falta, duas regras valendo ao mesmo tempo, o que muda depois de gravado. Passe por estas, que
+  quase nunca vêm escritas:
+  - **prazo e vencimento:** caiu em fim de semana ou feriado; dias corridos ou úteis; o próprio dia conta;
+  - **valor:** o valor no limite; teto e mínimo; para onde arredonda e em que passo; período incompleto é cheio ou
+    proporcional; período que atravessa duas tabelas de preço;
+  - **quantidade:** a conta é por item, por pedido, por dia, por pessoa ou por contrato;
+  - **registro:** o mesmo registro lançado duas vezes, qual vale; cancelado depois, o que já foi cobrado fica ou sai;
+    preço, dono ou cadastro que mudou, vale o da época ou o de agora; quem tem pendência continua podendo.
+
+  Regra do negócio vem antes de pergunta sobre ferramenta, formato ou layout. Busque a resposta no pedido, no código e
+  na documentação. O que seguir aberto e mudar valor, permissão ou dado gravado vira pergunta: todas numa rodada só,
+  em lista numerada, cada uma com a sua recomendação. Não corte a lista para caber no `AskUserQuestion`, que aceita
+  poucas por vez. O resto você decide e registra em *Assumptions*. **Nem a recomendação nem a suposição recusa, exclui
+  ou zera** algo que o pedido não manda: um "pode seguir" viraria regra que ninguém pediu. Pedido que já responde tudo
+  segue sem pergunta.
 
 ## Produza
 Gere `.claude/sdd/features/DEFINE_<FEATURE>.md` seguindo o template. **O documento acompanha o tamanho do
 pedido:** seção que não se aplica sai, em vez de ficar com `N/A`, e o que o pedido já diz não se reescreve com
 outras palavras em três seções.
 
-As regras de negócio do pedido vão também para `docs/combinados.md`, uma linha com a data, sem perguntar e sem
-esperar a KB: a que só vale para pedidos futuros não tem outro lugar onde ficar. As *Assumptions* entram lá no fim
-do `/build`, já confirmadas pelo código.
+As regras de negócio do pedido vão também para `docs/combinados.md`, uma linha com a data, sem perguntar e sem esperar
+a KB, com o alcance que o usuário deu: a que só vale para pedidos futuros não tem outro lugar onde ficar. As
+*Assumptions* entram lá no fim do `/build`, já confirmadas pelo código.
 
 ## Acceptance Tests
 

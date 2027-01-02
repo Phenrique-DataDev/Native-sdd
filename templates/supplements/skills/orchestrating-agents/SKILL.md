@@ -1,6 +1,6 @@
 ---
 name: orchestrating-agents
-description: Padrões para coordenar agentes irmãos rodando em paralelo em panes/tabs/sessões separadas, e receitas opcionais para dirigir esses panes via herdr quando o binário está instalado. Use quando o pedido envolver várias sessões concorrentes do agente (panes/tabs/terminais separados), esperar uma sessão irmã terminar, ou montar um workspace de multiplexação de terminal para agentes. Não use para subagentes dentro da mesma sessão (isso é a tool Agent nativa) nem para ver quem está ativo no projeto (isso é o /peers). Funciona como documentação mesmo sem o herdr instalado.
+description: Padrões para coordenar agentes irmãos rodando em paralelo em panes/tabs/sessões separadas, e receitas opcionais para dirigir esses panes via herdr quando o binário está instalado. Use quando o pedido envolver várias sessões concorrentes do agente (panes/tabs/terminais separados), esperar uma sessão irmã terminar, ou montar um workspace de multiplexação de terminal para agentes. Não use para subagentes dentro da mesma sessão (isso é a tool Agent nativa). Funciona como documentação mesmo sem o herdr instalado.
 ---
 
 # orchestrating-agents
@@ -8,22 +8,21 @@ description: Padrões para coordenar agentes irmãos rodando em paralelo em pane
 Coordenação de **agentes irmãos concorrentes** — várias sessões/panes trabalhando ao mesmo tempo no
 mesmo projeto. Duas camadas, independentes:
 
-1. **Os 3 padrões de coordenação** — valem SEMPRE, com ou sem qualquer ferramenta. São a mesma
-   disciplina já citável no command `/peers` (coordenação file-based entre sessões do Claude Code).
+1. **Os 3 padrões de coordenação** — valem SEMPRE, com ou sem qualquer ferramenta. Para listar e
+   avisar as sessões locais, o Claude Code já tem `ListAgents` e `SendMessage`.
 2. **Receitas com `herdr`** (opcional) — se o binário `herdr` estiver instalado, você pode criar e
    dirigir workspaces/tabs/panes por CLI para orquestrar agentes em panes separados. Baseado só na
    doc pública (https://herdr.dev/docs/). Sem o binário, esta seção é só referência.
 
 ## Quando usar
 Gatilhos: "coordena os agentes", "roda os agentes em paralelo", "espera o agente irmão terminar",
-"monta um workspace de panes pros agentes", "orquestra as sessões concorrentes". Se o pedido for
-sobre o quadro de presença entre sessões do Claude Code (quem está trabalhando agora, caixa de
-recados), isso é o command **`/peers`** — esta skill cobre os **padrões** e a **camada herdr**.
+"monta um workspace de panes pros agentes", "orquestra as sessões concorrentes". Se o
+pedido for só saber quem está trabalhando agora ou mandar um recado, use `ListAgents` e `SendMessage`
+direto — esta skill cobre os **padrões** e a **camada herdr**.
 
 ## Os 3 padrões de coordenação (sempre válidos)
 
-Qualquer coordenação entre agentes concorrentes deve seguir estes três — mesma redação conceitual
-do `/peers` (não divergir):
+Qualquer coordenação entre agentes concorrentes deve seguir estes três:
 
 1. **Endereçar por rótulo estável, nunca por identificador volátil.** O id que identifica uma
    sessão/pane no instante (session_id, pane id) é **efêmero**: vale só enquanto aquela sessão/pane
@@ -117,7 +116,7 @@ Antigravity/agy, OpenCode). Para uma task só, sem pane, a rota headless (`tools
 
 ## O que NÃO fazer
 - **Não** sonde em `sleep`-loop o estado de um irmão — use o mecanismo de espera por evento
-  (`herdr wait`, ou o pull sob demanda do `/peers`).
+  (`herdr wait`).
 - **Não** persista ids voláteis (session_id, `w1:p2`) como referência durável — reobtenha do
   snapshot; enderece por rótulo estável.
 - **Não** confie no "terminou" de um irmão sem rodar a verificação você mesmo.

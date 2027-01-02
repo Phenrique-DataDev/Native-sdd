@@ -1,15 +1,11 @@
 ﻿<#
 .SYNOPSIS
-    reflect (G6) — parte determinística do /reflect: gatilho de budget agregado + verificação
-    id-provenance da consolidação da KB.
+    reflect (G6) — parte determinística do /reflect: verificação id-provenance da consolidação da KB.
 
 .DESCRIPTION
-    Funções PURAS (read-only), dot-sourceáveis e testáveis. **Reusa o B7** (dot-source de
-    `kb-lint.ps1`): `Get-KbInventory`/`Measure-KbContentSize`/`Read-KbBody`/`Test-KbEntrySize` —
-    não reimplementa medição. O JULGAMENTO (o que fundir/podar/resumir) é runtime do LLM; aqui
+    Funções PURAS (read-only), dot-sourceáveis e testáveis. Reusa o `Get-KbInventory` do
+    `kb-lint.ps1` (dot-source). O JULGAMENTO (o que fundir/podar/resumir) é runtime do LLM; aqui
     mora só o que é objetivo:
-      - GATILHO     : Test-KbOverBudget — KB acima do budget agregado (tamanho total OU nº de
-                      entradas individualmente estouradas). Reusado pelo curation-nudge (J3).
       - PÓS-CONDIÇÃO: Test-ReflectProvenance — todo `id` removido pela consolidação aparece num
                       `consolidates`/`supersedes` de entrada sobrevivente (nada some sem rastro).
 
@@ -21,68 +17,12 @@
 
 Set-StrictMode -Version Latest
 
-# Reusa o B7 (medição da KB). kb-lint.ps1 só define funções + $script: de budget (sem side-effects).
+# Reusa o inventário da KB. kb-lint.ps1 só define funções (sem side-effects).
 $script:ReflectKbLintPath = Join-Path $PSScriptRoot 'kb-lint.ps1'
 if (-not (Test-Path -LiteralPath $script:ReflectKbLintPath -PathType Leaf)) {
     throw "reflect.ps1 requer tools/kb-lint.ps1 (não encontrado em $script:ReflectKbLintPath)."
 }
 . $script:ReflectKbLintPath
-
-# Budget AGREGADO da KB (chars do corpo, exclui code fences). Ponto único e afinável — espelha o
-# padrão de $script:KbSizeBudget do B7. Generoso de propósito (dispara só quando a KB cresce mesmo).
-$script:KbAggregateBudget   = 120000   # ~30.000 tokens de corpo somado
-$script:KbReflectMinOverBudget = 5     # nº de entradas individualmente OverBudget que também dispara
-
-# --- PURA: tamanho agregado do corpo das entradas VÁLIDAS (exclui code fences, via B7) ---------
-function Get-KbAggregateSize {
-    [CmdletBinding()]
-    param([Parameter(Mandatory)][string]$Dir)
-    if (-not (Test-Path -LiteralPath $Dir -PathType Container)) { return 0 }
-    $total = 0
-    foreach ($e in @(Get-KbInventory -Dir $Dir | Where-Object { $_.Valid })) {
-        $total += Measure-KbContentSize -BodyLines (Read-KbBody -Path $e.Path)
-    }
-    return $total
-}
-
-# --- PURA: budget agregado configurado --------------------------------------------------------
-function Get-KbAggregateBudget {
-    [CmdletBinding()]
-    param()
-    return $script:KbAggregateBudget
-}
-
-# --- PURA: a KB cruzou o budget agregado? (tamanho total OU nº de entradas estouradas) ---------
-function Test-KbOverBudget {
-    [CmdletBinding()]
-    param([Parameter(Mandatory)][string]$Dir)
-
-    $aggSize   = Get-KbAggregateSize -Dir $Dir
-    $aggBudget = Get-KbAggregateBudget
-    $overEntries = 0
-    if (Test-Path -LiteralPath $Dir -PathType Container) {
-        foreach ($e in @(Get-KbInventory -Dir $Dir | Where-Object { $_.Valid })) {
-            $sz = Test-KbEntrySize -Path $e.Path
-            if ($sz.OverBudget) { $overEntries++ }
-        }
-    }
-
-    $bySize  = $aggSize -gt $aggBudget
-    $byCount = $overEntries -ge $script:KbReflectMinOverBudget
-    $over = $bySize -or $byCount
-    $reason = ''
-    if ($bySize) { $reason = "tamanho agregado $aggSize > budget $aggBudget" }
-    elseif ($byCount) { $reason = "$overEntries entradas acima do budget individual (limiar $($script:KbReflectMinOverBudget))" }
-
-    return [pscustomobject]@{
-        AggregateSize     = $aggSize
-        AggregateBudget   = $aggBudget
-        OverBudgetEntries = $overEntries
-        MinOverBudget     = $script:KbReflectMinOverBudget
-        OverBudget        = $over
-        Reason            = $reason
-    }
-}
 
 # --- PURA: parse de lista YAML inline (`[a, b]`) -> string[] -----------------------------------
 function ConvertFrom-KbInlineList {
@@ -184,15 +124,9 @@ function Test-ReflectProvenance {
 function Format-ReflectReport {
     [CmdletBinding()]
     param(
-        [pscustomobject]$Budget,
         [AllowEmptyCollection()][object[]]$Findings = @()
     )
     $lines = @()
-    if ($Budget) {
-        $state = if ($Budget.OverBudget) { 'ACIMA do budget' } else { 'sob budget' }
-        $lines += "reflect: KB $state — agregado=$($Budget.AggregateSize)/$($Budget.AggregateBudget); entradas estouradas=$($Budget.OverBudgetEntries)/$($Budget.MinOverBudget)"
-        if ($Budget.OverBudget -and $Budget.Reason) { $lines += "  gatilho: $($Budget.Reason)" }
-    }
     if ($Findings -and $Findings.Count -gt 0) {
         foreach ($f in $Findings) { $lines += ('[{0}] {1} — {2}' -f $f.Severity.ToUpper(), $f.Rule, $f.Message) }
     }

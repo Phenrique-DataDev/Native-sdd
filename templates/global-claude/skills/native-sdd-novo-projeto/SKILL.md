@@ -28,14 +28,18 @@ do README do projeto. Não procure o checkout pelo disco nem em arquivo de confi
   always-on e os hooks de orquestração).
 - **Git.** Ofereça `-Git` (init e commit inicial) quando a pasta ainda não for repositório.
 
-Diretório que já existe é seguro: arquivo idêntico é pulado e arquivo diferente ganha backup antes.
-Para conferir antes de escrever, rode primeiro com `-DryRun`.
+**Projeto que já existe:** nenhum arquivo do time é trocado, e o `.claude/settings.json` é mesclado com backup. Se o
+projeto já tem `CLAUDE.md` ou `AGENTS.md`, o contrato vai para `.claude/rules/native-sdd.md`, e as regras dele vencem em
+conflito. Para conferir antes de escrever, rode com `-DryRun`.
+
+**O repositório é de um time que não usa o Native-SDD?** Pergunte se ele deve ficar só na máquina do usuário. Nesse
+caso, acrescente `-Personal`: nada do que o scaffold cria aparece no git.
 
 ## 3. Rodar
 
 ```bash
 pwsh -NoProfile -File "$SDD_WORKFLOW_HOME/onboarding/new-project.ps1" -Path "<caminho>" -Git
-# perfil completo: acrescente -Profile full · só simular: -DryRun
+# perfil completo: acrescente -Profile full · só na sua máquina, num repo do time: -Personal · só simular: -DryRun
 ```
 
 O `pwsh` existe em toda máquina com o Native-SDD instalado (o instalador depende dele também no

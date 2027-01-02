@@ -1,5 +1,5 @@
 ﻿# install-mcp.ps1 — registra o context7 como MCP user-scoped (transporte local npx).
-# Passo OPCIONAL e NÃO bloqueante (A8 / fecha J1): qualquer falha vira WARN, nunca Failed —
+# Passo OPCIONAL e NÃO bloqueante: qualquer falha vira WARN, nunca Failed —
 # A1 (CLIs) e A2 (baseline ~/.claude) permanecem intactos.
 # Efeito na máquina: numa instalação real, `npm install -g @upstash/context7-mcp` (global, sem pin
 # de versão) para o MCP subir por `node <entrypoint>` em vez de `npx -y` (ver Get-Context7Entrypoint).
@@ -18,19 +18,14 @@ function Get-Context7Plan {
           1. `<node> <entrypoint>` — quando o pacote já está resolvido em disco. É a forma RÁPIDA.
           2. `npx -y @upstash/context7-mcp` — fallback, quando não há entrypoint resolvido.
 
-        Por que a ordem: o `-y` faz o npx consultar o registry A CADA inicialização, e isso entra
-        no orçamento de 30s que o cliente dá ao connect do MCP. Medido em 2026-09-18 com o probe do
-        `tools/doctor.ps1`, 3 execuções por rota na mesma máquina e mesmo servidor:
+        Por que a ordem: o `-y` faz o npx consultar o registry A CADA inicialização, dentro dos 30s que o
+        cliente dá ao connect do MCP. Medido:
 
           npx -y  : 17.264 ms (1ª execução, cache do npm frio) · 2.719 ms · 2.679 ms
           node    :    582 ms ·   625 ms ·   621 ms
 
-        A 1ª execução é justamente a da máquina recém-onboardada, e sozinha consome 58% do
-        orçamento. Foi assim que o context7 do próprio autor caiu em CONNECT_TIMEOUT com o
-        registro que ESTE script produzia.
-
-        O fallback fica: `npx` continua sendo o caminho portável quando o pacote não está em disco,
-        e perder o context7 seria pior que registrá-lo lento.
+        A 1ª execução é a da máquina recém-onboardada e já deu CONNECT_TIMEOUT. O fallback fica:
+        perder o context7 seria pior que registrá-lo lento.
     .OUTPUTS
         [pscustomobject] @{ Action = 'add'|'skip'|'warn'; Args = [string[]]; Reason = [string] }
         - Args só é preenchido em 'add' (pronto p/ splatting: claude @Args).
@@ -80,7 +75,7 @@ function Get-Context7Plan {
         $reason  = 'registrar context7 via npx (transporte local, user scope)'
     }
     if (-not [string]::IsNullOrWhiteSpace($ApiKey)) {
-        # Forma de DOIS tokens de propósito: é a única que Get-MaskedArgs sabe mascarar (AT-MCP-09).
+        # Forma de DOIS tokens de propósito: é a única que Get-MaskedArgs sabe mascarar.
         $cmdArgs += @('--api-key', $ApiKey)
         $reason  += ' com API key do ambiente'
     }
@@ -113,14 +108,11 @@ function Get-Context7Entrypoint {
     .SYNOPSIS
         Resolve (I/O) o entrypoint .js do context7 no node_modules global. '' = não resolvido.
     .DESCRIPTION
-        Portável nos 3 SOs de propósito: `npm root -g` devolve o diretório global de cada
-        plataforma (Windows: %APPDATA%\npm\node_modules; Unix: <prefix>/lib/node_modules), então
-        nada aqui hardcoda caminho de SO — foi o modo de falha de SUPPLEMENTS_USERPROFILE_FORA_DO_WINDOWS.
+        Portável: `npm root -g` devolve o diretório global de cada plataforma, sem caminho de SO fixo.
 
-        Sem -Install, só olha. Com -Install (o que o wrapper passa numa instalação real, fora de
-        -Check/-DryRun), roda antes `npm install -g @upstash/context7-mcp`: pacote GLOBAL do npm, na
-        versão mais recente do registry, sem pin (INST-05). A falta de entrypoint depois disso é um
-        fallback legítimo (npx), não um erro.
+        Sem -Install, só olha. Com -Install (instalação real, fora de -Check/-DryRun), roda antes
+        `npm install -g @upstash/context7-mcp`: pacote GLOBAL do npm, sem pin de versão. A falta de
+        entrypoint depois disso é um fallback legítimo (npx), não um erro.
     #>
     [CmdletBinding()]
     param([switch]$Install)
@@ -146,8 +138,7 @@ function Get-NodeCommandPath {
         Caminho ABSOLUTO do executável do node. '' se não resolve.
     .DESCRIPTION
         Absoluto de propósito: o MCP é spawnado sem shell de login, então um `node` que só existe
-        no PATH interativo não serve. Mesmo motivo pelo qual o probe do /guards-check precisou do
-        Resolve-McpCommand.
+        no PATH interativo não serve.
     #>
     [CmdletBinding()] param()
     $n = @(Get-Command -Name 'node' -CommandType Application -ErrorAction SilentlyContinue)
@@ -162,10 +153,9 @@ function Get-Context7BrokenPath {
         disco ('' = nada quebrado, ou não dá para afirmar).
     .DESCRIPTION
         O registro guarda caminho absoluto do node e do entrypoint. Com mise, asdf ou nvm os dois ficam
-        dentro da pasta de UMA versão do node; removida a versão, o MCP para de subir, e o
-        `claude mcp get` segue com rc=0. Sem esta conferência o instalador via "já registrado" e nunca
-        consertava. Só olha o escopo de usuário, que é o que este script escreve; comando sem caminho
-        absoluto (npx) não é da conta dele.
+        na pasta de UMA versão do node; removida, o MCP para de subir e o `claude mcp get` segue com
+        rc=0. Só olha o escopo de usuário (o que este script escreve); comando sem caminho absoluto
+        (npx) não é da conta dele.
     #>
     [CmdletBinding()]
     param([Parameter(Mandatory)][AllowEmptyString()][AllowEmptyCollection()][string[]]$GetOutput)
@@ -269,8 +259,7 @@ function Invoke-Context7Setup {
         return
     }
 
-    # Resolve o transporte rapido ANTES de planejar. -Check/-DryRun nao instalam nada: so olham
-    # o que ja existe, senao um "mostre o que aconteceria" mexeria na maquina.
+    # -Check/-DryRun não instalam nada: só olham o que já existe.
     $node  = Get-NodeCommandPath
     $entry = ''
     if ($claudePresent -and -not $already) {
@@ -303,7 +292,7 @@ function Invoke-Context7Setup {
                     $Summary.Installed++
                 }
                 else {
-                    # NÃO bloqueante: registra WARN e segue (A1/A2 intactos).
+                    # NÃO bloqueante.
                     Write-Step WARN "context7: 'claude mcp add' retornou $LASTEXITCODE — registre manualmente depois"
                     $Summary.Warn++
                 }

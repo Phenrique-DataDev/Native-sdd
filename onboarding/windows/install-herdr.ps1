@@ -10,9 +10,8 @@
 #   3. instala em ~/.claude/tools/herdr/<versão>/herdr(.exe)
 #   4. grava ~/.claude/.native-sdd-herdr-version
 #
-# CLEAN-ROOM: tudo aqui deriva só da doc pública (herdr.dev) e do release público no GitHub —
-# zero relação com qualquer uso interno de terceiros. Requer que lib.ps1 já esteja carregado
-# (Write-Step, Backup-File, Get-OnboardingOS). Compatível com Windows PowerShell 5.1+ e PowerShell 7+.
+# CLEAN-ROOM: tudo aqui deriva só da doc pública (herdr.dev) e do release público no GitHub.
+# Requer lib.ps1 já carregado. Compatível com Windows PowerShell 5.1+ e PowerShell 7+.
 
 Set-StrictMode -Version Latest
 
@@ -64,13 +63,9 @@ function Get-HerdrSchemaError {
 }
 
 # --- PURA: arch do host (injetável em teste) --------------------------------------------------
-# MESMO BUG achado na varredura de 2026-07-19: `$env:PROCESSOR_ARCHITECTURE` SÓ EXISTE NO
-# WINDOWS, então em Linux/macOS o arch vinha vazio, Resolve-HerdrAssetKey devolvia $null e os 4
-# assets linux/macos que herdr.psd1 DECLARA eram inalcançáveis — `-WithHerdr` dizia "SO/arch não
-# suportado" numa plataforma cujo asset estava declarado logo ali. Medido em container Linux.
-# Achado ao varrer a suíte atrás da MESMA classe de defeito: o molde
-# foi copiado, e o defeito veio junto. `RuntimeInformation::OSArchitecture` é multiplataforma
-# (existe no .NET Framework 4.7.1+, então vale no Windows PowerShell 5.1); env var só como fallback.
+# `$env:PROCESSOR_ARCHITECTURE` só existe no Windows (em Linux/macOS o arch viria vazio e os assets seriam
+# inalcançáveis). `RuntimeInformation::OSArchitecture` é multiplataforma (.NET 4.7.1+, vale no 5.1); a env
+# var fica como fallback.
 function Get-HerdrHostArch {
     param(
         [string]$RawArch = $(
@@ -107,12 +102,8 @@ function Get-HerdrAssetUrl {
 }
 
 # --- PURA: o asset é um ARCHIVE (precisa extrair) ou o binário cru? ---------------------------
-# Em 2026-07-29 o upstream trocou o asset do Windows de `herdr-windows-x86_64.exe` para `.zip`.
-# MEDIDO abrindo o .zip real (preview-2026-08-04): ele NÃO embrulha só o binário — traz
-# `herdr.exe` + `conpty/` (conpty.dll, OpenConsole x64 e arm64, herdr-conpty.json com os SHA-256
-# de cada um) + THIRD-PARTY-NOTICES. As notas da v0.8.0 confirmam: *"Windows preview downloads now
-# include Herdr and a modern app-local ConPTY runtime in one archive"*. Por isso a instalação
-# copia a ÁRVORE INTEIRA — extrair só o `.exe` entregaria um herdr sem o runtime que o acompanha.
+# O .zip do Windows não é só o binário: traz `herdr.exe` + `conpty/` (runtime ConPTY app-local) + avisos de
+# terceiros. Por isso a instalação copia a ÁRVORE INTEIRA.
 function Test-HerdrAssetIsArchive {
     param([string]$AssetName)
     return ([string]$AssetName -match '\.zip$')
@@ -126,10 +117,8 @@ function Get-HerdrBinaryName {
 }
 
 # --- EFEITO: expande o archive e instala a ÁRVORE no destino; devolve $true se o binário nasceu -
-# A verificação de integridade continua sendo do ASSET BAIXADO (o .zip), feita ANTES de chamar
-# isto — o hash do manifest é do arquivo publicado, não do conteúdo extraído. Aqui só se garante
-# que o archive de fato produziu o binário esperado: um .zip com layout diferente do previsto
-# instalaria uma pasta sem `herdr.exe` e o passo seguinte gravaria um marcador MENTIROSO.
+# O hash é conferido no ASSET BAIXADO, antes daqui. Aqui só se garante que o archive produziu o binário:
+# senão o passo seguinte gravaria um marcador MENTIROSO.
 function Expand-HerdrArchive {
     param(
         [Parameter(Mandatory)][string]$ArchivePath,
@@ -231,10 +220,8 @@ function Get-HerdrPathCommand {
 }
 
 # --- EFEITO: bit de execução fora do Windows — mockável em teste ------------------------------
-# HERDR_SEM_BIT_DE_EXECUCAO (2026-09-11): o `Move-Item` do download deixava o binário
-# `-rw-r--r--` no macOS e no Linux (medido num Mac com o asset real), e o passo dizia OK sobre um
-# arquivo que o shell recusa. Só existe fora do Windows: o NTFS não tem esse bit, e as APIs abaixo
-# lançam PlatformNotSupportedException lá. `File.SetUnixFileMode` é do .NET 7 (pwsh 7.3+).
+# O download pode chegar sem +x (`-rw-r--r--`) e o shell recusa o binário. Só fora do Windows: no NTFS as
+# APIs abaixo lançam PlatformNotSupportedException. `File.SetUnixFileMode` é do .NET 7 (pwsh 7.3+).
 function Test-HerdrExecutableBit {
     param([Parameter(Mandatory)][string]$Path)
     try { return [bool]([System.IO.File]::GetUnixFileMode($Path) -band [System.IO.UnixFileMode]::UserExecute) }
@@ -248,8 +235,7 @@ function Set-HerdrExecutableBit {
 }
 
 # --- EFEITO: o binário instalado RODA? — mockável em teste ------------------------------------
-# O hash prova que o arquivo é o certo; não prova que ele executa (bit, arch, loader). Sem isto o
-# passo gravava o marcador e dizia OK sobre um binário que dá `permission denied`.
+# O hash prova que o arquivo é o certo, não que ele executa (bit, arch, loader).
 function Test-HerdrBinaryRuns {
     param([Parameter(Mandatory)][string]$Path)
     try { & $Path '--version' *> $null; return ($LASTEXITCODE -eq 0) }
@@ -264,13 +250,9 @@ function Get-HerdrSemverCore {
 }
 
 # --- PURA: o binário do PATH é o que verificamos? Devolve as linhas do aviso (vazio = ok) -------
-# POR QUE ISSO EXISTE: o onboarding pina um asset, confere o SHA-256 e o instala em
-# ~/.claude/tools/herdr/<versao> — FORA do PATH (o próprio passo só diz "adicione ao PATH"). Quem
-# resolve com `Get-Command herdr` (a skill `orchestrating-agents`, por exemplo) pode acabar num
-# binário instalado por fora, mais VELHO e que a cadeia de integridade nunca cobriu — medido nesta
-# máquina em 2026-08-08: PATH = 0.7.2 do instalador oficial, pinado = 0.7.4 conferido.
-# O aviso é a fatia inteira, de propósito: mexer no PATH expandiria o footprint numa máquina onde o
-# usuário JÁ escolheu instalar por fora. Dizer a verdade > decidir por ele.
+# O binário pinado fica em ~/.claude/tools/herdr/<versao>, FORA do PATH: quem resolve com `Get-Command herdr`
+# (skill orchestrating-agents) pode usar um instalado por fora, mais velho e sem integridade conferida.
+# Só avisa: mexer no PATH decidiria pelo usuário.
 function Format-HerdrPathDivergence {
     param(
         [AllowNull()][object]$PathCommand,
@@ -377,7 +359,7 @@ function Invoke-HerdrSetup {
     $url    = Get-HerdrAssetUrl -Asset $asset
     $binary = Get-HerdrBinaryPath -UserHome $UserHome -Version $version -OS $OS
     $state  = Get-HerdrInstallState -UserHome $UserHome -Version $version -OS $OS
-    # Instalação anterior à 0.10.49 fora do Windows: pinada, mas gravada sem o bit de execução.
+    # Pinado fora do Windows pode ter sido gravado sem o bit de execução.
     $semBit = ($state -eq 'pinned') -and ($OS -ne 'Windows') -and -not (Test-HerdrExecutableBit -Path $binary)
 
     # --- -Check: só relata o estado (ausente/pinado/divergente), nunca baixa/escreve ------
@@ -406,8 +388,7 @@ function Invoke-HerdrSetup {
         if (-not $semBit) {
             Write-Step SKIP "herdr: já instalado na versão pinada ($version)"; $Summary.Skipped++; return
         }
-        # O SKIP deixaria quebrado para sempre quem instalou antes do fix: o hash já foi conferido
-        # naquela instalação, então o reparo é só o bit — sem novo download.
+        # O SKIP deixaria quebrado para sempre: o hash já foi conferido na instalação, o reparo é só o bit.
         if ($DryRun) { Write-Step DRY "herdr: ligaria o bit de execução de $binary"; return }
         try {
             Set-HerdrExecutableBit -Path $binary
@@ -448,8 +429,7 @@ function Invoke-HerdrSetup {
         }
         if (Test-HerdrAssetIsArchive -AssetName ([string]$asset.AssetName)) {
             # Árvore inteira: o .zip do Windows traz o runtime ConPTY app-local junto do binário.
-            # -OS repassado: sem ele o nome do binário vinha do SO do HOST, e não do asset pedido
-            # (achado no runner macos-15: o .zip do Windows procurava `herdr`, não `herdr.exe`).
+            # -OS repassado: sem ele o nome do binário viria do SO do HOST, não do asset.
             if (-not (Expand-HerdrArchive -ArchivePath $tmp -DestinationDir $destDir -BinaryName (Get-HerdrBinaryName -OS $OS))) {
                 Write-Step WARN "herdr: o archive $($asset.AssetName) não produziu $(Get-HerdrBinaryName -OS $OS) — abortado, nada instalado"
                 $Summary.Warn++
@@ -483,8 +463,7 @@ function Invoke-HerdrSetup {
         Write-Step OK "herdr: marcador de versão atualizado ($version)"
         Write-Step INFO "herdr: pronto — adicione $destDir ao PATH (ou chame o binário direto). Docs: https://herdr.dev/docs/"
 
-        # Depois de instalar, e não antes: o aviso só faz sentido comparando com o que ACABOU de
-        # ficar no disco. Nunca incrementa Warn — é diagnóstico do ambiente, não falha do passo.
+        # Depois de instalar, para comparar com o que ficou no disco. Não incrementa Warn: é diagnóstico.
         foreach ($linha in (Format-HerdrPathDivergence -PathCommand (Get-HerdrPathCommand) -PinnedBinary $binary -PinnedVersion $version)) {
             Write-Step WARN $linha
         }

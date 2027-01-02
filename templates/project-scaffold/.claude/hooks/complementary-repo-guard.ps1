@@ -1,7 +1,7 @@
 ﻿<#
 .SYNOPSIS
     Hook PreToolUse (matcher "Write|Edit|Bash|PowerShell") — backstop do boundary read-only de repositorios
-    complementares (REPOS_COMPLEMENTARES, DESIGN D3).
+    complementares.
 
 .DESCRIPTION
     Irmao dos guards globais (secret-guard/destructive-guard), mas de PROJETO: em cada
@@ -25,14 +25,14 @@
     externa. tools/complementary-repos.ps1 continua sendo a fonte para o comando
     /complementary-repos (add/list/remove) e uso programatico/testes.
 
-    Bash/PowerShell (2026-10-17): le o comando e pede confirmacao quando ele escreve num path
+    Bash/PowerShell: le o comando e pede confirmacao quando ele escreve num path
     protegido -- redirecao (> >>), tee/cp/mv/rm/touch/mkdir e os cmdlets equivalentes, sed -i,
     perl -i e git que muda o repositorio (inclusive por `cd`, `git -C` ou `bash -c`). Ler passa, e texto
     entre aspas, comentario e corpo de heredoc nao contam como comando (Split-ShellCommand). Limitacao
     honesta: e' heuristica de texto; escrita por script (python -c, node -e) ou caminho em
     variavel nao e' vista, e a disciplina da regra cobre esse caso.
 
-    Codex (2026-12-31): a edicao chega como tool `apply_patch`, sem file_path -- os caminhos estao nos
+    Codex: a edicao chega como tool `apply_patch`, sem file_path -- os caminhos estao nos
     cabecalhos do patch, em tool_input.command. O Codex nao aceita "ask" no PreToolUse: marca o hook como
     falho e a edicao SEGUE. Por isso o export (tools/harness-export.ps1) chama este script com
     -OnMatch deny. So o .ps1 trata isso: o export sempre chama o pwsh.
@@ -59,7 +59,7 @@ function Get-PropOrNull {
     return $null
 }
 
-# --- PURA: extrai os campos canonicos do payload ja parseado (contrato H5/HARNESS-CONTRACT.md) -
+# --- PURA: extrai os campos canonicos do payload ja parseado (docs/HARNESS-CONTRACT.md) ------
 function Read-NormalizedEvent {
     param([Parameter(Mandatory)][AllowNull()]$Payload)
     $toolInput = Get-PropOrNull $Payload 'tool_input'
@@ -134,9 +134,9 @@ function Resolve-CommandPathToken {
     if ($base -match '^[a-zA-Z]:' -and $t -match '^/([a-zA-Z])(/|$)') {
         $t = "$($Matches[1]):/" + $(if ($t.Length -gt 3) { $t.Substring(3) } else { '' })
     }
-    # No Git Bash o `/tmp` e' o %TEMP% (montagem `usertemp` do Git for Windows; o destructive-guard
-    # mede o mesmo). `cygpath -u` de um caminho sob o TEMP devolve `/tmp/...`. GetTempPath e nao o
-    # $env:TEMP: no runner o TEMP vem em nome curto (`RUNNER~1`) e o registro, na forma longa.
+    # No Git Bash o `/tmp` e' o %TEMP% (montagem `usertemp` do Git for Windows), e `cygpath -u` de um
+    # caminho sob o TEMP devolve `/tmp/...`. GetTempPath e nao o $env:TEMP: o TEMP pode vir em nome
+    # curto (`RUNNER~1`) e o registro, na forma longa.
     if ($base -match '^[a-zA-Z]:' -and $t -match '^/tmp(/|$)') {
         $t = [IO.Path]::GetTempPath().Replace('\', '/').TrimEnd('/') + $t.Substring(4)
     }
@@ -456,25 +456,21 @@ function Get-ComplementaryRepoProtectedPathsInline {
 # --- Fluxo principal ----------------------------------------------------------------------------
 function Invoke-ComplementaryRepoGuard {
     param([ValidateSet('ask', 'deny')][string]$OnMatch = 'ask')
-    # 0) Forca stdout em UTF-8 sem BOM: o texto emitido tem acentuacao (pt-BR) e o console do
-    #    pwsh no Windows NAO escreve UTF-8 em stdout redirecionado -- sem isto o JSON sai na
-    #    codepage OEM e chega corrompido ao modelo (medido byte a byte). Molde repetido em
-    #    todos os hooks que emitem texto -- auto-suficiente de proposito, sem apontar para um
-    #    arquivo vizinho: ate 2026-09-01 este comentario citava o agent-graph-context.ps1, que
-    #    foi REMOVIDO do scaffold, e o ponteiro teria sobrevivido ao alvo. Falha aqui NAO aborta
-    #    o hook: encoding ruim e' melhor que
-    #    hook desativado (num guard, o `return` viraria passthrough silencioso).
+    # 0) Forca stdout em UTF-8 sem BOM: o texto tem acentos e o pwsh no Windows NAO escreve UTF-8 em
+    #    stdout redirecionado (o JSON chegaria corrompido ao modelo). Auto-suficiente de proposito.
+    #    Falha aqui NAO aborta o hook: encoding ruim e' melhor que guard desativado (um `return`
+    #    viraria passthrough silencioso).
     try { [Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false) } catch { }
 
     # 1) Ler payload (falha -> passthrough)
-    try { $raw = [Console]::In.ReadToEnd() } catch { return }
+    try { $raw = [System.IO.StreamReader]::new([Console]::OpenStandardInput(), [System.Text.UTF8Encoding]::new($false)).ReadToEnd() } catch { return }
     if ([string]::IsNullOrWhiteSpace($raw)) { return }
     try { $payload = $raw | ConvertFrom-Json } catch { return }
 
     # 2) Pre-condicoes (qualquer nao-match -> passthrough)
     $evt = Read-NormalizedEvent $payload
-    # Bash/PowerShell (2026-10-17): a regra `permissions.ask Edit(...)` nao alcanca escrita via shell
-    # (medido em 4 bracos com claude -p 2.1.302), entao o proprio guard le o comando.
+    # Bash/PowerShell: a regra `permissions.ask Edit(...)` nao alcanca escrita via shell (medido com
+    # claude -p), entao o proprio guard le o comando.
     $isShell = $evt.ToolName -in @('Bash', 'PowerShell')
     if (-not $isShell -and $evt.ToolName -notin @('Write', 'Edit', 'apply_patch')) { return }
     # O pre-filtro antes do registro: comando que so le nao paga a leitura dele.
@@ -501,8 +497,8 @@ function Invoke-ComplementaryRepoGuard {
     $registryPath = Join-Path $root $script:ComplementaryRepoRegistryRelPath
     if (-not (Test-Path -LiteralPath $registryPath -PathType Leaf)) { return }   # nada registrado -> passthrough
 
-    # 3) Registro presente: erro ao ler/resolver = "ask" no Write/Edit (fail-safe assimetrico,
-    #    Decisao 4). No shell, silencio: pedir em todo `ls` por um registro quebrado e' ruido.
+    # 3) Registro presente: erro ao ler/resolver = "ask" no Write/Edit (fail-safe assimetrico).
+    #    No shell, silencio: pedir em todo `ls` por um registro quebrado e' ruido.
     try {
         $protectedPaths = Get-ComplementaryRepoProtectedPathsInline -Cwd $root
     }
@@ -522,7 +518,7 @@ function Invoke-ComplementaryRepoGuard {
             if ($onde.IndexOf(($p.TrimEnd('\', '/') -split '[\\/]')[-1], [StringComparison]::OrdinalIgnoreCase) -ge 0) { $citada = $true; break }
         }
         if (-not $citada) { return }
-        # O Codex chama de `Bash` tambem o PowerShell, que e' o shell dele no Windows (visto nas sessoes do 0.180.0).
+        # O Codex chama de `Bash` tambem o PowerShell, que e' o shell dele no Windows.
         $psShell = $evt.ToolName -eq 'PowerShell' -or ($OnMatch -eq 'deny' -and $env:OS -eq 'Windows_NT')
         $alvo = $null
         try { $alvo = Get-BashProtectedWrite -Command $evt.Command -Cwd $cwd -ProtectedPaths $protectedPaths -HomeDir $HOME -PowerShell:$psShell } catch { return }

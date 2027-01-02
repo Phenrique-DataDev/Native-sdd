@@ -8,8 +8,7 @@
       - graph.html   : página interativa, um arquivo só, abre offline (tools/graph-view.html é o molde)
       - graph.cypher : dump idempotente (CONSTRAINT + MERGE) para quem quiser importar no neo4j
 
-    O graph.json versionado saiu em 2026-12-31: em 1.102 transcripts ninguém o consultou, e tudo que ele
-    trazia já estava no frontmatter dos agentes e no kb/_index.yaml.
+    Não há graph.json versionado: o que ele traria já está no frontmatter dos agentes e no kb/_index.yaml.
 
     Reusa o parser do agent-lint (Read-AgentFrontmatter, ConvertFrom-InlineList). Funções puras + um
     driver de I/O fino.
@@ -17,8 +16,7 @@
 
 Set-StrictMode -Version Latest
 
-# Reusa parsers/inventários que JÁ existem (bibliotecas, sem auto-run — os Tests.ps1 já as dot-sourceiam).
-# D-005: ordem fixa; nenhum auto-run no carregamento; colisão de nome coberta por smoke no Pester.
+# Reusa parsers/inventários existentes (bibliotecas sem auto-run). Ordem fixa dos dot-sources.
 . (Join-Path $PSScriptRoot 'agent-lint.ps1')     # Read-AgentFrontmatter, ConvertFrom-InlineList, New-AgentFinding
 . (Join-Path $PSScriptRoot 'kb-lint.ps1')        # Read-KbFrontmatter
 . (Join-Path $PSScriptRoot 'update-skills.ps1')  # Get-SkillInventory
@@ -73,12 +71,9 @@ function Get-HubGraph {
     .SYNOPSIS  Grafo dos agentes + o HUB (modo MAX) como nó de 1ª classe (H7, contrato de hub).
     .DESCRIPTION
         Estende Get-AgentGraph com:
-          - um nó :Hub (Id=$HubId) — o orquestrador-mestre do modo MAX;
+          - um nó :Hub (Id=$HubId), o orquestrador-mestre do modo MAX;
           - uma aresta DEDICADA :ORCHESTRATES do hub p/ CADA agente (distinta do peer :CONNECTS_TO).
-        Esse é o "contrato de hub exclusivo": qualquer agente que seja nó válido do grafo
-        (role + connects_to, o que o agent-lint exige) AUTO-ADERE — a aresta é gerada p/ ele
-        sem editar lista. Adicionar um agente (base ou de domínio via /audit-agents) = o hub o
-        alcança. Base pronta p/ o neo4j (H4): o nó :Hub + :ORCHESTRATES exportam p/ graph.cypher.
+        Contrato de hub exclusivo: todo agente que seja nó válido do grafo AUTO-ADERE, sem editar lista.
     .OUTPUTS   [pscustomobject] @{ Nodes; Edges }  (mesmo formato de Get-AgentGraph)
     #>
     [CmdletBinding()]
@@ -297,8 +292,7 @@ function Get-KbGraph {
         Reusa Read-KbFrontmatter (kb-lint) — zero parser novo. Nós :KbEntry (id/layer/domain/
         content_type/status) + arestas :RELATED_TO (related), :CONSOLIDATES, :SUPERSEDES,
         :PROMOTED_FROM (→ :Feature), :IN_DOMAIN (→ :Domain). O que é entrada de KB vem de
-        Get-KbEntryFile (kb-lint) — MESMA fonte única do lint/inventário/check, nunca uma cópia
-        do filtro (era assim que um backup em _lessons/ virava nó duplicado aqui e invisível lá).
+        Get-KbEntryFile (kb-lint), fonte única do lint/inventário/check, nunca uma cópia do filtro.
     .OUTPUTS   [pscustomobject] @{ Nodes; Edges }  (ordenados, determinístico)
     #>
     [CmdletBinding()]
@@ -357,7 +351,7 @@ function Get-SkillGraph {
     .SYNOPSIS  Property-graph (puro) das skills (H9, Base 2). Nós :Skill + arestas :PRESUPPOSES.
     .DESCRIPTION
         Reusa Get-SkillInventory (I1) e Get-DeclaredSkills (skill-gap). Default = project-scope
-        (determinístico/portável p/ o artefato commitado); -IncludeGlobal soma ~/.claude/skills
+        (determinístico/portável); -IncludeGlobal soma ~/.claude/skills
         (visão local, NÃO versionar). Skill pressuposta por onda mas ausente do inventário vira nó
         :Skill status='needed' (torna o gap visível, sem dangling).
     .OUTPUTS   [pscustomobject] @{ Nodes; Edges }
@@ -463,9 +457,8 @@ function Get-UnifiedGraph {
         [switch]$IncludeGlobal,
         [switch]$NoHub
     )
-    # O HUB (orquestrador-mestre do MAX) é o ÁPICE PERMANENTE do grafo (decisão de produto): o líder sempre
-    # orquestra os experts via :ORCHESTRATES; o MAX só amplifica esse hub que já está no grafo. -NoHub dá
-    # a view só-pares (raro, p/ inspecionar a estrutura sem o ápice).
+    # O HUB é o ápice permanente do grafo (decisão de produto): o líder sempre orquestra via
+    # :ORCHESTRATES; o MAX só o amplifica. -NoHub dá a view só-pares (inspeção).
     $agentG = if ($NoHub) { Get-AgentGraph -Dir $AgentsDir } else { Get-HubGraph -Dir $AgentsDir }
     $kbG    = Get-KbGraph -Dir $KbDir
     $skillG = Get-SkillGraph -Dir $SkillsDir -WavesRoot $WavesRoot -IncludeGlobal:$IncludeGlobal
@@ -523,9 +516,8 @@ function Get-UnifiedGraph {
             }
         }
     }
-    # :Feature p/ alvos de :PROMOTED_FROM (entidades externas — features arquivadas; G7). Garante 0-dangling
-    # dessas arestas. (related/consolidates/supersedes ESPELHAM refs cruzadas da KB — dangling lá é sinal de
-    # higiene da KB, não defeito do grafo: candidato a um check do kb-lint, não fabricamos o nó.)
+    # :Feature p/ alvos de :PROMOTED_FROM (features arquivadas), garantindo 0-dangling nessas arestas.
+    # related/consolidates/supersedes espelham refs da KB: dangling lá é higiene da KB, não do grafo.
     $featSeen = @{}
     foreach ($e in @($edges | Where-Object { $_.Type -eq 'PROMOTED_FROM' })) {
         if (-not $featSeen.ContainsKey($e.To)) {
@@ -562,7 +554,7 @@ function Invoke-GraphExport {
 
     if ([string]::IsNullOrWhiteSpace($OutDir)) { $OutDir = $Dir }
     # O WriteAllText (.NET) resolve caminho relativo pelo diretório do processo, que não acompanha o
-    # Set-Location: sem isto o arquivo ia para outra pasta, ou falhava. Mesmo caso do Invoke-Resync.
+    # Set-Location: sem isto o arquivo vai para outra pasta, ou falha.
     $OutDir = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($OutDir)
     # Irmãos de .claude/agents por default: .claude/kb, .claude/skills, .claude/kb/_waves.
     $claudeRoot = Split-Path -Parent $Dir

@@ -51,24 +51,14 @@ doc avisa que o auto mode *"does not guarantee safety"*: o classificador é um m
 > **Risco residual (consciente):** o classificador do `auto` é probabilístico. Ele cobre o
 > catastrófico comum, mas não garante; os hooks abaixo são a camada que não depende de julgamento.
 >
-> **Atualização (J5, 2026-06-10):** o **destrutivo não-git** (`rm -rf` de alvo absoluto/home/var/
-> glob, flags reordenadas, `chmod -R 777`, `curl|sh`) — que caía no buraco entre o `auto` e o
-> "deny só pega os catastróficos óbvios" — agora é coberto pelo hook **`destructive-guard`**
-> (`templates/global-claude/hooks/`). O gate de viabilidade escolheu a postura **`ask`** (não `deny`):
-> o hook **tokeniza/normaliza** o comando e pede **confirmação** nas variantes que escapam ao
-> `deny`-por-prefixo desta policy — **sem** o risco de falso-positivo **sem escape** de um `deny` em
-> hook (ele bloquearia `rm -rf ./build` legítimo). Defesa em camadas: a policy `deny` o catastrófico
-> óbvio; o hook `ask` as variantes. O `deny` inviolável continua **só** aqui.
->
-> **Atualização (J6, 2026-06-14):** o `destructive-guard` ganhou cobertura **universal** do que
-> ainda escapava: **git destrutivo de working-tree/stash** (`git clean -f`, `git restore .`,
-> `git checkout -- .`, `git stash drop`/`clear`) — que apaga trabalho **não-commitado** de forma
-> irreversível — agora pede **`ask`** (o hook tokeniza o subcomando+flags; `git checkout <branch>`,
-> `git restore --staged`, `git stash pop`, `git clean -n` e demais rotinas **passam** sem atrito). O
-> alvo `../` num `rm -rf` (que **sobe** da cwd) passou a contar como arriscado. E o **`--force-with-lease`**
-> (3ª forma de force-push) entrou no `deny` **desta policy** (acima), junto de `--force`/`-f`. As CLIs
-> de dados/cloud (`DROP`/`TRUNCATE`, `aws s3 rm`, `terraform destroy`) ficaram **fora** (adiadas no
-> gate: falso-positivo no dev-loop + custo de manter lista).
+> **O que o hook `destructive-guard` cobre** (`templates/global-claude/hooks/`), sempre com **`ask`**: `rm -rf` de
+> alvo absoluto, home, glob ou `../`, com flags em qualquer ordem; `chmod -R 777`; `curl|sh`; e o git que apaga
+> trabalho não commitado (`git clean -f`, `git restore .`, `git checkout -- .`, `git stash drop`/`clear`).
+> `git checkout <branch>`, `git restore --staged`, `git stash pop` e `git clean -n` passam. É `ask` e não `deny`
+> porque um `deny` em hook barraria `rm -rf ./build` sem saída; o `deny` inviolável fica só nesta policy, que
+> também nega as três formas de force-push (`--force`, `-f`, `--force-with-lease`).
+> **Fora da cobertura:** SQL e nuvem (`DROP`/`TRUNCATE`, `aws s3 rm`, `terraform destroy`), pelo excesso de alarme
+> falso no dia a dia.
 
 > **Leitura de segredo via Bash.** O deny de `Read(.env)` já vale para `cat`, `head`, `tail`, `sed`,
 > `tee` e redirecionamentos (doc de permissions), mas não para leitura indireta (`grep -r`, script) nem

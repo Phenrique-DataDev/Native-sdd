@@ -12,10 +12,9 @@
 #   --upgrade   atualiza o que este instalador pôs em ~/.local; o que veio de outro lugar fica como está
 # Variáveis de ambiente equivalentes: CHECK=1 / DRYRUN=1 / UPGRADE=1. NONINTERACTIVE=1 nunca pede senha.
 #
-# Validado nos runners arm64 macos-15 e macos-26 do GitHub Actions e num Mac físico Intel (macOS 26,
-# 2026-12-24, onboarding/tests/e2e-macos-local.sh). O runner já traz Homebrew, git, gh, node, jq, yq e
-# pwsh — então a INSTALAÇÃO DO HOMEBREW do zero não é exercida lá, nem o sudo_prime (o sudo do runner
-# não pede senha). Declarado, não esquecido.
+# Validado em runners arm64 do GitHub Actions (macos-15/26) e num Mac Intel físico
+# (onboarding/tests/e2e-macos-local.sh). O runner já traz Homebrew e as ferramentas, então NÃO são
+# exercidos lá a instalação do Homebrew do zero nem o sudo_prime.
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -69,12 +68,10 @@ load_brew() {
 }
 
 # Autentica o sudo UMA vez, antes de tudo, e mantém a credencial viva até o fim do A1.
-# Por quê: com NONINTERACTIVE=1 o instalador do Homebrew só chama `sudo -n` e ABORTA sem credencial
-# em cache ("Need sudo access on macOS"); a instalação das Command Line Tools pode passar dos 5 min do
-# timestamp do sudo. O teste é o TERMINAL DE CONTROLE
-# (/dev/tty), não o stdin: no `curl … | bash` do bootstrap o stdin é o pipe (`[ -t 0 ]` falso), mas o
-# sudo pede a senha no /dev/tty mesmo assim. Keep-alive no molde do mathiasbynens/dotfiles (.macos),
-# com saída em /dev/null — senão o `$(…)` de quem captura a saída esperaria o loop.
+# Por quê: com NONINTERACTIVE=1 o instalador do Homebrew só chama `sudo -n` e ABORTA sem credencial em cache,
+# e a instalação das Command Line Tools pode passar dos 5 min do timestamp do sudo. O teste é o TERMINAL DE
+# CONTROLE (/dev/tty), não o stdin: no `curl … | bash` o stdin é o pipe, mas o sudo pede a senha no /dev/tty.
+# Keep-alive com saída em /dev/null, senão o `$(…)` de quem captura esperaria o loop.
 # Sem terminal e sem cache (CI sem NOPASSWD), não pede nada: quem precisar de sudo falha visível.
 SUDO_KEEPALIVE_PID=""
 sudo_prime() {
@@ -175,13 +172,9 @@ ensure_formula() {
   else step FAIL "$cmd ($f)"; mark_failed "$cmd"; fi
 }
 
-# PowerShell 7: runtime do framework. Tarball oficial — o método "binary archive" da doc da Microsoft,
-# mas em ~/.local em vez de /usr/local (2026-12-24): dispensa sudo, funciona em conta sem admin e onde
-# o /usr/local/bin não é legível pelo usuário (visto num Mac real, modo 700). Nada se perde: o app
-# aberto pelo Dock não tem nenhum dos dois no PATH.
-# A fórmula `powershell` do brew TEM bottle no arm64 (7.6.6, conferido na API do Homebrew em
-# 2026-09-11), mas não no Intel, e puxa `dotnet`: trocar custaria dois caminhos. Fica o tarball, que
-# serve aos dois (PWSH_VIA_BREW_NO_ARM64, gate 3/5 — o "compila do fonte" daqui estava desatualizado).
+# PowerShell 7: runtime do framework. Tarball oficial em ~/.local (não /usr/local): dispensa sudo, funciona em
+# conta sem admin e onde o /usr/local/bin não é legível pelo usuário (visto com modo 700). A fórmula do brew
+# não tem bottle no Intel e puxa `dotnet`; o tarball serve aos dois.
 ensure_pwsh() {
   local ver=""
   if have pwsh; then
@@ -243,8 +236,7 @@ main() {
     ensure_formula rg      ripgrep
     ensure_formula jq      jq
     ensure_formula gh      gh
-    # node: a fórmula do brew é a current, não a LTS. node@<LTS> é keg-only (fora do PATH sem link
-    # manual), e qualquer versão recente serve ao que o onboarding instala (INST-09, 2026-10-15).
+    # node: a fórmula do brew é a current, não a LTS; node@<LTS> é keg-only (fora do PATH sem link manual).
     ensure_formula node    node
     ensure_formula yq      yq
     ensure_formula uv      uv

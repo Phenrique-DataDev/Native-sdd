@@ -19,14 +19,13 @@
                                  .md com frontmatter ele é FATAL — o parser do harness exige `---` no
                                  byte 0, e o BOM ocupa os três primeiros.
 
-                                 Efeito medido: o command é listado com `description` = "---" e TODO
-                                 o frontmatter é ignorado (`disable-model-invocation` fica inerte).
+                                 Com BOM, o command é listado com `description` = "---" e TODO o
+                                 frontmatter é ignorado (`disable-model-invocation` fica inerte).
 
     Escopo: `.ps1` / `.psd1` / `.psm1` / `.md` que o git reconhece como NOSSOS — rastreados **e** untracked
     não-ignorados (ver `Get-EncodingLintTarget`). Arquivos 100% ASCII são ignorados de
-    propósito — sem caractere não-ASCII não há ambiguidade de encoding, e exigir BOM neles só criaria
-    ruído (é o caso de `onboarding/bootstrap.ps1`, que é ASCII-only por decisão de design justamente
-    porque é servido como texto cru via HTTP e avaliado com Invoke-Expression).
+    propósito: sem ambiguidade de encoding (é o caso de `onboarding/bootstrap.ps1`, ASCII-only porque
+    é servido como texto cru via HTTP e avaliado com Invoke-Expression).
 
     Severidade só `error`: o alvo é determinístico e a consequência é um script que não parseia.
     Shape canônico dos demais lints (New-*Finding / Get-*Findings / Format-* / Test-*Gate / Invoke-*).
@@ -44,11 +43,10 @@
       [System.IO.File]::WriteAllBytes(<arquivo>, ([byte[]](0xEF,0xBB,0xBF) + $b))
 #>
 
-# PARÂMETROS DE SCRIPT — e um cuidado que NÃO é cosmético no nome.
+# PARÂMETROS DE SCRIPT: o nome é `-RepoPath` de propósito.
 # Este arquivo é DOT-SOURCED pelo `check.ps1`, e dot-source cria as variáveis do `param()` no escopo
-# do CHAMADOR. Um `-RepoRoot` aqui nasceria como `''` dentro do `check.ps1`, que mantém o seu próprio
-# `$script:RepoRoot` — e os scriptblocks de todos os 11 lints o leem. Por isso `-RepoPath`: nome que
-# não colide com nada do chamador. Antes de renomear, confira o escopo de quem dot-sourceia.
+# do CHAMADOR. Um `-RepoRoot` aqui zeraria o `$script:RepoRoot` do `check.ps1`, que os scriptblocks
+# dos lints leem. Antes de renomear, confira o escopo de quem dot-sourceia.
 param(
     [switch]$Fix,
     [string]$RepoPath
@@ -90,14 +88,12 @@ function Test-BomBeforeFrontmatter {
     .SYNOPSIS  PURA (dado o conteúdo em bytes): $true se o arquivo começa com BOM UTF-8 e a primeira
                linha DEPOIS dele é o delimitador `---` de frontmatter.
     .DESCRIPTION
-        A regra inversa do `Test-FileNeedsBom`, e o motivo de as duas conviverem está no formato: o
-        parser de frontmatter do harness exige `---` no **byte 0**, e o BOM ocupa os três primeiros.
+        A regra inversa do `Test-FileNeedsBom`: o parser de frontmatter do harness exige `---` no
+        **byte 0**, e o BOM ocupa os três primeiros.
 
-        Só acusa quando HÁ frontmatter — `.md` de prosa (README, rules, posturas) começa com BOM sem
-        prejuízo nenhum, e reprová-los seria ruído sobre dezenas de arquivos corretos.
+        Só acusa quando HÁ frontmatter — `.md` de prosa começa com BOM sem prejuízo.
 
-        Opera sobre BYTES pelo mesmo motivo da função vizinha: a pergunta é sobre os três primeiros
-        bytes, e decodificar antes apagaria o sinal.
+        Opera sobre BYTES: decodificar antes apagaria o sinal.
     .OUTPUTS   [bool]
     #>
     [CmdletBinding()]
@@ -117,9 +113,8 @@ function Get-EncodingLintTarget {
     <#
     .SYNOPSIS  I/O: caminhos absolutos dos scripts PowerShell NOSSOS (versionados ou por versionar).
     .DESCRIPTION
-        `git ls-files` em vez de Get-ChildItem: pega só o que é NOSSO. Sem isso, um
-        `.venv/Scripts/activate.ps1` de dependência de terceiro entraria no gate e o reprovaria por
-        um arquivo que não podemos consertar (achado ao montar este lint).
+        `git ls-files` em vez de Get-ChildItem: sem isso, um `.venv/Scripts/activate.ps1` de
+        dependência de terceiro reprovaria o gate.
 
         DUAS listas: `ls-files` sozinho enumera só o RASTREADO, e um arquivo novo ainda fora do índice
         ficaria INVISÍVEL para o gate, justo na janela em que consertar é barato. `--others` acrescenta
@@ -132,12 +127,9 @@ function Get-EncodingLintTarget {
     [CmdletBinding()]
     param([Parameter(Mandatory)][string]$RepoRoot)
 
-    # `.md` entra pela regra `bom-antes-do-frontmatter` — o BOM lá é o oposto do que se quer. As duas
-    # regras convivem no mesmo lint porque a pergunta é a mesma (os 3 primeiros bytes); a resposta
-    # certa é que muda com o formato.
     # O filtro é por extensão AQUI, e não por pathspec do git: fora do Windows o pwsh expande
-    # `*.ps1` vindo de variável contra a pasta ATUAL antes de chamar o git. Rodado da raiz, o lint só via os
-    # arquivos da raiz e saía "OK (0 achados)".
+    # `*.ps1` vindo de variável contra a pasta ATUAL antes de chamar o git, e o lint só veria os
+    # arquivos dela.
     $exts = @('.ps1', '.psd1', '.psm1', '.md')
 
     $tracked = & git -C $RepoRoot ls-files 2>$null
@@ -181,7 +173,7 @@ function Get-EncodingFindings {
 
         $rel = if ($RepoRoot) { $file.Substring($RepoRoot.TrimEnd('\', '/').Length).TrimStart('\', '/') } else { $file }
 
-        # `.md`: a regra é a INVERSA da de baixo (ver o cabeçalho).
+        # `.md`: a regra é a INVERSA (ver o cabeçalho).
         if ([System.IO.Path]::GetExtension($file) -eq '.md') {
             if (Test-BomBeforeFrontmatter -Bytes $bytes) {
                 $findings.Add((New-EncodingFinding -Severity error -Rule bom-antes-do-frontmatter -Path "$rel#/" `
@@ -241,11 +233,9 @@ function Test-IsValidUtf8 {
     <#
     .SYNOPSIS  PURA (sobre bytes): $true se a sequência decodifica como UTF-8 estrito.
     .DESCRIPTION
-        GUARDA DE SEGURANÇA DO -Fix, e a razão dela é o modo de falha silencioso: carimbar um BOM
-        UTF-8 em bytes que NÃO são UTF-8 (um arquivo salvo em ANSI/Latin-1, onde `é` é o byte 0xE9
-        solto) transforma uma falha barulhenta — o 5.1 explodindo no parse — numa MENTIRA sobre o
-        encoding, que o 7 passaria a ler com caractere de substituição. O lint acusa os dois casos
-        igual; só o primeiro é seguro de reparar automaticamente.
+        GUARDA DE SEGURANÇA DO -Fix: um BOM em bytes que NÃO são UTF-8 (arquivo ANSI/Latin-1, `é` =
+        0xE9 solto) troca uma falha barulhenta (o 5.1 no parse) por uma mentira sobre o encoding, que
+        o 7 leria com caractere de substituição.
 
         `UTF8Encoding($false, $true)` = sem BOM na saída, LANÇA em byte inválido (o default engole
         e devolve U+FFFD, que é exatamente o silêncio que não queremos).
@@ -266,10 +256,9 @@ function Repair-FileBom {
     <#
     .SYNOPSIS  EFEITO (1 arquivo): prefixa o BOM UTF-8, se e só se faltar e os bytes forem UTF-8 válido.
     .DESCRIPTION
-        ADITIVA POR CONSTRUÇÃO — lê os BYTES, prefixa `EF BB BF`, grava os bytes. Não decodifica
-        para string, não reencoda, não normaliza EOL. Um roundtrip `Get-Content -Raw` + `WriteAllText`
-        PRESSUPÕE que o arquivo já é UTF-8 e corromperia um ANSI em silêncio; esse caso é o que
-        `Test-IsValidUtf8` recusa aqui.
+        ADITIVA POR CONSTRUÇÃO — lê os BYTES, prefixa `EF BB BF`, grava os bytes. Não decodifica,
+        não reencoda, não normaliza EOL. Um roundtrip `Get-Content -Raw` + `WriteAllText` pressupõe
+        UTF-8 e corromperia um ANSI em silêncio; esse caso o `Test-IsValidUtf8` recusa aqui.
     .OUTPUTS   [pscustomobject] Path · Repaired [bool] · Reason [string]
     #>
     [CmdletBinding(SupportsShouldProcess)]
@@ -299,9 +288,8 @@ function Repair-MdFrontmatterBom {
     <#
     .SYNOPSIS  EFEITO (1 arquivo .md): REMOVE o BOM UTF-8 que precede o frontmatter.
     .DESCRIPTION
-        A operação inversa do `Repair-FileBom`, e igualmente byte-a-byte: corta os três primeiros
-        bytes e regrava. Não decodifica, não reencoda, não normaliza EOL — o conteúdo depois do BOM
-        é UTF-8 por construção (o BOM o declarava), então retirá-lo não muda nenhum caractere.
+        A operação inversa do `Repair-FileBom`, byte-a-byte: corta os três primeiros bytes e regrava.
+        O conteúdo depois do BOM é UTF-8 (o BOM o declarava).
 
         Só age quando `Test-BomBeforeFrontmatter` acusa: `.md` de prosa com BOM fica intocado.
     .OUTPUTS   [pscustomobject] Path · Repaired [bool] · Reason [string]
@@ -329,9 +317,8 @@ function Invoke-EncodingLintFix {
     <#
     .SYNOPSIS  Entrada de alto nível do -Fix: repara todo alvo que o lint acusaria.
     .DESCRIPTION
-        Mesma descoberta de alvos do `Invoke-EncodingLint` (`Get-EncodingLintTarget`) — fonte única.
-        Reparar o que o lint acusa e nada mais é a invariante: se as duas listas divergirem, o -Fix
-        vira uma segunda opinião sobre o que é NOSSO, e aí o `.venv` de terceiro volta ao escopo.
+        Mesma descoberta de alvos do `Invoke-EncodingLint` (`Get-EncodingLintTarget`). Invariante:
+        reparar o que o lint acusa e nada mais, senão o `.venv` de terceiro volta ao escopo.
     .OUTPUTS   [pscustomobject[]] — SÓ os arquivos em que houve tentativa (acusados pelo lint).
     #>
     [CmdletBinding(SupportsShouldProcess)]
@@ -372,15 +359,12 @@ function Format-EncodingFixReport {
 }
 
 # --- Execução como script (`pwsh tools/encoding-lint.ps1 -Fix`) ----------------------------------
-# O guard existe porque este arquivo é DOT-SOURCED pelo `check.ps1`: sem ele, o gate passaria a escrever
-# em arquivo. Removê-lo reprova FIX-14.
+# O guard existe porque este arquivo é DOT-SOURCED pelo `check.ps1`: sem ele, o gate passaria a
+# escrever em arquivo.
 if ($MyInvocation.InvocationName -ne '.') {
     $root = if ($RepoPath) { (Resolve-Path -LiteralPath $RepoPath).Path } else { (Resolve-Path (Join-Path $PSScriptRoot '..')).Path }
-    # O `@()` em volta das duas chamadas NÃO é cosmético: `return $x.ToArray()` com array VAZIO não
-    # emite nada no pipeline, e a variável fica `$null` — não uma lista de 0 itens. Os `Format-*`
-    # aceitam coleção vazia (`AllowEmptyCollection`) mas NÃO `$null`, então o caminho FELIZ (nada a
-    # reparar) explodia com "Cannot bind argument to parameter 'Results' because it is null".
-    # Trava: FIX-15/FIX-16.
+    # O `@()` em volta das duas chamadas NÃO é cosmético: `return $x.ToArray()` vazio não emite nada,
+    # a variável fica `$null`, e os `Format-*` aceitam coleção vazia mas não `$null`.
     if ($Fix) {
         $res = @(Invoke-EncodingLintFix -RepoRoot $root)
         Format-EncodingFixReport -Results $res | Write-Host
